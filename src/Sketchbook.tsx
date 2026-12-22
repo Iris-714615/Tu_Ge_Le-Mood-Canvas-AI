@@ -1,0 +1,1095 @@
+import { Letter, localPage } from "./Letter";
+import { download as renderCard } from "./postcard";
+import { day, loadBook, saveCard, deleteCard, type Card } from "./archive";
+import { Reflection, Week, Ink } from "./Journal";
+import { useEffect, useRef, useState } from "react";
+import {
+  BookOpen,
+  ArrowRight,
+  Undo2,
+  Redo2,
+  Eraser,
+  ImagePlus,
+  RefreshCw,
+  LockKeyhole,
+  Download,
+  Trash2,
+  Check,
+  PenLine,
+  X,
+} from "lucide-react";
+import { inspect, difference, colors, names } from "./vision";
+const wishes = [
+  ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
+  ["有人陪", "给画里的主角添一个小伙伴", "给想念的人发一句“今天过得怎么样？”"],
+  ["有方向", "画一条通往下一站的路", "只写下明天最想先做的一件事。"],
+  ["有力量", "添一个能保护它的东西", "把今天做成的一件小事记下来。"],
+  ["找点乐子", "加一个出乎意料的小彩蛋", "播放一首一听就想跟着哼的歌。"],
+];
+const tasks = [
+  "把这条弧线，变成今天的心情",
+  "给这朵云，画一个去处",
+  "从这座小山，出发去哪里？",
+  "自由画，什么都可以",
+  "窗外有什么，是你想见的？",
+  "给这艘小船画一片水域",
+  "这颗种子，会长成什么？",
+  "给今天的自己画一顶帽子",
+];
+const responses: Record<number, string[]> = {
+  1: [
+    "画一阵能把云吹轻的风",
+    "给它画一朵并肩走的云",
+    "标出它想飘向的地方",
+    "给它添一道能穿过雨的光",
+    "让云掉下一样意想不到的东西",
+  ],
+  2: [
+    "在山脚画一处歇脚的地方",
+    "画一个一起上山的伙伴",
+    "从山脚画一条你想走的路",
+    "给陡峭的地方加一段扶手",
+    "画一条只有你知道的滑梯",
+  ],
+  4: [
+    "让一阵风吹进窗里",
+    "窗外有谁正向你挥手？",
+    "从窗台画一条通往远处的路",
+    "为这扇窗添一盏不会熄灭的灯",
+    "让一件不可能的事出现在窗外",
+  ],
+  5: [
+    "给小船找一处平静的港湾",
+    "再画一艘愿意同行的船",
+    "画出小船想去的岸",
+    "给它一面能借风的帆",
+    "让海面跃出一个惊喜",
+  ],
+  6: [
+    "给种子一滴水",
+    "给种子画个邻居",
+    "画出第一片叶子朝向哪里",
+    "让根往土里伸得更深",
+    "画一朵你从没见过的花",
+  ],
+  7: [
+    "给帽子添一片遮阳的帽檐",
+    "画一位戴着同款帽子的朋友",
+    "给帽檐加个指路的标志",
+    "给它一个能挡雨的本领",
+    "让帽子里跳出一个惊喜",
+  ],
+};
+const paths = [
+  "M425 438 Q485 235 671 343",
+  "M390 410 C303 385 360 261 445 306 C482 174 651 220 643 325 C742 299 758 411 685 412 Z",
+  "M274 460 L492 237 L640 421 L711 351 L825 460",
+  "",
+  "M405 190 H675 V504 H405 Z M540 190 V504 M405 344 H675",
+  "M356 408 L434 482 H650 L724 408 Z M536 406 V196 L681 373 H538",
+  "M546 451 C437 483 460 387 542 366 Q614 424 546 451",
+  "M418 379 C416 566 664 566 662 379 M496 400 v6 M578 400 v6",
+];
+const width = 1080,
+  height = 720;
+function copy(c: HTMLCanvasElement) {
+  const a = document.createElement("canvas");
+  a.width = width;
+  a.height = height;
+  a.getContext("2d")!.drawImage(c, 0, 0);
+  return a;
+}
+function Friend() {
+  return (
+    <svg
+      className="friend"
+      viewBox="0 0 400 223"
+      fill="none"
+      stroke="#1c3931"
+      strokeWidth="4.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <ellipse
+        cx="175"
+        cy="198"
+        rx="126"
+        ry="10"
+        fill="#e1dfca"
+        stroke="none"
+      />
+      <path
+        d="M112 169 Q114 203 84 193 M191 166 Q184 199 212 193"
+        strokeWidth="8"
+      />
+      <path
+        d="M70 157 C14 139 39 77 82 88 C62 33 126 15 151 56 C176 -1 245 40 222 85 C283 72 281 147 235 151 C252 202 174 198 158 166 C128 202 67 190 70 157Z"
+        fill="#86cba1"
+      />
+      <path d="M136 90l-1 9m48-13-1 9" strokeWidth="9" />
+      <path d="M149 107q16 18 25-3" />
+      <path stroke="#fa8b64" strokeWidth="8" d="M113 110l10-2m76-5 10-1" />
+      <path d="M87 130q-50 31-73-2m4-10-4 10 12 1" />
+      <g transform="rotate(32 276 114)">
+        <rect x="259" y="26" width="37" height="137" rx="5" fill="#ffc444" />
+        <path fill="#fb8760" d="M259 49V28q0-13 12-13h13q12 0 12 13v21z" />
+        <path fill="#ffedc9" d="M259 161l18 40 19-40z" />
+        <path d="M270 186h14l-7 15z" fill="#19392f" />
+        <path d="M277 61v87" />
+      </g>
+      <path
+        fill="#86cba1"
+        d="M206 137q18 17 46-6c21-14 36 16 9 32q-36 22-62-3"
+      />
+      <path
+        d="M232 188c85 33 82-40 116-25s-2 45-11 27q-9-17 45-30"
+        stroke="#ed7952"
+      />
+      <path fill="#ffca45" d="M340 50l7 25 23 6-21 10-3 24-11-21-23-5 21-12z" />
+      <path d="M67 46l-12-15m-6 33-21-5m209-33 6-13" />
+    </svg>
+  );
+}
+function FirstJourney({ single, onSingle, onBlank, onStart }: { single: boolean; onSingle: () => void; onBlank: () => void; onStart: () => void }) {
+  return (
+    <div className="first-journey-guide">
+      <div className="journey-steps">
+        <span><i>1</i> 随手画几笔</span><span aria-hidden="true">→</span>
+        <span><i>2</i> AI 读画</span><span aria-hidden="true">→</span>
+        <span><i>3</i> 聊聊或收藏</span>
+      </div>
+      <div className="journey-example">
+        <div className="journey-example-art">
+          <svg viewBox="0 0 104 86" aria-hidden="true">
+            <rect x="4" y="4" width="96" height="78" rx="10" fill="#fffdf8" />
+            <circle cx="76" cy="24" r="10" fill="#f6c65a" />
+            <path d="M17 62 Q35 56 42 41 T64 61 L86 61" stroke="#548cd8" strokeWidth="4" strokeLinecap="round" fill="none" />
+            <path d="M18 67 L85 67" stroke="#9ac6a7" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+          <span>体验示例</span>
+        </div>
+        <div>
+          <strong>画完，你会收到什么？</strong>
+          <p>画面 · 右上黄点，蓝色曲线在下方。</p>
+          <div className="journey-sample-story">你说 · 忙完了，终于有自己的时间，很轻松。</div>
+          <p className="journey-sample-reply">回信 · “忙完了，终于能把时间留给自己。你说的轻松，我听到了。”</p>
+          <p>探索 · 对你而言，蓝色有什么特别的意思？</p>
+          <small>参考绘画与情绪心理学，由你决定画的含义。实际反馈随画生成。</small>
+        </div>
+      </div>
+      <div className="journey-choices">
+        <button type="button" className="journey-start" onClick={onStart}>开始画 <ArrowRight /></button>
+        <button type="button" onClick={onBlank}>从空白开始</button>
+        <button type="button" onClick={onSingle}>{single ? "试试前后两幅画" : "先体验一幅画"}</button>
+      </div>
+    </div>
+  );
+}
+function Compare({ card }: { card: Card }) {
+  const [pct, set] = useState(50);
+  const timer = useRef<number>(0);
+  useEffect(() => () => cancelAnimationFrame(timer.current), []);
+  function play() {
+    cancelAnimationFrame(timer.current);
+    const start = performance.now();
+    function frame(t: number) {
+      const f = Math.min(1, Math.max(0, (t - start) / 2200));
+      set(Math.round(50 + 50 * Math.cos(Math.PI * f)));
+      if (f < 1) timer.current = requestAnimationFrame(frame);
+    }
+    timer.current = requestAnimationFrame(frame);
+  }
+  return (
+    <>
+      <div className="compare">
+        <img src={card.last} alt="添笔后" />
+        <img
+          style={{ clipPath: "inset(0 " + (100 - pct) + "% 0 0)" }}
+          src={card.first}
+          alt="最初的画"
+        />
+        <i style={{ left: pct + "%" }}>↔</i>
+        <input
+          aria-label="拖动对比前后"
+          type="range"
+          min="0"
+          max="100"
+          value={pct}
+          onChange={(e) => {
+            cancelAnimationFrame(timer.current);
+            set(+e.target.value);
+          }}
+        />
+      </div>
+      <div className="replay">
+        起初<button onClick={play}>▷ 回放变化</button>后来
+      </div>
+    </>
+  );
+}
+export function Sketchbook() {
+  const ref = useRef<HTMLCanvasElement>(null),
+    file = useRef<HTMLInputElement>(null),
+    first = useRef<HTMLCanvasElement | null>(null);
+  const history = useRef<ImageData[]>([]),
+    pointer = useRef(-1),
+    drawing = useRef<number | null>(null);
+  const [single, setSingle] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [canRead, setCanRead] = useState(false);
+  const tone = useRef("");
+  const [filter, F] = useState(""),
+    [search, Q] = useState(""),
+    [archiveError, E] = useState(""),
+    [saving, Saving] = useState(false);
+  const [inspire, Inspire] = useState(false);
+  const [showTools, Tools] = useState(false);
+  const startInk = useRef<ImageData | null>(null);
+  const originalHistory = useRef<ImageData[]>([]);
+  async function download(item: Card) {
+    try {
+      await renderCard(item);
+    } catch {
+      const message = "未能导出，请稍后重试。";
+      if (album) E(message);
+      else M(message);
+    }
+  }
+  async function refresh() {
+    try {
+      B(await loadBook());
+      E("");
+    } catch {
+      E("画册暂时无法打开，旧记录已保留。请允许网站存储后重试。");
+    }
+  }
+  const [wish, W] = useState(-1);
+  const [task, T] = useState(0),
+    [col, C] = useState(0),
+    [size, S] = useState(12),
+    [step, P] = useState(0),
+    [msg, M] = useState(""),
+    [book, B] = useState<Card[]>([]),
+    [album, A] = useState(false),
+    [card, K] = useState<Card | null>(null),
+    [title, H] = useState(""),
+    [desc, D] = useState(""),
+    [guess, G] = useState(""),
+    [busy, U] = useState(false),
+    [idx, I] = useState(0),
+    [len, L] = useState(1);
+  const visible = book.filter(
+    (c) =>
+      (!filter || day(c.id) === filter) &&
+      [c.title, c.mood, c.note, c.wish].join(" ").includes(search.trim()),
+  );
+  const ctx = () =>
+    ref.current!.getContext("2d", { willReadFrequently: true })!;
+  function savePoint(reset = false) {
+    const stack = reset ? [] : history.current.slice(0, pointer.current + 1);
+    stack.push(ctx().getImageData(0, 0, width, height));
+    if (stack.length > 26) stack.splice(1, 1);
+    history.current = stack;
+    pointer.current = stack.length - 1;
+    I(pointer.current);
+    L(stack.length);
+  }
+  function undo(i: number) {
+    if (history.current[i]) {
+      ctx().putImageData(history.current[i], 0, 0);
+      I(i);
+      pointer.current = i;
+      M("");
+    }
+  }
+  function start(i: number) {
+    setReopening(false);
+    const p = ctx();
+    p.fillStyle = "white";
+    p.fillRect(0, 0, width, height);
+    p.strokeStyle = colors[1];
+    p.lineWidth = 14;
+    p.lineCap = "round";
+    p.stroke(new Path2D(paths[i]));
+    savePoint(true);
+    startInk.current = history.current[0];
+    originalHistory.current = [];
+    Tools(false);
+    P(0);
+    W(-1);
+    T(i);
+    C(0);
+    M("");
+    H("");
+    G("");
+    K(null);
+    first.current = null;
+  }
+  useEffect(() => {
+    setCanRead(localPage());
+    const variant = new URLSearchParams(location.search).get("variant");
+    setSingle(variant === "single" || (localPage() && variant !== "double"));
+    start(0);
+    void refresh();
+    const update = () => {
+      void refresh();
+    };
+    window.addEventListener("focus", update);
+    return () => window.removeEventListener("focus", update);
+  }, []);
+  function point(e: React.PointerEvent<HTMLCanvasElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [
+      ((e.clientX - r.left) * width) / r.width,
+      ((e.clientY - r.top) * height) / r.height,
+    ] as const;
+  }
+  function finish(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (drawing.current === e.pointerId) {
+      drawing.current = null;
+      savePoint();
+    }
+  }
+  async function upload(f: File) {
+    if (
+      f.size > 12 * 1024 ** 2 ||
+      !["image/jpeg", "image/png", "image/webp"].includes(f.type)
+    )
+      return M("请选择 12 MB 以内的 JPG、PNG 或 WebP");
+    U(true);
+    try {
+      const img = await createImageBitmap(f);
+      const scale = Math.min(width / img.width, height / img.height),
+        w = scale * img.width,
+        h = scale * img.height;
+      start(3);
+      ctx().drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+      img.close();
+      savePoint();
+    } catch {
+      M("图片没有打开，请换一张试试");
+    } finally {
+      U(false);
+    }
+  }
+  function authoredChange(c: HTMLCanvasElement) {
+    // Compare against the actual seed pixels, not a guessed meaning or the current history stack.
+    if (task === 3 || !startInk.current) return "";
+    const seed = document.createElement("canvas");
+    seed.width = width;
+    seed.height = height;
+    seed.getContext("2d")!.putImageData(startInk.current, 0, 0);
+    return difference(seed, c);
+  }
+  async function next() {
+    const c = ref.current!;
+    if (!idx)
+      return M(
+        step
+          ? "先添一笔，再看看哪里变了。"
+          : "先在纸上画一笔，或者导入自己的画。",
+      );
+    U(true);
+    try {
+      if (!step && startInk.current) {
+        const pixels = ctx().getImageData(0, 0, width, height).data,
+          base = startInk.current.data;
+        let changed = 0;
+        for (let i = 0; i < pixels.length && changed < 25; i += 4)
+          if (
+            Math.abs(pixels[i] - base[i]) +
+              Math.abs(pixels[i + 1] - base[i + 1]) +
+              Math.abs(pixels[i + 2] - base[i + 2]) >
+            40
+          )
+            changed++;
+        if (changed < 25) return M("还没看到新的笔迹，换个位置再画一笔吧。");
+      }
+      const obs = await inspect(c);
+      if (!obs) return M("画面太浅了，试试深一点的颜色。");
+      window.scrollTo(0, 0);
+      if (!step) {
+        tone.current = obs.tone;
+        if (single) {
+          D(obs.description);
+          K({
+            single: true,
+            mood: card?.mood,
+            note: card?.note,
+            id: Date.now(),
+            title: title.trim() || "今天的心情",
+            task,
+            seedChange: authoredChange(c),
+            palette: obs.palette,
+            question: obs.question,
+            first: "",
+            last: c.toDataURL(),
+            desc: obs.description,
+            change: obs.guess ? "简笔画候选 · " + obs.guess : obs.question,
+          });
+          P(2);
+          M("");
+          return;
+        }
+        first.current = copy(c);
+        originalHistory.current = [
+          history.current[0],
+          history.current[pointer.current],
+        ];
+        D(obs.description);
+        G(obs.guess);
+        P(1);
+        savePoint(true);
+        C(3);
+        M("");
+      } else {
+        const where = difference(first.current!, c);
+        if (!where) return M("两幅画还一样，再试着改一处。");
+        const change =
+          where +
+          (obs.tone !== tone.current ? "主色转为" + obs.tone + "。" : "");
+        K({
+          id: Date.now(),
+          task,
+          seedChange: authoredChange(c),
+          mood: card?.mood,
+          note: card?.note,
+          palette: obs.palette,
+          question:
+            wish >= 0
+              ? "画完这一笔，离「" + wishes[wish][0] + "」近了一点吗？"
+              : obs.question,
+          wish: wishes[wish]?.[0],
+          action: wishes[wish]?.[2],
+          title:
+            title.trim() ||
+            (wish >= 0 ? "今天，我想" + wishes[wish][0] : "今天，我想换个画法"),
+          desc,
+          change,
+          first: first.current!.toDataURL(),
+          last: c.toDataURL(),
+        });
+        P(2);
+        M("");
+      }
+    } finally {
+      U(false);
+    }
+  }
+  const prior = book.find((i) => i.id === card?.id);
+  const saved =
+    !!prior &&
+    prior.title === card?.title &&
+    prior.note === card?.note &&
+    prior.mood === card?.mood &&
+    prior.change === card?.change &&
+    prior.letter === card?.letter &&
+    JSON.stringify(prior.aiCorrections || []) === JSON.stringify(card?.aiCorrections || []) &&
+    JSON.stringify(prior.personalMeanings || []) === JSON.stringify(card?.personalMeanings || []);
+  async function persist(c: Card, remove = false) {
+    Saving(true);
+    try {
+      if (remove) await deleteCard(c.id);
+      else await saveCard(c);
+      await refresh();
+      M("");
+    } catch {
+      const error = remove
+        ? "删除失败，请重试。"
+        : "本地保存失败，请先导出图片并检查剩余空间。";
+      if (album) E(error);
+      else M(error);
+    } finally {
+      Saving(false);
+    }
+  }
+  function resumeCard(c: Card) {
+    if (!discard()) return;
+    setReopening(true);
+    K({ ...c });
+    setSingle(!!c.single);
+    H(c.title);
+    T(c.task ?? 3);
+    P(2);
+    M("");
+    A(false);
+    window.scrollTo(0, 0);
+  }
+  function discard() {
+    return step === 2
+      ? saved || confirm("这幅画还没保存，确定离开吗？")
+      : (!idx && !step) || confirm("离开后会清空正在画的内容，继续吗？");
+  }
+  useEffect(() => {
+    if (step === 2 ? saved : !idx && !step) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [step, saved, idx]);
+  return (
+    <>
+      <header>
+        <strong>
+          <svg
+            viewBox="0 0 44 44"
+            width="42"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="3"
+          >
+            <path d="M7 32C-5 16 18 0 31 7s10 27-4 31S2 24 13 14q10-9 17 1" />
+            <path d="M16 24q7 8 13-1m-11-5v1m8-2v1" />
+          </svg>
+          涂个乐
+        </strong>
+        <button
+          className="book"
+          onClick={() => {
+            Q("");
+            F("");
+            void refresh();
+            A(true);
+          }}
+        >
+          <BookOpen />
+          我的画册 {book.length || ""}
+        </button>
+      </header>
+      <main className={step === 2 && localPage() ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+        <section>
+          <small>
+            <b />{" "}
+            {step === 0
+              ? canRead ? "1 分钟 · 画下此刻" : "01  /  画下此刻"
+              : step === 1
+                ? "02  /  添上期待"
+                : single
+                  ? "完成  /  今天的画"
+                  : "完成  /  今天的两格画"}
+          </small>
+          {step === 2 && localPage() ? (
+            <h1 className="readerTitle">
+              {reopening ? "又见到这幅画，" : "这幅画，"}<em>{reopening ? "听你说。" : "一起读。"}</em>
+            </h1>
+          ) : (
+            <h1>
+              {
+                [
+                  canRead ? "画一笔，" : "今天的心情，",
+                  "再添一笔，",
+                  single ? "一幅画，" : "两幅画，",
+                ][step]
+              }
+              <br />
+              <em>
+                {
+                  [
+                    canRead ? "听见自己。" : "长什么样？",
+                    "想变成什么？",
+                    single ? "留住今天。" : "一个小变化。",
+                  ][step]
+                }
+              </em>
+            </h1>
+          )}
+          {step === 2 && localPage() ? null : !step ? (
+            <p>
+              {canRead ? "随手画今天的心情或一个瞬间，AI 会看你画的细节，也听你说这幅画的故事。" : "不用会画，也不用想好怎么说。画完看看配色，再留一句手记。"}
+              {canRead && <span className="journey-reassure">不用会画 · 不用注册 · 画和故事留在本机</span>}
+            </p>
+          ) : (
+            <>
+              <p>
+                {step === 2 && !single ? "起初 · " : ""}
+                {desc}
+              </p>
+              {step === 1 && (
+                <>
+                  <p>
+                    {guess && !localPage()
+                      ? "本地 AI 猜这像「" + guess + "」。你会怎么叫它？"
+                      : "如果给这幅画起个名字，你会叫它什么？"}
+                  </p>
+                  <input
+                    className="title"
+                    aria-label="作品标题"
+                    placeholder="写下你的版本（选填）"
+                    maxLength={22}
+                    value={title}
+                    onChange={(e) => H(e.target.value)}
+                  />
+                </>
+              )}
+            </>
+          )}
+          {step === 2 && card ? (
+            <>
+              {localPage() ? (
+                <Letter
+                  key={card.id}
+                  card={card}
+                  book={book}
+                  edit={(value) => K((old) => old ? { ...old, letter: value } : old)}
+                  editCorrections={(values) => K((old) => old ? { ...old, aiCorrections: values } : old)}
+                  editMeanings={(values) => K((old) => old ? { ...old, personalMeanings: values } : old)}
+                  autoRead={!reopening}
+                />
+              ) : (
+                <Reflection card={card} edit={K} />
+              )}
+            </>
+          ) : step === 1 ? (
+            <div className="wishes">
+              <strong>我想给自己…</strong>
+              <div>
+                {wishes.map(([label], i) => (
+                  <button
+                    key={label}
+                    aria-pressed={wish === i}
+                    onClick={() => W(i === wish ? -1 : i)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {canRead ? <FirstJourney single={single} onSingle={() => setSingle((old) => !old)} onStart={() => ref.current?.closest("article")?.scrollIntoView({ block: "start" })} onBlank={() => {
+                if (!idx || confirm("从空白开始会清空当前画布，继续吗？")) {
+                  start(3);
+                  if (window.innerWidth <= 800) ref.current?.closest("article")?.scrollIntoView({ block: "start" });
+                }
+              }} /> : <Friend />}
+              <button className="inspiration" onClick={() => Inspire(true)}>
+                没灵感？挑一张起笔卡 <ArrowRight />
+              </button>
+            </>
+          )}
+        </section>
+        <article>
+          {step < 2 && (
+            <div className="task">
+              <strong>
+                {step
+                  ? responses[task]?.[wish] ||
+                    wishes[wish]?.[1] ||
+                    "画上你此刻最想要的东西"
+                  : tasks[task]}
+              </strong>
+              {!step ? (
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (!idx || confirm("换题会清空当前画布，继续吗？"))
+                      start((task + 1) % tasks.length);
+                  }}
+                >
+                  <RefreshCw />
+                  换一题
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (idx && !confirm("返回后将撤掉第二幅的修改，继续吗？"))
+                      return;
+                    history.current = originalHistory.current;
+                    L(history.current.length);
+                    undo(history.current.length - 1);
+                    P(0);
+                    M("");
+                  }}
+                >
+                  回到起初
+                </button>
+              )}
+            </div>
+          )}
+          {step === 0 && canRead && <div className="canvas-nudge">{idx ? "可以继续添几笔，也可以现在完成。" : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。"}</div>}
+          <div hidden={step === 2} className="page">
+            <canvas
+              ref={ref}
+              width={width}
+              height={height}
+              aria-label="画板"
+              onPointerDown={(e) => {
+                if (busy || drawing.current !== null || e.button !== 0) return;
+                M("");
+                drawing.current = e.pointerId;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const p = ctx(),
+                  [x, y] = point(e);
+                p.strokeStyle = colors[col] || "white";
+                p.lineWidth = col < 0 ? 46 : size;
+                p.lineCap = "round";
+                p.lineJoin = "round";
+                p.beginPath();
+                p.moveTo(x, y);
+                p.lineTo(x + 0.1, y);
+                p.stroke();
+              }}
+              onPointerMove={(e) => {
+                if (drawing.current === e.pointerId) {
+                  const p = ctx();
+                  p.lineTo(...point(e));
+                  p.stroke();
+                  p.beginPath();
+                  p.moveTo(...point(e));
+                }
+              }}
+              onPointerUp={finish}
+              onPointerCancel={finish}
+              onLostPointerCapture={finish}
+            />
+          </div>
+          {step < 2 ? (
+            <>
+              <div className="tools">
+                <div>
+                  {colors.map((color, i) => (
+                    <button
+                      key={color}
+                      aria-label={names[i]}
+                      aria-pressed={i === col}
+                      style={{ background: color }}
+                      className="swatch"
+                      onClick={() => C(i)}
+                    >
+                      {i === col && <Check />}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <button
+                    aria-pressed={showTools}
+                    title="切换笔粗"
+                    onClick={() => {
+                      Tools(!showTools);
+                      if (col < 0) C(0);
+                    }}
+                  >
+                    <span style={{ width: size * 0.7, height: size * 0.7 }} />
+                  </button>
+                  <button
+                    title="橡皮擦"
+                    aria-pressed={col === -1}
+                    onClick={() => C(col === -1 ? 0 : -1)}
+                  >
+                    <Eraser />
+                  </button>
+                  <button
+                    title="撤销"
+                    disabled={!idx}
+                    onClick={() => undo(idx - 1)}
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    title="恢复"
+                    disabled={idx === len - 1}
+                    onClick={() => undo(idx + 1)}
+                  >
+                    <Redo2 />
+                  </button>
+                </div>
+              </div>
+              {showTools && (
+                <div className="nibs">
+                  {[6, 12, 24, 42].map((v, i) => (
+                    <button
+                      key={v}
+                      aria-pressed={size === v}
+                      onClick={() => {
+                        S(v);
+                        Tools(false);
+                      }}
+                    >
+                      <i style={{ width: v / 2, height: v / 2 }} />
+                      {["细", "中", "粗", "特粗"][i]}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => {
+                      undo(0);
+                      Tools(false);
+                    }}
+                  >
+                    清空笔迹
+                  </button>
+                </div>
+              )}
+              {canRead && <p className="canvas-finish-hint">{step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}</p>}
+              <div className="actions">
+                {!step ? (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (!idx || confirm("导入会替换当前画布，继续吗？"))
+                        file.current?.click();
+                    }}
+                  >
+                    <ImagePlus />
+                    导入图片
+                  </button>
+                ) : (
+                  <button onClick={() => undo(0)}>撤掉新增笔画</button>
+                )}
+                <input
+                  hidden
+                  ref={file}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void upload(f);
+                    e.target.value = "";
+                  }}
+                />
+                <button disabled={busy} className="primary" onClick={next}>
+                  {busy ? "正在看画…" : step ? "看前后变化" : "看看我的画"}
+                  <ArrowRight />
+                </button>
+              </div>
+            </>
+          ) : (
+            card && (
+              <>
+                <div className="task">
+                  <input
+                    className="card-title"
+                    aria-label="编辑标题"
+                    maxLength={22}
+                    value={card.title}
+                    placeholder="给作品起个名字"
+                    onChange={(e) => {
+                      H(e.target.value);
+                      K({ ...card, title: e.target.value });
+                    }}
+                  />
+                  {!reopening && <button
+                    onClick={() => {
+                      P(single ? 0 : 1);
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    <PenLine />
+                    继续改
+                  </button>}
+                </div>
+                {card.single ? (
+                  <img width="100%" src={card.last} alt="今天的画" />
+                ) : (
+                  <Compare card={card} />
+                )}
+                {localPage() ? (
+                  <>
+                    <div className="artline">
+                      {card.single ? card.desc : "拖动滑块，看看前后变化。"}
+                    </div>
+                    <Reflection card={card} edit={K} />
+                  </>
+                ) : (
+                  <p>{card.change}</p>
+                )}
+                <div className="actions">
+                  <button
+                    onClick={() => {
+                      if (discard()) start((task + 1) % tasks.length);
+                    }}
+                  >
+                    再画一张
+                  </button>
+                  <button onClick={() => download(card)}>
+                    <Download />
+                    导出
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={saved || saving || !card.title.trim()}
+                    onClick={() => persist(card)}
+                  >
+                    {saved ? "已存入画册" : prior ? "更新画册" : "存入画册"}
+                  </button>
+                </div>
+              </>
+            )
+          )}
+          <output role="status">{msg}</output>
+        </article>
+      </main>
+      <footer>
+        <LockKeyhole />
+        画作仅在本机处理 · 仅供自我探索，不作心理诊断{" "}
+        <a
+          href={
+            typeof location !== "undefined" && location.protocol === "file:"
+              ? "./使用说明.html"
+              : "/privacy"
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          说明
+        </a>
+      </footer>
+      {inspire && (
+        <dialog
+          className="pick"
+          ref={(d) => {
+            if (d && !d.open) d.showModal();
+          }}
+          onCancel={() => Inspire(false)}
+        >
+          <div className="task">
+            <strong>挑一张起笔卡</strong>
+            <button aria-label="关闭起笔卡" onClick={() => Inspire(false)}>
+              <X />
+            </button>
+          </div>
+          <div className="seeds">
+            {tasks.map((t, i) => (
+              <button
+                key={t}
+                aria-pressed={i === task}
+                onClick={() => {
+                  if (i !== task) {
+                    if (!discard()) return;
+                    start(i);
+                  }
+                  Inspire(false);
+                }}
+              >
+                <svg viewBox="0 0 1080 720">
+                  <path
+                    d={paths[i]}
+                    fill="none"
+                    stroke={colors[1]}
+                    strokeWidth="21"
+                    strokeLinecap="round"
+                  />
+                  {i === 3 && (
+                    <text
+                      x="540"
+                      y="420"
+                      textAnchor="middle"
+                      fill="#51816f"
+                      fontSize="180"
+                    >
+                      ＋
+                    </text>
+                  )}
+                </svg>
+                {t}
+              </button>
+            ))}
+          </div>
+        </dialog>
+      )}
+      {album && (
+        <dialog
+          ref={(d) => {
+            if (d && !d.open) d.showModal();
+          }}
+          onCancel={() => A(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") A(false);
+          }}
+        >
+          <div className="task">
+            <strong>我的画册 · {book.length}</strong>
+            <button autoFocus aria-label="关闭" onClick={() => A(false)}>
+              <X />
+            </button>
+          </div>
+          <p>只保存在当前浏览器。清除网站数据前请先导出。</p>
+          {archiveError && <output>{archiveError}</output>}
+          {!!book.length && (
+            <>
+              <Week book={book} filter={filter} onFilter={F} />
+              <div className="find">
+                <input
+                  type="search"
+                  aria-label="搜索画册"
+                  placeholder="搜标题、心情、愿望或手记"
+                  value={search}
+                  onChange={(e) => Q(e.target.value)}
+                />
+                {filter && <button onClick={() => F("")}>全部日期</button>}
+              </div>
+              {!visible.length && <p>没有找到对应的作品。</p>}
+            </>
+          )}
+          {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
+          {visible.map((c) => (
+            <div className="entry" key={c.id}>
+              <h3>{c.title}</h3>
+              {!c.single && c.palette && (
+                <strong className="afterLabel">添笔后的配色</strong>
+              )}
+              <Ink palette={c.palette} />
+              {c.letter && (
+                <div className="kept">
+                  <strong>那天留下的回信</strong>
+                  <p>{c.letter}</p>
+                </div>
+              )}
+              {!!c.aiCorrections?.length && (
+                <details className="myNames"><summary>已随画保留 {c.aiCorrections.length} 条更正</summary>{c.aiCorrections.map((n) => <p key={n}>{n}</p>)}</details>
+              )}
+              {(c.mood || c.note) && (
+                <p className="private">
+                  {c.mood && <strong>{c.mood} · </strong>}
+                  {c.note}
+                </p>
+              )}
+              {c.single ? (
+                <img width="100%" src={c.last} alt={c.title} />
+              ) : (
+                <Compare card={c} />
+              )}
+              <p>
+                {c.desc}
+                {!c.single && c.change}
+                {c.wish && "当时想" + c.wish + "。"}
+              </p>
+              <div className="actions">
+                {new Date(c.id).toLocaleDateString("zh-CN")}
+                {localPage() && <button onClick={() => resumeCard(c)}>续聊这幅画</button>}
+                {c.task !== undefined && (
+                  <button
+                    onClick={() => {
+                      if (discard()) {
+                        A(false);
+                        start(c.task!);
+                      }
+                    }}
+                  >
+                    同题再画
+                  </button>
+                )}
+                <button onClick={() => download(c)}>
+                  <Download />
+                  导出
+                </button>
+                <button
+                  onClick={() => {
+                    if (confirm("永久删除《" + c.title + "》？"))
+                      void persist(c, true);
+                  }}
+                >
+                  <Trash2 />
+                  删除
+                </button>
+              </div>
+            </div>
+          ))}
+        </dialog>
+      )}
+    </>
+  );
+}

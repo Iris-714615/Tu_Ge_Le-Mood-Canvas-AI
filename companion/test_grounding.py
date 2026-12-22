@@ -1,0 +1,268 @@
+from unittest import TestCase,main
+from types import SimpleNamespace as N
+from io import BytesIO
+import base64
+from PIL import Image,ImageDraw
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote
+from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
+
+def request(**kwargs):
+    return N(**dict({'story':'','earlier':[],'correction':False,'corrections':[],'avoid':[],'mode':'listen','feedback':'','first':'','focus':None,'image':''},**kwargs))
+
+def picture(which=''):
+    im=Image.new('RGB',(720,480),'white');d=ImageDraw.Draw(im)
+    d.line([(50,100),(120,260),(60,400)],fill='#a384c9',width=11)
+    if which=='added':d.ellipse((610,205,636,231),fill='#ee7049')
+    buf=BytesIO();im.save(buf,'JPEG',quality=92)
+    return 'data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
+
+class ReplyIntegrityContracts(TestCase):
+    def test_v32_no_fictional_physical_analogy(self):
+        self.assertTrue(reply_integrity('我觉得特别疲惫。','我懂那种累，像刚跑完步又没喝够水。'))
+
+    def test_v32_honor_not_wanting_to_talk(self):
+        q=request(story='今天不想再讲其他事。',mode='ask')
+        self.assertEqual(effective_mode(q),'listen')
+
+    def test_v32_no_invented_duration_or_consequence(self):
+        self.assertTrue(reply_integrity('我觉得特别疲惫。','那段时间确实挺累的吧。'))
+        self.assertTrue(reply_integrity('同事挺生气的，我反倒有一点庆幸今天说清楚了。','同事气得够呛，你庆幸事情没拖成烂摊子。'))
+        self.assertTrue(intensity_error('同事挺生气的。','同事气得够呛。'))
+
+    def test_v32_emotional_degree_does_not_imply_physical_reaction(self):
+        self.assertTrue(intensity_error('我不是难过，我就是很生气。','你已经气到说不出话了。'))
+        self.assertFalse(intensity_error('我气到说不出话。','你气得说不出话。'))
+
+    def test_v32_drawing_does_not_prove_object_has_never_moved(self):
+        self.assertTrue(relation_issue('它一直在抽屉里，今天我把它画出来了。','它一直没动，你今天把它画下来了。'))
+        self.assertFalse(relation_issue('我确认这个东西一直没动，今天画了下来。','你说它一直没动，今天你把它画了下来。'))
+
+    def test_v32_delay_does_not_prove_delayed_start(self):
+        self.assertTrue(relation_issue('今天把拖了很久的报告交了。','你拖了很久才动笔。'))
+        self.assertFalse(relation_issue('拖了很久才动笔，今天交了报告。','你拖了很久才动笔，今天终于交了。'))
+
+    def test_v32_measured_change_does_not_prove_other_pixels_stationary(self):
+        q=request(story='我给窗外添了点东西。')
+        view={'shift':'右侧新增了绿色笔迹。'}
+        self.assertTrue(changed_palette_issue(q,'绿色是新增的，旧的橙色位置没动。',view))
+        self.assertFalse(changed_palette_issue(q,'右侧新增了绿色笔迹。',view))
+
+    def test_v32_desired_location_is_not_an_observed_past_action(self):
+        self.assertTrue(relation_issue('我就想让它待在角落里。','那个扇子一直放在那儿。'))
+        self.assertFalse(relation_issue('我就想让它待在角落里。','你想让扇子留在那里。'))
+
+    def test_v32_preserves_silent_art_intent(self):
+        story='说到这儿我不想再说了。我只是想把这一笔留着。'
+        self.assertTrue(relation_issue(story,'我懂你不想再说的心情。'))
+        self.assertFalse(relation_issue(story,'那就把这一笔留着，按你自己的意思保留它。'))
+
+    def test_v32_rich_reply_length_has_upper_limit(self):
+        text='你说得很具体。' * 21
+        self.assertTrue(any('110' in issue for issue in reply_integrity('今天画了几笔。',text)))
+
+    def test_single_focus_respects_priority_even_when_other_marks_are_visible(self):
+        story='我画的那个小点才是主角。'
+        self.assertTrue(focal_issue(story,'橙色小点和紫色笔迹像各自独立的主角。'))
+        self.assertTrue(focal_issue(story,'小点在右，紫色在左。'))
+        self.assertTrue(focal_issue(story,'你画的小点确实最抢眼。'))
+        self.assertTrue(focal_issue(story,'你说小点是主角，它也最醒目。'))
+        self.assertFalse(focal_issue(story,'原来这个不起眼的小点才是主角。'))
+        self.assertTrue(focal_issue('这一点橙色才是我想画的。','右边的紫色才是重点。'))
+        self.assertFalse(focal_issue('画里有小点和紫色。','小点在右，紫色在左。'))
+
+    def test_author_focal_reply_does_not_require_unrelated_pixels(self):
+        self.assertFalse(cite_visible_details(request(story='这点橙色才是我想画的。')))
+        self.assertFalse(cite_visible_details(request(story='我想让它待在角落里。')))
+        self.assertFalse(cite_visible_details(request(story='我只想把这点开心留在画里。')))
+        self.assertTrue(cite_visible_details(request(story='这点橙色才是我想画的。',feedback='换一个可核实的画面细节')))
+        self.assertTrue(cite_visible_details(request(story='窗外又添了一笔。')))
+
+    def test_waiting_role_and_action_are_preserved(self):
+        story='以后没人再等我交班了，我挺自在。'
+        self.assertTrue(relation_issue(story,'以后你不用等人交班了。'))
+        self.assertTrue(relation_issue(story,'这下没人催你交班了。'))
+        self.assertFalse(relation_issue(story,'再没人等你交班，能自在一点。'))
+
+    def test_questions_cannot_turn_occurrence_into_timing_choice(self):
+        self.assertTrue(relation_issue('我今天办完了手续。','你为什么选在今天办手续？'))
+        self.assertFalse(relation_issue('我特意今天办完手续。','你为什么选在今天办手续？'))
+
+    def test_drawing_does_not_imply_handling_the_object(self):
+        self.assertTrue(relation_issue('我把抽屉里的手铃画下来了。','你把手铃从抽屉里拿出来了。'))
+        self.assertFalse(relation_issue('我拿出了抽屉里的手铃，把它画了下来。','你把手铃从抽屉里拿出来了。'))
+
+    def test_change_color_uses_the_before_after_measurement(self):
+        q=request(story='我给窗外添了点东西。')
+        view={'shift':'右侧新增了绿色笔迹。'}
+        self.assertTrue(changed_palette_issue(q,'你给窗外添了橙蓝两色笔迹，绿笔在右。',view))
+        self.assertTrue(changed_palette_issue(q,'你给窗外添了橙蓝两笔，绿笔在右。',view))
+        self.assertFalse(changed_palette_issue(q,'你给窗外添了绿色笔迹，原先的蓝线还在。',view))
+
+    def test_no_longer_hearing_is_not_the_sound_stopping(self):
+        story='钥匙还回去了，不用再听那阵敲门声。'
+        self.assertTrue(relation_issue(story,'钥匙还回去了，那阵敲门声没了。'))
+        self.assertFalse(relation_issue(story,'还了钥匙，你也不用再听那阵敲门声了。'))
+
+    def test_cannot_invent_verbatim_speech(self):
+        q=request(story='刚把考试结果告诉家里。')
+        self.assertTrue(unsupported_quote(q,'他们没多问，只说‘行了’。'))
+        self.assertTrue(relation_issue(q.story,'他们听完没多问，就安静听着。'))
+        self.assertFalse(unsupported_quote(q,'你把考试结果告诉家里了。'))
+        q.story='刚把考试结果告诉家里。他们只说「知道了」。'
+        self.assertFalse(unsupported_quote(q,'他们只说“知道了”。'))
+
+    def test_subjects_and_adjacent_positive_feelings_remain_distinct(self):
+        self.assertEqual(explicit_emotions('同事很生气，我反而有一点庆幸。'),['庆幸'])
+        self.assertEqual(explicit_emotions('我觉得挺痛快，又怕妈妈嫌太空。'),['痛快','害怕'])
+
+    def test_only_trim_separable_generic_verdict(self):
+        self.assertEqual(trim_evaluative_tail('舍不得这个地方，又期待新工作，这种矛盾感挺真实。'),'舍不得这个地方，又期待新工作。')
+        self.assertEqual(trim_evaluative_tail('你说那天画里的光看起来很真实。'),'你说那天画里的光看起来很真实。')
+
+
+    def test_rejects_mixed_roles_and_advice(self):
+        story='屋里只剩我一个人了，今晚有点孤单。'
+        self.assertTrue(reply_integrity(story,story+'有空的话，可以给自己泡杯热的喝。但我不需要建议。'))
+        self.assertTrue(reply_integrity('我不是难过，我就是很生气。','我听见了。我就是很生气。'))
+        self.assertFalse(reply_integrity(story,'今晚一个人待在屋里，你心里有些孤单。'))
+    def test_rejects_visual_mind_reading(self):
+        self.assertTrue(reply_integrity('我只想把开心留在画里。','那片紫色笔迹像是想让这份开心更沉得住。'))
+
+    def test_repeated_opening_even_with_different_tail(self):
+        self.assertTrue(repeated_opening('明天就要搬走了，确实舍不得。',['明天就要搬走了，今天可以多看会儿窗外。']))
+        self.assertTrue(repeated_opening('明天搬走，确实舍不得这里。你留下的画还在。',['明天搬走，确实舍不得这里。连空气都轻了。']))
+        self.assertFalse(repeated_opening('难得你把舍不得说出来。',['明天就要搬走了，确实舍不得。']))
+
+    def test_rejects_new_emotion_attributed_to_author(self):
+        story='我刚把考试结果告诉家里。'
+        self.assertTrue(unsupported_emotion_claim(story,'那一刻肯定挺紧张的，但说出来后心里反而轻松了些。'))
+        self.assertFalse(unsupported_emotion_claim(story,'你刚把考试结果告诉家里，今天已经谈过这件事了。'))
+        self.assertFalse(unsupported_emotion_claim('我也是真心替她开心。','你真心为她开心。'))
+        self.assertFalse(unsupported_emotion_claim('妈妈很担心，我反倒很轻松。','妈妈担心，你倒觉得轻松。'))
+        self.assertFalse(unsupported_emotion_claim('半年欠的钱终于还完了。','真替你开心，这笔钱今天还完了。'))
+
+class ShapeVocabularyContracts(TestCase):
+    def test_no_object_names_in_factual_observation(self):
+        self.assertTrue(literal_shape_description('橙色矩形框内有蓝色折线。'))
+        self.assertTrue(literal_shape_description('绿色三角形在绿色长方形上方，蓝色波浪线在绿色长方形下方。'))
+        self.assertTrue(literal_shape_description('蓝色弧形在上，墨绿色L形在下。'))
+        self.assertFalse(literal_shape_description('墨绿色直线在左，橙色云朵在右。'))
+        self.assertFalse(literal_shape_description('右边有一颗蓝色松果。'))
+        self.assertFalse(literal_shape_description('画面表示很伤心。'))
+
+class PigmentContracts(TestCase):
+    def test_neutral_linework_never_invents_green(self):
+        im=Image.new('RGB',(720,480),'white');d=ImageDraw.Draw(im)
+        d.ellipse((260,120,450,350),outline='#181818',width=8)
+        b=BytesIO();im.save(b,'JPEG',quality=90)
+        q=request(image='data:image/jpeg;base64,'+base64.b64encode(b.getvalue()).decode())
+        self.assertEqual(visible_colors(q),['黑色'])
+        self.assertNotIn('墨绿',visual_facts(q)[0]);self.assertNotIn('墨绿',composition_fact(q))
+        self.assertEqual(unsupported_colors('中央是墨绿色笔迹，还有红点。',visible_colors(q)),['墨绿','红'])
+        self.assertFalse(unsupported_colors('我想到了那条红色的围巾。',visible_colors(q),'红色围巾'))
+        self.assertFalse(unsupported_colors('黑线在中央。',visible_colors(q)))
+
+class VisualReplyContracts(TestCase):
+    def test_no_story_requires_visual_substance(self):
+        view={'seen':'黑色曲线在画面中央。','shift':'','composition':'主要笔迹周围都有明显留白。','pixelFacts':'中央有黑色笔迹','palette':['黑色']}
+        self.assertTrue(visual_reply_issues({'letter':'我盯着看了，没漏掉。'},view))
+        self.assertTrue(visual_reply_issues({'letter':'黑线有三段转折，最粗的在右下角。'},view))
+        self.assertFalse(visual_reply_issues({'letter':'黑色曲线集中在中央，周围留有空白。'},view))
+    def test_geometry_about_ink_not_psychology(self):
+        im=Image.new('RGB',(720,480),'white');ImageDraw.Draw(im).line([(270,220),(450,245)],fill='black',width=12)
+        b=BytesIO();im.save(b,'JPEG',quality=94);q=request(image='data:image/jpeg;base64,'+base64.b64encode(b.getvalue()).decode())
+        self.assertIn('留白',geometry_fact(q))
+
+class GroundingContracts(TestCase):
+    def test_corrected_name_carries_through(self):
+        q=request(story='它陪我散了好多次步。',corrections=['那不是树，是奶奶留下的木拐杖。'])
+        self.assertEqual(object_name(q),'木拐杖')
+        self.assertEqual(avoid(q),['树'])
+        self.assertTrue(faults({'letter':'好看的树给你留下很多记忆。','next':''},q,lambda _:False))
+        self.assertFalse(faults({'letter':'木拐杖陪着你走过了那些散步的日子。','next':''},q,lambda _:False))
+    def test_emotion_negation(self):
+        self.assertEqual(explicit_emotions('我不是难过，就是生气。'),['生气'])
+        self.assertEqual(explicit_emotions('现在不用再担心了，我很自在。'),['自在'])
+        self.assertEqual(explicit_emotions('不想搬走，但真的很期待新工作。'),['不舍','期待'])
+    def test_third_person_emotions_are_not_the_authors(self):
+        self.assertEqual(explicit_emotions('我的妈妈很生气，我只觉得疲惫。'),['疲惫'])
+        q=request(story='我的妈妈很生气，我只觉得疲惫。')
+        self.assertTrue(emotion_owner_error(q,'你真的很生气，也累了。'))
+        self.assertFalse(emotion_owner_error(q,'妈妈生气的时候，你感到疲惫。'))
+        self.assertEqual(explicit_emotions('同桌说她很难过，我替她开心。'),['开心'])
+        self.assertEqual(explicit_emotions('她很担心，我不害怕，只是期待。'),['期待'])
+        self.assertEqual(explicit_emotions('我一点都不开心，只是终于松了一口气。'),['自在'])
+        self.assertEqual(explicit_emotions('嫉妒同学考得好，又真的替她开心。'),['开心','嫉妒'])
+    def test_emotion_not_minimized_or_replaced(self):
+        q=request(story='我不是难过，我就是很生气。')
+        self.assertTrue(faults({'letter':'这点小事让你生气了。','next':''},q,lambda _:False))
+        q=request(story='嫉妒同学考得好，又真的替她开心。')
+        self.assertTrue(faults({'letter':'你羡慕同学的成绩，也替她高兴。','next':''},q,lambda _:False))
+        self.assertEqual(explicit_emotions('我只是羡慕她，谈不上嫉妒。'),['羡慕'])
+        self.assertEqual(explicit_emotions('我很期待独自旅行。'),['期待'])
+        self.assertEqual(explicit_emotions('上午面试失败了，特别委屈。'),['委屈'])
+        q=request(story='左边不是树，是爷爷以前用的拐杖。',correction=True)
+        self.assertTrue(faults({'letter':'你画的拐杖，我记得它木纹的样子。','next':''},q,lambda _:False))
+    def test_emotion_correction_not_object(self):
+        q=request(story='我不是难过，我是生气。',correction=True)
+        self.assertEqual(object_name(q),'')
+        self.assertEqual(avoid(q),[])
+    def test_listen_and_open_question(self):
+        q=request(story='我今天好累。')
+        self.assertTrue(faults({'letter':'你今天很累，建议你先去睡一觉。','next':''},q,lambda _:False))
+        q.mode='ask'
+        self.assertTrue(faults({'letter':'你今天很累。','next':'是吗？'},q,lambda _:False))
+    def test_repeated_reply(self):
+        self.assertTrue(similar('你现在需要的是自己的时间。','你现在需要的是自己的时间，可以慢慢来。'))
+        self.assertFalse(similar('橙色在右侧，紫色在左侧。','你画的两块颜色之间隔了很大的留白。'))
+    def test_pixel_location_and_delta(self):
+        q=request(image=picture('added'),first=picture(),focus=(.865,.455))
+        basic,focus=visual_facts(q)
+        self.assertIn('橙色',focus);self.assertIn('右侧',focus);self.assertIn('紫色',basic)
+        hints,shift,region=measure(q)
+        self.assertIn('新增了橙色',shift);self.assertEqual(region,[.865,.455]);self.assertTrue(hints)
+    def test_cross_work_comparison(self):
+        shift=compare_works(picture('added'),picture())
+        self.assertTrue('橙色' in shift or '紫色' in shift);self.assertIn('占比',shift)
+    def test_composition_distinguishes_two_artworks(self):
+        together=composition_fact(request(image=picture('added')))
+        self.assertIn('紫色',together);self.assertIn('橙色',together)
+        self.assertIn('左侧',together);self.assertIn('右侧',together)
+        self.assertNotEqual(together,composition_fact(request(image=picture())))
+    def test_object_ownership_also_checks_questions(self):
+        q=request(story='没有它我还真不知道怎么记起那些散步的日子。',mode='ask',corrections=['左边那块不是树，是爷爷以前用的拐杖。'])
+        self.assertTrue(role_claim_error(q,'你最喜欢在哪个季节用它去散步？'))
+        self.assertTrue(role_claim_error(q,'你靠着拐杖走过的日子。'))
+        self.assertFalse(role_claim_error(q,'这根拐杖让你记起那些散步的日子。'))
+        q.story='我也用过这根拐杖。'
+        self.assertFalse(role_claim_error(q,'你用这根拐杖走过的日子。'))
+    def test_listen_does_not_promise_or_advise(self):
+        q=request(story='明天要搬走了，舍不得这个地方。')
+        self.assertTrue(faults({'letter':'这里确实让人舍不得。你慢慢整理，不用着急，我陪你一起把东西留下。','next':''},q,lambda _:False))
+    def test_semantic_focus_must_quote_actual_story(self):
+        q=request(story='今天把他的杯子收起来了。我不想听建议。')
+        self.assertIsNotNone(validated_focus(q,{'anchor':'把他的杯子收起来了','lens':'event'}))
+        self.assertIsNone(validated_focus(q,{'anchor':'他再也不会回来','lens':'event'}))
+        self.assertIsNone(validated_focus(q,{'anchor':'不想听建议','lens':'feeling'}))
+    def test_response_honors_event_not_only_preference(self):
+        q=request(story='今天把他的杯子收起来了。我不想听建议。')
+        self.assertTrue(faults({'letter':'不听建议是你的选择，我尊重你。','next':''},q,lambda _:False))
+        self.assertFalse(faults({'letter':'今天你收起了他的杯子，这件事由你自己决定。','next':''},q,lambda _:False))
+    def test_explicit_no_advice_overrides_act_mode(self):
+        q=request(story='今天只想说说，不想听建议。',mode='act')
+        self.assertEqual(effective_mode(q),'listen')
+        self.assertEqual(effective_mode(request(story='我今晚好累。',mode='act')),'act')
+    def test_question_with_advice_is_rejected(self):
+        q=request(story='今晚有点孤单。',mode='ask')
+        self.assertTrue(faults({'letter':'今晚的孤单确实不好受。','next':'要不要开台灯？'},q,lambda _:False))
+    def test_blank_focus(self):
+        q=request(image=picture(),focus=(.9,.9))
+        _,focus=visual_facts(q)
+        self.assertIn('没有明显笔迹',focus)
+    def test_confirmation_transparent_and_no_advice(self):
+        q=request(story='今天没去看他，我想安静一会。')
+        out=confirmation(q,{'seen':'有绿色笔迹'},lambda _:False)
+        self.assertTrue(out['confirmation']);self.assertIn('我想安静一会',out['letter']);self.assertEqual(out['next'],'')
+        q.avoid=[out['letter']]
+        self.assertIsNone(confirmation(q,{'seen':'有绿色笔迹'},lambda _:False))
+if __name__=='__main__':main(verbosity=2)

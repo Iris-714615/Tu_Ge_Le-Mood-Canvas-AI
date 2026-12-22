@@ -1,0 +1,30 @@
+{
+  "officialDemo": false,
+  "officialLaunchLink": false,
+  "testProtection": false,
+  "publicAgentGuide": false,
+  "theme": {
+    "preset": "vercel",
+    "mode": "system"
+  },
+  "seo": {
+    "siteName": "涂个乐",
+    "title": "涂个乐 · 画下今天的心情",
+    "description": "画下此刻，再添一笔。用两幅小画，留住今天想要的变化。",
+    "siteUrl": "",
+    "ogImage": "",
+    "twitterCard": "summary_large_image"
+  },
+  "analytics": {
+    "enabled": false,
+    "domain": "",
+    "siteKey": "",
+    "cookieless": true
+  },
+  "media": {
+    "outputHosts": [
+      "files.evolink.ai",
+      "cdn.evolink.ai"
+    ]
+  }
+}

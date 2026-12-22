@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "sources": {
+    "color": {
+      "title": "Universal Patterns in Color-Emotion Associations Are Further Shaped by Linguistic and Geographic Proximity",
+      "doi": "10.1177/0956797620948810",
+      "year": 2020,
+      "scope": "群体层面的颜色与情绪词联想存在共性及语言、地理差异；不能预测个人或解释其画作。"
+    },
+    "label": {
+      "title": "Putting Feelings Into Words: Affect Labeling Disrupts Amygdala Activity in Response to Affective Stimuli",
+      "doi": "10.1111/j.1467-9280.2007.01916.x",
+      "year": 2007,
+      "scope": "实验中的情绪命名与神经反应；不证明 AI 画作解读能改变情绪，也不构成疗效承诺。"
+    },
+    "making": {
+      "title": "Reduction of Cortisol Levels and Participants' Responses Following Art Making",
+      "doi": "10.1080/07421656.2016.1166832",
+      "year": 2016,
+      "scope": "小样本艺术创作前后研究，不证明某种画法具有疗效，也不能推断个体生理变化。"
+    },
+    "practice": {
+      "title": "涂个乐开放式创作回顾方法",
+      "scope": "产品原创的非诊断性探索练习。无独立临床验证，不用于推断人格、症状或病因。"
+    }
+  },
+  "cards": [
+    {
+      "id": "C01",
+      "category": "色彩",
+      "trigger": "multi",
+      "title": "颜色之间的关系",
+      "principle": "颜色与感受的联想存在群体共性和个体差异；先邀请作者说自己的联想。",
+      "prompt": "看着{colors}放在一起，你自己有什么感觉？也可以只是喜欢这组配色。",
+      "source": "color",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C02",
+      "category": "色彩",
+      "trigger": "color",
+      "title": "个人色彩联想",
+      "principle": "颜色联想可能随个人、语言和文化而变。",
+      "prompt": "{color}对你来说有没有某种特别的感觉，还是单纯喜欢它？",
+      "source": "color",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C03",
+      "category": "色彩",
+      "trigger": "color_change",
+      "title": "颜色的变化",
+      "principle": "可以回顾颜色的选择变化，含义由创作者说明。",
+      "prompt": "看着这次的颜色变化，你自己觉得有什么不同？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C04",
+      "category": "色彩",
+      "trigger": "color_choice",
+      "title": "选色过程",
+      "principle": "可以区分偏好、工具限制和有意表达。",
+      "prompt": "你愿意说说这次选色时最在意的是什么吗？",
+      "source": "color",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C05",
+      "category": "色彩",
+      "trigger": "color",
+      "title": "色彩与记忆",
+      "principle": "同一种颜色可能在不同时间唤起不同联想。",
+      "prompt": "如果{color}让你想到某个地方、物件或时刻，会是什么？也可以没有联想。",
+      "source": "color",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C06",
+      "category": "色彩",
+      "trigger": "multi",
+      "title": "颜色对比",
+      "principle": "对比程度可从画面观察，情绪含义需作者确认。",
+      "prompt": "在{colors}之间，你的视线更愿意停在哪里？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "C07",
+      "category": "色彩",
+      "trigger": "color_negation",
+      "title": "颜色不必有寓意",
+      "principle": "作者已说明颜色只是画面选择时，接纳这个解释，不追问隐藏寓意。",
+      "prompt": "这次无需给颜色加上特别的含义，可以停在你已经说出的选择。",
+      "source": "color",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L01",
+      "category": "线条",
+      "trigger": "horizontal",
+      "title": "横向笔迹",
+      "principle": "方向是可见属性，不能据此判断情绪。",
+      "prompt": "整幅画的笔迹横向展开，你的视线最先停在哪里？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L02",
+      "category": "线条",
+      "trigger": "vertical",
+      "title": "纵向笔迹",
+      "principle": "从空间方向探索观看经验。",
+      "prompt": "整幅画的笔迹纵向延伸，你的视线最先停在哪里？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L03",
+      "category": "线条",
+      "trigger": "focus",
+      "title": "局部笔迹",
+      "principle": "允许作者选定一笔作为表达入口。",
+      "prompt": "在你标出的那处笔迹里，有没有一个细节特别想让我看见？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L04",
+      "category": "线条",
+      "trigger": "ink",
+      "title": "线条的观看",
+      "principle": "静态画面无法证实笔压、速度或落笔顺序。",
+      "prompt": "看回这幅画的笔迹，你的视线最先落在哪儿？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L05",
+      "category": "线条",
+      "trigger": "line_story",
+      "title": "线条的创作过程",
+      "principle": "笔触体验只能由创作者报告。",
+      "prompt": "画这些线时，有哪一笔让你印象特别深？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L06",
+      "category": "线条",
+      "trigger": "ink_change",
+      "title": "修改与保留",
+      "principle": "修改原因可以是审美、操作或个人表达。",
+      "prompt": "看回发生变化的那处，你更想谈谈改了什么，还是为什么想改？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "L07",
+      "category": "线条",
+      "trigger": "erase_story",
+      "title": "擦除的选择",
+      "principle": "不要把擦除认作压抑或否定。",
+      "prompt": "你提到擦掉的部分，现在回看有什么想留住的？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S01",
+      "category": "空间构图",
+      "trigger": "blank",
+      "title": "留白",
+      "principle": "留白是构图的一部分，可以是有意或无意形成。",
+      "prompt": "看着笔迹旁的留白，你想让它继续空着，还是有别的想法？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S02",
+      "category": "空间构图",
+      "trigger": "separate",
+      "title": "分开的区域",
+      "principle": "从观察到的分布探索作者注意力，不判断人际关系。",
+      "prompt": "这两处分开的颜色区域，你的视线更想在哪一处停留？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S03",
+      "category": "空间构图",
+      "trigger": "central",
+      "title": "笔迹集中",
+      "principle": "构图中心不能解释自我中心或性格。",
+      "prompt": "中央这一带有没有你最想强调的细节？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S04",
+      "category": "空间构图",
+      "trigger": "spread",
+      "title": "画面分布",
+      "principle": "探索观看路径和画面重心。",
+      "prompt": "你希望我先看画面的哪个位置，再看哪里？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S05",
+      "category": "空间构图",
+      "trigger": "share",
+      "title": "颜色面积",
+      "principle": "面积比例是画面事实，不能解释心理重要性。",
+      "prompt": "画面里占比较小的颜色，有没有你自己在意的地方？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "S06",
+      "category": "空间构图",
+      "trigger": "focus_blank",
+      "title": "标出的留白",
+      "principle": "保持空白也可以是创作选择。",
+      "prompt": "你特意指出这处空白，有什么希望我留意的吗？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I01",
+      "category": "意象",
+      "trigger": "named",
+      "title": "作者命名的物件",
+      "principle": "作者自己命名的意象优先，不能套用象征词典。",
+      "prompt": "你确认的「{name}」对这幅画有什么特别的意思吗？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I02",
+      "category": "意象",
+      "trigger": "memory_story",
+      "title": "具有记忆的意象",
+      "principle": "由作者决定是否分享相关经历。",
+      "prompt": "你提到的那段记忆，有哪个细节值得留给自己？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I03",
+      "category": "意象",
+      "trigger": "named",
+      "title": "物件的多种意义",
+      "principle": "同一个物件可以有不同或没有心理含义。",
+      "prompt": "如果以后再画「{name}」，你觉得它仍会是同一种意思吗？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I04",
+      "category": "意象",
+      "trigger": "title_story",
+      "title": "作品命名",
+      "principle": "标题可以反映作者想表达的主题。",
+      "prompt": "你愿意说说这个名字里最想传达的部分吗？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I05",
+      "category": "意象",
+      "trigger": "abstract_story",
+      "title": "抽象表达",
+      "principle": "抽象形状不需要被硬认成物件。",
+      "prompt": "你想给这处形状起个名字，还是让它保持没有名字？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "I06",
+      "category": "意象",
+      "trigger": "named",
+      "title": "意象的观看角度",
+      "principle": "从作者确认的称呼出发，允许含义未知。",
+      "prompt": "如果只介绍「{name}」的一个细节，你会选哪里？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E01",
+      "category": "情绪觉察",
+      "trigger": "mixed",
+      "title": "同时存在的感受",
+      "principle": "接住作者明确表达的不同感受各自对应的具体事件或细节；不要只说“都很真实、都很正常”，也不要求选择其中一种。",
+      "prompt": "你提到的不同感受里，哪一种此刻更想被听见？",
+      "source": "label",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E02",
+      "category": "情绪觉察",
+      "trigger": "emotion",
+      "title": "情绪命名",
+      "principle": "以作者自己用的感受词为起点；可以回应具体处境中的感受，不升级情绪程度或替作者命名。",
+      "prompt": "你愿意给刚才那种感受换一个更贴切的词吗？",
+      "source": "label",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E03",
+      "category": "情绪觉察",
+      "trigger": "need_story",
+      "title": "在意的事情",
+      "principle": "依据明确表达的需求理解处境，避免推断隐藏动机。",
+      "prompt": "你提到自己在意的事，哪一点最希望别人理解？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E04",
+      "category": "情绪觉察",
+      "trigger": "time_story",
+      "title": "感受随时间的变化",
+      "principle": "以作者报告为准，允许当下与过去不同。",
+      "prompt": "你说起前后不同的时刻，现在最想记住哪一个？",
+      "source": "label",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E05",
+      "category": "情绪觉察",
+      "trigger": "body_story",
+      "title": "本人感受到的身体感受",
+      "principle": "身体感受须本人描述，不从绘画判断生理状况。",
+      "prompt": "你刚说到的身体感受，如果想继续描述，会怎样说？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E06",
+      "category": "情绪觉察",
+      "trigger": "uncertain_story",
+      "title": "暂时说不清的感受",
+      "principle": "允许没有明确情绪词，不催促解释。",
+      "prompt": "如果暂时说不清，也可以挑出一个最接近的词，或者先不命名。",
+      "source": "label",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "E07",
+      "category": "情绪觉察",
+      "trigger": "boundary_story",
+      "title": "表达的边界",
+      "principle": "尊重不继续讲、不接受建议的选择。",
+      "prompt": "如果愿意，可以自己决定这一段想说到哪里。",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A01",
+      "category": "艺术表达",
+      "trigger": "ink",
+      "title": "创作回顾",
+      "principle": "创作体验可用于自我回顾，具体感受由本人报告。",
+      "prompt": "画完以后，你最想带走这幅画里的哪一部分？",
+      "source": "making",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A02",
+      "category": "艺术表达",
+      "trigger": "process_story",
+      "title": "创作中的体验",
+      "principle": "回顾创作过程，允许没有情绪变化。",
+      "prompt": "画这幅画时，有没有一个让你记得很清楚的瞬间？",
+      "source": "making",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A03",
+      "category": "艺术表达",
+      "trigger": "ink_change",
+      "title": "作品变化",
+      "principle": "允许修改作品，也允许保持原样。",
+      "prompt": "这次有变化的部分，你想给它留下一句什么话？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A04",
+      "category": "艺术表达",
+      "trigger": "old_compare",
+      "title": "旧画与此刻",
+      "principle": "比较可见变化，作者自行决定是否反映生活变化。",
+      "prompt": "两幅画一起看，你最想留意哪一处差别？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A05",
+      "category": "艺术表达",
+      "trigger": "ink",
+      "title": "给画留一句话",
+      "principle": "文字可以辅助回顾，不必解释全部图画。",
+      "prompt": "如果为今天这幅画留一句只给自己看的话，你想写什么？",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A06",
+      "category": "艺术表达",
+      "trigger": "empty",
+      "title": "无需强行解释",
+      "principle": "无明显笔迹时，不构造不存在的画面意义。",
+      "prompt": "如果你愿意，可以先给这一页起个名字，也可以让它保持空白。",
+      "source": "practice",
+      "evidenceLevel": "exploration-practice",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    },
+    {
+      "id": "A07",
+      "category": "艺术表达",
+      "trigger": "finish_story",
+      "title": "完成感",
+      "principle": "由创作者决定作品是否完成。",
+      "prompt": "你提到画完的时刻，现在愿意怎样评价这一页？",
+      "source": "making",
+      "evidenceLevel": "research-informed",
+      "boundary": "仅为可选自我探索；禁止从画面推断诊断、人格、动机或情绪。"
+    }
+  ]
+}

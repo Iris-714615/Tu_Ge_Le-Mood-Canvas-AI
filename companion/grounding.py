@@ -1,0 +1,836 @@
+"""Ground paint conversations in the author's language and visible evidence."""
+import json,re
+from difflib import SequenceMatcher
+from evidence import unsupported_colors
+
+
+def clean(text):
+    return re.sub(r'[^一-龥a-zA-Z0-9]','',text)
+
+
+def similar(a,b):
+    a,b=clean(a),clean(b)
+    if not a or not b:return False
+    match=SequenceMatcher(None,a,b,autojunk=False)
+    return match.ratio()>.68 or match.find_longest_match().size>=min(20,max(10,int(min(len(a),len(b))*.68)))
+
+
+
+def reply_opening(text):
+    return clean(re.split(r'[，,。！？；：\n]|[—]{1,2}',text,maxsplit=1)[0])
+
+
+def repeated_opening(text,earlier):
+    opening=reply_opening(text)
+    prefix=clean(re.split(r'[。！？\n]',text,maxsplit=1)[0])[:15]
+    if len(prefix)<7:return False
+    for previous in earlier:
+        other=reply_opening(previous)
+        old_prefix=clean(re.split(r'[。！？\n]',previous,maxsplit=1)[0])[:15]
+        if len(prefix)>=10 and prefix==old_prefix:return True
+        if len(opening)>=7 and len(other)>=7 and (other==opening or similar(opening,other)):return True
+        if len(old_prefix)>=12 and len(prefix)>=12 and SequenceMatcher(None,prefix,old_prefix,autojunk=False).ratio()>=.86:return True
+    return False
+
+
+def corrections(q):
+    notes=[t.answer for t in q.earlier if t.corrected or t.question.startswith('已更正')]
+    notes+=q.corrections
+    if q.correction or (not re.search(r'我不是|我并不是',q.story) and re.search(r'不是.{1,24}[，,](?:而是|是)',q.story)):
+        notes.append(q.story)
+    return list(dict.fromkeys(notes))[-5:]
+
+
+def avoid(q):
+    return [m.group(1) for t in corrections(q) for m in re.finditer(r'不是([^，,。！；]{1,12}?)(?:[，,。！；]|而是)',t) if not re.search(r'难过|生气|伤心|快乐|害怕|开心|孤单|高兴|焦虑',m.group(1))]
+
+
+def named_object(story):
+    """Extract a name from one author utterance, never from an emotion contrast."""
+    if re.search(r'我(?:并)?不是|我一点都不|我(?:就是|只是|很|觉得)',story) and not re.search(r'(?:这个|这幅画|画的|那块|这块|那处|这个点|这是|那是|它)',story):return ''
+    parts=re.split(r'而是|其实是|画的是|那是|这是|[,，]是',story)
+    if len(parts)<2:return ''
+    if not re.search(r'难过|生气|伤心|疲惫|焦虑|孤单|害怕|开心|高兴|很累|嫉妒|羡慕|松了一口气',parts[-1]):
+        return re.split(r'[，,。；！]',parts[-1])[0].split('的')[-1].strip()[:16]
+    return ''
+
+
+def object_name(q):
+    for note in reversed(corrections(q)):
+        name=named_object(note)
+        if name:return name
+    return ''
+
+
+PROMISE=re.compile(r'我(?:明天|现在|一会儿|马上|回头|等会儿)?(?:去帮|帮你(?:拿|找|搬|收|送|画|做|放|裱|框|整理|带)|替你(?:拿|找|搬|收|送|画|做|放))|我会一直|我永远|我去找你|我过来陪')
+# Hard checks are reserved for role confusion, unsupported psychology, and fabricated companionship.
+CLICHE=re.compile(r'潜意识|内心深处|画中藏着|画里藏着|我不听建议|我不想听建议|我一点都|我终于搬|它一定|你一定|你肯定|我陪你一起数|我愿意一直|我去找你|让我想起|我想起|我的记忆|我都看在眼里|我猜.{0,12}你的心理|是你的心理')
+STYLE_FLAGS=re.compile(r'值得被|我能感受到|我懂你|谢谢你纠正|格外醒目|这.{0,8}很特别|仿佛|如同|气息|温柔地|悄悄|带着温度|呼吸的空间|沉甸甸|句号|逗号|情绪停泊|这种感觉很真实|这种感受很正常')
+OBJECTS=('盆栽','绿植','花盆','树叶','花朵','花瓶','窗台','桌子','椅子','沙发','茶几','地毯','床','灯光','台灯','照片','相册','日记','书架','书本','冰箱','厨房','阳台','杯子','海浪','港湾','雨滴','云朵','太阳','星星','月亮','风筝','气球','小狗','小猫','鱼','小鸟','围巾','指南针','钢笔','钟表','山峰','山脉','鲜花','咖啡','茶水','路灯','大海','海边','车站','钥匙','行李箱','行李','耳机','手机','礼物','墙壁','窗帘','口袋','背包','地板','划痕','鞋子','门','灯','门把手','门锁','书桌','镜子','水龙头','饭桌','风铃','衣柜','梧桐','阳光','落叶','树枝','日落','余晖','早餐','热茶')
+ADVICE=re.compile(r'建议你|不妨|试着|你可以|要不要|请你|可以试试|不如|慢慢收拾|不用急|你要|你得')
+
+
+# Only explicitly stated feelings are used. Negated emotion words are removed before matching.
+EMOTIONS={
+    '不舍':('舍不得','不舍','留恋','不愿离开','不想搬','不想走','留住'),
+    '自在':('自在','自由','轻松','松口气','松了一口气','松了口气','放松','舒坦','自己的节奏','自己的空间'),
+    '安心':('安心','踏实','放心'),
+    '平静':('平静','平和','宁静'),
+    '孤单':('孤单','孤独','冷清','寂寞','没个伴','想有人陪'),
+    '期待':('期待','盼着','兴奋','向往','跃跃欲试','想试'),
+    '庆幸':('庆幸','幸好','还好当时'),
+    '痛快':('痛快','畅快'),
+    '生气':('生气','气愤','恼火','愤怒','火大','不满'),
+    '难过':('难过','伤心','悲伤','心疼','失落','不好受'),
+    '委屈':('委屈','受委屈','憋屈'),
+    '害怕':('害怕','担心','紧张','不安','忐忑','怕','顾虑'),
+    '开心':('开心','高兴','开心','喜悦','快乐','欣喜','开心','值得高兴'),
+    '嫉妒':('嫉妒','眼红','心里有点不平衡','比较起来不好受'),
+    '羡慕':('羡慕','欣羡'),
+    '内疚':('内疚','自责','愧疚','后悔'),
+    '疲惫':('累','疲惫','疲倦','筋疲力尽','透不过气','想休息','撑不住'),
+}
+
+# First-person emotion enforcement must not turn somebody else's feelings into the author's.
+_OTHER=r'(?:我(?:的)?(?:妈妈|爸爸|父亲|母亲|爷爷|奶奶|外公|外婆|哥哥|姐姐|弟弟|妹妹|朋友|同事|同学|孩子|伴侣|对象)|他(?:们)?|她(?:们)?|妈妈|爸爸|爷爷|奶奶|姐姐|妹妹|同事|同学|朋友|家人|孩子)'
+_OTHER_SUBJECT=re.compile(_OTHER)
+_SELF_SUBJECT=re.compile(r'我(?!们|(?:的)?(?:妈妈|爸爸|父亲|母亲|爷爷|奶奶|外公|外婆|哥哥|姐姐|弟弟|妹妹|朋友|同事|同学|孩子|伴侣|对象))')
+_NEGATION=re.compile(r'(?:不用再|不再|不是|并非|没有|一点也不|一点都不|谈不上|说不上|不算|不太|不觉得|不必|不用|不)(?:很|真的|感到|那么|再)?(?:难过|伤心|悲伤|委屈|失落|快乐|生气|害怕|高兴|开心|孤单|孤独|紧张|疲惫|累|自在|担心|怕|期待|嫉妒|羡慕|内疚|自责|庆幸|痛快|安心|踏实|放心|平静|平和|宁静)')
+
+
+def explicit_emotions(story):
+    """Return only explicitly self-attributed vocabulary; ambiguous subject is not enforced."""
+    found=set();subject='self'
+    for clause in re.split(r'[，,。；;！？!?\n]',_NEGATION.sub('',story)):
+        # Removing somebody's quoted words avoids treating direct reported speech as self-report.
+        if re.search(_OTHER+r'.{0,4}(?:说|觉得|认为|表示)',clause):
+            subject='other'
+            clause=re.sub(r'^.*?(?:说|觉得|认为|表示)[：:]?[“"].*?[”"]','',clause)
+            if not _SELF_SUBJECT.search(clause):continue
+        for emotion,terms in EMOTIONS.items():
+            for term in terms:
+                offset=clause.find(term)
+                if offset<0:continue
+                if term=='累' and offset>0 and clause[offset-1] in '积累':continue
+                if term=='怕' and offset>0 and clause[offset-1] in '哪恐':continue
+                prefix=clause[:offset]
+                self_matches=list(_SELF_SUBJECT.finditer(prefix))
+                others=[m for m in _OTHER_SUBJECT.finditer(prefix) if not re.search(r'(?:替|为|给|对|帮|看到|听到|想到)$',prefix[:m.start()])]
+                if self_matches and (not others or self_matches[-1].end()>others[-1].end()):owner='self'
+                elif others:owner='other'
+                else:owner=subject
+                if owner=='self':found.add(emotion)
+        # Carry an explicit subject through an adjacent omitted-subject clause.
+        self_all=list(_SELF_SUBJECT.finditer(clause));other_all=[m for m in _OTHER_SUBJECT.finditer(clause) if not re.search(r'(?:替|为|给|对|帮|看到|听到|想到)$',clause[:m.start()])]
+        if self_all and (not other_all or self_all[-1].end()>other_all[-1].end()):subject='self'
+        elif other_all and other_all[0].start()<min(5,min((clause.find(w) for terms in EMOTIONS.values() for w in terms if w in clause),default=len(clause))):subject='other'
+    return [name for name in EMOTIONS if name in found]
+
+
+def emotion_owner_error(q,text):
+    """Catch explicit transfer of a different person's emotion to the author."""
+    self_feelings=set(explicit_emotions(q.story))
+    for clause in re.split(r'[，,。；;！？!?\n]',_NEGATION.sub('',q.story)):
+        if not _OTHER_SUBJECT.search(clause):continue
+        for emotion,terms in EMOTIONS.items():
+            if emotion in self_feelings or not any(w in clause for w in terms):continue
+            for w in terms:
+                if re.search(r'你(?:现在|也|真的|确实|感到|觉得|有点|很|心里|如今|特别|这么|非常|正在|正|只|其实|会|的|这份|此刻|有|感受到|如此){0,6}'+re.escape(w),text):return True
+    return False
+
+
+
+def unsupported_emotion_claim(story,letter):
+    """Catch newly attributed explicit feelings. Soft acknowledgments remain allowed."""
+    source=set(explicit_emotions(story))
+    for clause in re.split(r'[，,。；;！？!?—]',_NEGATION.sub('',letter)):
+        if re.search(r'(?:替你|为你|我也|我听|我觉得|我能|我真替|能理解)',clause):continue
+        subject=re.sub(r'你(?!们|(?:妈|爸|姐|妹|爷爷|奶奶|同事|朋友|同学|家人))','我',clause)
+        inner_claim=bool(re.search(r'没说出口|藏在|藏着|压在|咽下|心底|心里.{0,5}(?:其实|早就|还在)',clause)) and not _OTHER_SUBJECT.search(clause)
+        if not inner_claim and not re.search(r'我|(?:心里|那一刻|当时|说完|说出来|之后).{0,6}(?:挺|很|确实|有点|真的|也|反而|就|挺有)',subject):continue
+        if any(emotion not in source for emotion in explicit_emotions(subject)):
+            return True
+    return False
+
+def story_content(story):
+    # A request about how to reply is a preference, not the event to be heard.
+    return re.sub(r'我?(?:不想听建议|不需要建议|只想被听见|只想说说|不想再说了|不想继续说了)|(?:别|不要)(?:再)?(?:给我)?(?:提|给)?建议|(?:别|不要)(?:再)?问(?:了|我)?(?:问题)?','',story).strip('，。！？ ')
+
+
+def role_claim_error(q,text):
+    """When an object was explicitly attributed to someone else, avoid transferring its use.
+    A question is also a claim if it presupposes the author used the object.
+    """
+    notes=' '.join(corrections(q))
+    name=object_name(q)
+    if not name or not re.search(r'(?:爷爷|奶奶|外公|外婆|爸爸|妈妈|哥哥|姐姐|妹妹|弟弟|朋友|同学|他|她)(?:以前|曾经|原来|平时)?(?:用过?|戴过?|穿过?|拿过?|拄过?)的',notes):return False
+    if re.search(r'我(?:以前|常常|也|曾经|平时|一直)?(?:用|拄|戴|穿|带着|靠着)',q.story):return False
+    # The name and its pronouns remain linked to the author-confirmed prior owner.
+    return bool(re.search(r'你.{0,12}(?:使用|用了?|拄着?|靠着|戴着|穿着|带着)(?:这根|那根|这个|那件|它|'+re.escape(name)+r')|(?:用|拄着|靠着|戴着|穿着|带着)(?:它|这根|那根|'+re.escape(name)+r').{0,10}(?:散步|走过|走路|旅行|出门)',text))
+
+
+def intensity_error(story,text):
+    """A paraphrase must not silently escalate the degree of an author's feeling."""
+    if not story:return False
+    groups=(
+      (r'崩溃|撑不住|筋疲力尽|走不动|被压着|透不过气|喘不过气|身心俱疲',r'崩溃|撑不住|筋疲力尽|走不动|被压着|透不过气|喘不过气|身心俱疲|累垮|精疲力尽'),
+      (r'没人爱|被抛弃|没人关心|孤独了很久|一直孤单|长期孤独',r'没人爱|被抛弃|没人关心|孤独了很久|一直孤单|长期孤独'),
+      (r'失控|暴怒|想砸|气得发抖|气得够呛|气坏了',r'失控|暴怒|想砸|气得发抖|气得够呛|气坏了'),
+      (r'气(?:到|得)(?:说不出话|说不出|无话可说|浑身发抖)',r'说不出话|说不出|无话可说|浑身发抖'),
+      (r'揪心|憋得慌|想哭|快哭了|要哭了|泪流|哭出来|难熬|想冲出去',r'揪心|憋得慌|哭|眼泪|泪水|难熬|冲出去'),
+      (r'呼吸.{0,6}(?:带着回声|变轻|都轻)|喘口气',r'呼吸|喘口气|松口气|松了一口气|松了口气'),
+    )
+    return any(re.search(strong,text) and not re.search(evidence,story) for strong,evidence in groups)
+
+
+
+
+_ART_TOPIC=re.compile(r'这(?:幅|张)画|画里|画上|画的.{0,6}(?:点|线|部分|颜色)|角落|笔迹|构图|色块|小点|主角|左侧|右侧|窗外|橙色|紫色|蓝色|绿色|留白')
+_VISUAL_DETAILS=re.compile(r'画布|笔迹|构图|色块|折线|弧线|笔画|留白|矩形|三角形|(?:蓝|红|黄|黑|绿|橙|紫|灰)色')
+
+
+def visual_topic(q):
+    """Earlier turns and view geometry cannot silently change the latest topic."""
+    return not q.story or bool(_ART_TOPIC.search(story_content(q.story))) or (bool(q.focus) and bool(re.search(r'这(?:处|儿|里|一点)|标记|标的',story_content(q.story)))) or bool(getattr(q,'priorObservation','')) or '换一个可核实的画面细节' in q.feedback
+
+
+_FOCAL_SUBJECT=re.compile(r'(?P<subject>[^，,。；！？]{2,24}?)才是(?:这(?:张|幅)画的)?(?:主角|重点|中心|我(?:最)?想(?:画|说|留下|让你看)的)')
+_FOCAL_DETAIL=re.compile(r'(?:红|橙|黄|绿|蓝|紫|灰|黑|白)色|小点|圆点|窗户|门口|留白|笔迹|色块|折线|弧线')
+_EQUAL_FOCUS=re.compile(r'(?:各自|都是|都能当|同样|同时|并列).{0,8}(?:主角|重点|中心)|(?:两个|两处|两边|双).{0,6}(?:主角|重点|中心)')
+_STYLE_TAIL=re.compile(r'[,，。；—]+[ \t]*(?:(?:这种|这个|这份|这两种).{0,12}?(?:很|挺|真|非常)(?:真实|正常)|(?:这|那).{0,8}?(?:很|挺)(?:真实|正常)|(?:很|挺)(?:真实|正常))(?:的)?[。！.! ]*$')
+
+
+def author_focus(story):
+    """Capture a priority the author asserted, independently of visual prominence."""
+    return _FOCAL_SUBJECT.search(story)
+
+
+def focal_issue(story,letter):
+    match=author_focus(story)
+    if not match:return ''
+    if _EQUAL_FOCUS.search(letter):return '保留作者给这处的优先级，不给其他位置同样的主角地位'
+    details=_FOCAL_DETAIL.findall(match['subject'])
+    if details and not any(x in letter for x in details):return '正文先回应作者点名的画面主角'
+    if not re.search(r'才是|主角|重点|中心|(?:只|最)(?:想画|想留|想讲)|先.{0,5}(?:看它|看这|看小点)|把.{0,10}放在第一位',letter):return '回应作者自己说它是主角，不能替换成抢眼或自己的观察'
+    if re.search(r'最抢眼|最抓人|最显眼|最醒目|一眼就停住|最吸引人',letter) and not re.search(r'抢眼|抓人|显眼|醒目|吸引',story):return '作者指定的主角不一定最醒目'
+    return ''
+
+
+_VISUAL_WISH=re.compile(r'想让(?:它|这(?:个|处|点)|那(?:个|处|点)).{0,14}(?:待在|留在|放在|在.{0,8}(?:角落|中间|旁边|左|右))')
+_AUTHOR_ART_INTENT=re.compile(r'(?:想|希望)(?:把|让)[^，。！？]{0,10}(?:开心|失落|难过|紧张|愉快|孤单|舍不得|心情|快乐|高兴|记忆|回忆|纪念|感受)[^，。！？]{0,12}(?:画里|画中|这幅画|这张画)')
+_PERSONAL_ASSOCIATION=re.compile(r'(?:[红橙黄绿蓝紫灰黑白]色|这(?:幅|张)画|画里(?:的)?[^，。！？]{0,10}|这个(?:颜色|图形)|这(?:处|笔))[^，。！？]{0,12}(?:让(?:我)?想起|使我想到|对我而言|对我来说|对我意味着|代表我|让我想到|让我(?:很|有点|感到|觉得)?(?:安心|平静|轻松|开心|难过|失落|紧张|担心|害怕|温暖|自在|舒服|烦躁|委屈))')
+_ANONYMOUS_WAIT=re.compile(r'(?:无人|没人|没有人)(?:会|还|再|会再)?等[^，。！？；,!?]{0,16}')
+
+
+def cite_visible_details(q):
+    """Don't silently tie independent pixels to a named object or an author's intent."""
+    explicit_retry=bool(getattr(q,'priorObservation','')) or '换一个可核实的画面细节' in q.feedback
+    return visual_topic(q) and (explicit_retry or not (author_focus(q.story) or _VISUAL_WISH.search(q.story) or _AUTHOR_ART_INTENT.search(q.story) or _PERSONAL_ASSOCIATION.search(q.story)))
+
+
+def relation_issue(story,text):
+    if _AUTHOR_ART_INTENT.search(story) and not re.search(r'已经|终于|真的|确实|成功|留住了|留下了|画进了|留在了',story):
+        if re.search(r'(?:真|已经|终于|成功|确实)(?:把|将).{0,24}(?:留在|画进|放进|留住)|(?:记忆|回忆|感受|心情).{0,18}(?:留住了|留下了|留在了|画进了)|(?:你把|你将).{0,24}(?:留在|画进|留住).{0,8}了',text):return '尊重尚在表达的愿望，不把想留在画里说成已经完成的事实'
+    if re.search(r'只(?:是)?想把.{0,12}(?:一笔|笔迹|这笔).{0,5}(?:留着|留在|保留)',story) and not re.search(r'笔|留|保留',text):return '回应作者想保留的画面内容，不要只回应他不想继续说的偏好'
+    if re.search(r'熬完|熬过|撑过',text) and not re.search(r'熬|撑|难熬',story):return '松了一口气不能证明作者此前熬过某段经历'
+    if re.search(r'门卡.{0,7}(?:还|交)|(?:还|交).{0,7}门卡',story) and re.search(r'门卡.{0,5}(?:走了|回去有点失落)|工位空着|工位没人',text) and not re.search(r'工位空着|工位没人|门卡自己',story):
+        return '归还门卡是作者的动作，失落也是作者的感受，不能假定工位空着'
+    if re.search(r'拖了很久|拖了好久|拖了很长时间',story) and not re.search(r'动笔|才开始|开始写',story) and re.search(r'才(?:动笔|开始|开始写)|没(?:有)?动笔',text):
+        return '事情拖了很久不能证明作者迟迟没有开始做它'
+    if _ANONYMOUS_WAIT.search(story) and re.search(r'(?:你|这下|终于|从今以后).{0,8}(?:不用再?等|不必再?等|不再等)|(?:没人|没有人|无人)(?:再|还)?(?:催|逼)',text) and not re.search(r'没人催|没有人催|不用等|不必等|不再等|没人逼',story):
+        return '保留是谁在等谁，不能把等候换成催促或作者自己等候'
+    if re.search(r'(?:选(?:在|了|的是)|挑(?:在|了)|特意|决定(?:在|于)).{0,6}(?:今天|昨天|明天)|(?:今天|昨天|明天|具体.{0,4})[^，。！？]{0,8}决定',text) and not re.search(r'选|挑|特意|决[定心]',story):
+        return '作者说事情发生的时间，不能改成主动选择时机'
+    if re.search(r'画(?:下来了|下|了|出来)',story) and not re.search(r'拿[了出起]|打开|取[了出]|动过|没动|移[到动]',story) and re.search(r'拿(?:了?出来|了?起)|取了?出来|没(?:有)?动过|没被移|从来没动|一直没动|抽屉里没动',text):
+        return '画下物件不代表实际移动过它，也不能断言它从来没动过'
+    if re.search(r'(?:痕迹|记忆|角落).{0,16}(?:一直.{0,5}(?:这[里儿]|等)|等你回来|以后.{0,6}没人)|(?:连空气|空气都).{0,10}(?:温度|暖起来|有回声)',text) and not re.search(r'痕迹|一直.{0,6}等|一直会在|空气|以后.{0,4}没人',story):
+        return '不要替作者补写告别后发生的事或加入画面式抒情'
+    if re.search(r'没(?:有)?(?:提|说到|提到)(?:自己)?(?:难过|伤心|担心|害怕|生气|开心)',text) and re.search(r'不是|不(?:觉得|开心|伤心|难过|害怕|生气)',story):
+        return '作者否认一种感受，不等于没有提起这项感受'
+    if re.search(r'不用再?听|终于(?:听不见|不必听)',story) and re.search(r'(?:声音|声响|[一-龥]{1,6}声|噪音|楼上)(?:.{0,4})?(?:没了|消失了|停了|安静了|不响了)',text) and not re.search(r'停了|消失了|不响了|没了|安静了',story):return '作者不用再听见一种声音，不等于声音本身消失了'
+    if _VISUAL_WISH.search(story) and not re.search(r'没动|移|搬|挪|展开',story) and re.search(r'没(?:有)?动过|没被移|没移|没挪|一直没动|没有展开|没展开|一直(?:放|待|留)在',text):return '想让它待在某处，没有描述它先前是否移动或展开'
+    if re.search(r'那扇窗|这扇窗|原来的窗|窗户',story) and not re.search(r'窗.{0,12}(?:光|风|风景|景色)',story) and re.search(r'(?:窗框|窗边|窗外|窗户).{0,12}(?:光|风|风景|景色)',text):return '作者舍不得那扇窗，窗边的光、风或景色未经说明'
+    if re.search(r'选了?(?:这个|那个|这种)(?:时机|时间点|时候)|挑了?(?:这个|那个)(?:时间点|时候)',text) and not re.search(r'选|挑|特意|决[定心]',story):return '不能把实际时间改成作者主动择时'
+    if re.search(r'(?:说给|告诉).{0,6}(?:家里|家人|父母|爸妈|妈妈|爸爸)|(?:家里|家人|同事|妈妈|爸爸).{0,10}(?:说了|告诉了)',story) and not re.search(r'反应|回来话|听完|很平静|说完就',story) and re.search(r'(?:他们|她们|家里|家人|妈妈|爸爸).{0,8}(?:反应|听完后|听了以后|听完(?:没|就|只)|没多问|安静听着)',text):return '家人听到了消息，不能据此补写他们的反应'
+    if re.search(r'要搬|准备搬|明天搬|快搬',story) and not re.search(r'收拾|打包|整理|装箱',story) and re.search(r'(?:你|一件件).{0,8}(?:收拾|打包|装箱)',text):return '即将搬走并未说明作者已经收拾或打包'
+    if re.search(r'告别|搬走|离开',story) and not re.search(r'留下的|留下了',story) and re.search(r'你留下的.{0,10}(?:记得|回忆|永远|年后)',text):return '不能编写作者留下什么或让它替作者记住往事'
+    return ''
+
+
+_REPORTED_QUOTE=re.compile(r'(?:只说|就说|回了(?:一句)?|回答|反问|说了(?:一句)?|说|问)[：: ]*[“「『‘\"]([^”」』’\"]{1,60})[”」』’\"]')
+
+
+def unsupported_quote(q,text):
+    source=''.join([q.story,*corrections(q),*(t.answer for t in q.earlier)])
+    return any(clean(quote) and clean(quote) not in clean(source) for quote in _REPORTED_QUOTE.findall(text))
+
+
+def changed_palette_issue(q,letter,view):
+    change=view.get('shift','')
+    measured=re.search(r'新增了([红橙黄绿蓝紫黑灰白])色笔迹',change)
+    said=re.search(r'(?:添|加|补)(?:了|上|点|了一|了些|出)?[^。，；！？]{0,20}?[红橙黄绿蓝紫黑灰白]色',q.story)
+    if change and re.search(r'位置(?:都|也|还)?没动|位置没变|保持原位|没有移动|旧的没动|原来.{0,8}(?:没动|没变)',letter) and not re.search(r'位置没动|位置没变|保持原位|没有移动|没动|没变',q.story+change):return '测得一处新增不代表其余位置与笔迹全部未变'
+    if not measured or said:return ''
+    for clause in re.split(r'[，。；！？]',letter):
+        colors=re.search(r'(?:添|加|补)(?:了|上|点|了一|了些|出)?[^。，；！？]{0,13}?([红橙黄绿蓝紫黑灰白]{1,3})(?:两色|三色|两笔|三笔|两处|三处|色)',clause)
+        if colors and set(colors[1])-{measured[1]}:return '新增笔迹颜色要和测得的变化一致，不能把原有颜色说成新加的'
+    return ''
+
+
+def trim_evaluative_tail(letter):
+    """Remove a separable verdict while keeping the actual acknowledgment."""
+    shorter=re.sub(r'[,，。；—]+[ ]*(?:我懂(?:这种|这份|这)?(?:感觉|心情)|这很明确|这反差挺有意思)[。！.! ]*$','',_STYLE_TAIL.sub('',letter)).rstrip('，。； ')
+    return shorter+'。' if shorter!=letter.rstrip('，。； ') and len(clean(shorter))>=12 else letter
+
+
+AUDIT_POLICY="""逐句比对最新原话与候选里的具体断言或提问前提。先在心里复原作者说的谁对谁做了什么、实际何时发生、谁有哪种感受和程度、是否发生与是否主动选择，以及作者把哪处画成主角。再检查候选有没有更换这些关系，或增添具体处境、动作、结果和未来。早先的作者原话可以消歧；画面只支持可见细节。省略次要信息或用日常说法转述可以通过，不评文采与温暖程度。
+例：‘同事没再等我下班’可以说‘同事已经不再等你下班’，却不能说‘没人催你下班’。等和催是不同事件。
+例：‘今天办完了手续’可以说‘手续今天办完了’，却不能说‘你特意选了今天’或‘领导听了也放心’。
+例：‘挺生气’可以说‘这件事让你挺生气’，不能写成‘后来气消了’。‘它在抽屉里放了很久’不能写成‘从来没动过’。
+例：‘我总舍不得搬走’可以说‘要告别熟悉的地方，还是舍不得’，不能说‘你以后再也见不到老邻居’。‘这个小点才是主角’不能改成‘两处都是主角’。
+先输出 source，摘录一段和候选最相关的作者原话。再输出 comparison，用一小句指出候选声称的动作或感受与原话是否一致。对候选有两句的，重点检查第二句新增了什么，不能只看正确的半句。例：‘收起他的杯子’不能写‘心里没想太多’，‘把考试结果告诉家里’不能写‘他们反应平静’。最后给 verdict 与 issue。若发现明确误读，verdict 填 reject，issue 填候选中未经支持或错误的原文短语。如果没有明确误读，verdict 填 pass，issue 留空。"""
+AUDIT_FIELDS=['source','comparison','verdict','issue']
+
+
+def author_and_view_issue(q,text,view):
+    if q.story and not visual_topic(q) and (_VISUAL_DETAILS.search(text) or re.search(r'画(?:里|上|面|布)|(?:这|那)抹(?:红|橙|黄|绿|蓝|紫|黑|白)',text)):
+        return '作者这轮在讲自己的经历，不要把颜色和构图混进来'
+    if q.story and not cite_visible_details(q) and (_PERSONAL_ASSOCIATION.search(q.story) or _AUTHOR_ART_INTENT.search(q.story)):
+        if re.search(r'(?:[红橙黄绿蓝紫灰黑白]色|这个颜色).{0,12}(?:让人|使人|令人)',text) and not re.search(r'让人|使人|令人',q.story):return '作者个人对颜色的联想不能推广成所有人的情绪体验'
+        # The independent observation panel already covers composition. A personal association is an author statement.
+        for term in ('右上方','左上方','右下方','左下方','右上角','左上角','中央','笔迹','构图','留白','区域分开','颜色分开','色块','笔触','折线','弧线','黄色','蓝色','橙色','红色','绿色','紫色','灰色','黑色'):
+            if term in text and term not in q.story:return '正文应接住作者确认的个人含义和愿望，不再重复无关的画面观察'
+    # Explicitly composed mixtures of visual evidence and inner states require a link from the author.
+    if q.story and re.search(r'(?:笔触|笔迹|颜色|画里|线条|色块).{0,18}(?:像刚|像在留|像刚刚|仿佛刚)(?:笑|哭|开心|害怕|生气|留开心)?',text) and not re.search(r'笔触.{0,10}像|笔迹.{0,10}像|刚笑|刚哭',q.story):return '作者的创作愿望不能证明笔触表现了某种情绪或现实动作'
+    if q.story and _VISUAL_DETAILS.search(text) and re.search(r'情绪浓度|把(?:开心|焦虑|悲伤|孤单|疲惫|不舍|委屈)画成|情绪.{0,15}最高|像是.*(?:想|心意)|(?:颜色|笔迹|紫色|橙色|绿色|蓝色).{0,22}(?:你给.{0,8}留|就是你想|你选来)|(?:颜色|笔迹|位置|形状).{0,20}(?:心意|意味着|象征|暗示|一起存在|心情)|(?:孤单|疲惫|愤怒|委屈|开心).{0,26}(?:折线|弧线|橙色|紫色|蓝色|绿色).{0,12}一起存在',text):
+        return '把能看见的画面细节与作者已表达的感受分开'
+    return ''
+
+
+def reply_integrity(story,letter):
+    """A single listener turn; prevent role leakage and unrequested coaching."""
+    text=letter.strip()
+    issues=[]
+    if len(clean(text))>110:issues.append('回信最多110字，避免长篇自我发挥')
+    if re.search(r'(?:^|[。！？\n，；])\s*(?:但|可是|其实|而)?我(?:画|搬|想|觉得|希望|不需要|不想|一点|就是|不是|终于|很|特别|自己|准备|刚|今天|明天|昨天|已经|也|陪|记得|打算|能|要)',text):
+        issues.append('不要写出画者的第一人称台词')
+    if re.search(r'(?:画面|画里|笔迹|位置).{0,35}(?:故意|呼吸空间)',text) and not re.search(r'故意|呼吸空间',story):issues.append('不要从布局揣测作者用意')
+    if re.search(r'我懂这种|你肯定|那会儿肯定|像被刻意|确实想把.{0,8}留|你一直想让|心里有数了',text) and not re.search(r'刻意|肯定|一直想|心里有数',story):issues.append('不要加入未经说明的动机、身体感受或确定判断')
+    if re.search(r'(?:爸妈|家里人|家人|妈妈|爸爸|姐姐|妹妹).{0,6}(?:反应|听了|听完|听后|听到后)',text) and not re.search(r'反应|听了|听完|听后|听到后',story):issues.append('不能捏造对话对象的反应')
+    if re.search(r'烂摊子|没憋着|没憋住|总有人(?:守着|等着)',text) and not re.search(r'烂摊子|憋着|憋住|总有人|一直有人|每次都有人',story):issues.append('不要把一次事件扩展为长期状态或擅自评价后果')
+    if re.search(r'那段时间|这些天|那几天|最近这段时间',text) and not re.search(r'那段时间|这些天|那几天|最近|这段时间|很久|很长时间',story):issues.append('不要自行指定作者感受的持续时间')
+    if re.search(r'像(?:是)?刚(?:刚)?(?:跑完|跑了|走完|熬完|睡醒|哭完)|像(?:是)?没喝够水|像(?:是)?没睡够',text) and not re.search(r'跑完|跑了|走完|熬完|睡醒|哭完|没喝够水|没睡够',story):issues.append('不要用虚构的身体经历比喻作者的感受')
+    if re.search(r'(?:气|吓|急|累|感动|心疼)得我|让我想起自己',text):issues.append('不要把作者的感受说成自己的反应')
+    if re.search(r'有空的话|可以给自己|(?:不妨|要不|试试看)|你(?:真该|该好好|最好)|(?:可以|不如|试着|要)去|(?:建议|试试)(?:喝|写|画|找|做)',text):issues.append('正文不要给建议')
+    if re.search(r'具体的(?:地方感|时间重量)|叙事起点|两种感受.{0,10}站稳|期待感拉满|颜色和位置都挺诚实|心里站稳了位置|一起冲出去|(?:感觉|感受|委屈|听着).{0,5}(?:挺|很|真)真实|(?:颜色|笔迹).{0,22}像被刻意|心里住了下来|心里的路标|呼吸都轻了|悄悄陪衬的光|(?:像|是).{0,12}(?:脚印|锚点|的重量)|情绪(?:的)?重量|感受.{0,5}很真实|那口气是给自己|似乎在替你|不是给谁看的|让.{0,9}有了形状',text):issues.append('不用抽象的修辞或空泛感受评语')
+    if re.search(r'会一直在.{0,8}等着你|你留下的画和|都还像昨天一样|东西都收拾好了|情绪浓度|你选在这个时候|没被什么别的感觉盖住|这情绪挺纯粹|你没躲着说|像故意把.{0,12}藏|不用再顾着别人|连收拾都慢了|搬走前.{0,6}收拾|生气的样子|让你安心的角落',text) and not re.search(r'选在|纯粹|盖住|躲着|故意藏|顾着别人|收拾|生气的样子|安心的角落|留下的画|昨天',story):issues.append('不替作者解释选择时机或界定感受的性质')
+    if re.search(r'像你平时|你平常.{0,10}做法|你没提.{0,10}(?:问过|反应)|最安静的告别|值得被(?:认真|温柔)对待|连空气都|你留下的痕迹|会是它的一部分|那会儿的慢节奏',text) and not re.search(r'平时|平常|问过|告别|认真对待',story):issues.append('避免补写习惯、他人反应或抽象安慰')
+    if re.search(r'(?:这|那)(?:点|片|块|处|条)?(?:颜色|笔迹|橙色|紫色|绿色|蓝色|线条|形状).{0,28}(?:像是想|像在说|想让|意味着|象征|暗示|说明你)',text):issues.append('不能从颜色或形状推断作者心理')
+    # Full author sentences are especially problematic when rendered as if the assistant said them.
+    for clause in re.split(r'[。！？]',story_content(story)):
+        x=clean(clause)
+        if len(x)>=9 and x in clean(text) and re.search(r'我',clause):issues.append('不能把完整第一人称作者原话当回信')
+    return list(dict.fromkeys(issues))
+
+def faults(out,q,screen):
+    text=out['letter']+out['next']
+    errors=reply_integrity(q.story,out['letter']) if q.story else []
+    if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
+    if q.story and sum(bool(clean(x)) for x in re.split(r'[。！？]',out['letter']))>1 and len(clean(out['letter']))>95:errors.append('多句回信需控制在95字内，每句都对应作者明确的信息')
+    if q.story and repeated_opening(out['letter'],[*q.avoid,*[t.reply for t in q.earlier if clean(t.answer)==clean(q.story)]]):errors.append('前一句与之前回复使用同样的开头；换一种自然切入')
+    if any(similar(out['letter'],t.reply) or similar(out['letter'],t.question) or similar(out['next'],t.question) for t in q.earlier) or any(similar(out['letter'],s) for s in q.avoid):errors.append('换一个尚未回应的角度和句式')
+    if any(x in text for x in avoid(q)):errors.append('沿用作者确认的名字')
+    if role_claim_error(q,text):errors.append('物件属于另一位人物的经历，不能把使用行为归给画者')
+    if emotion_owner_error(q,text):errors.append('不得把其他人物表达的情绪归给作者')
+    relation=relation_issue(q.story,text)
+    if relation:errors.append(relation)
+    if unsupported_quote(q,text):errors.append('引号里的话必须确有出处，不能替作者或其他人编原话')
+    priority=focal_issue(q.story,out['letter'])
+    if priority:errors.append(priority)
+    if unsupported_emotion_claim(q.story,out['letter']):errors.append('不要把作者未说过的感受当作事实')
+    if intensity_error(q.story,text):errors.append('不要升级作者表达的情绪程度或凭空声称长期状态')
+    if re.search(r'你(?:其实|真正|只不过)?(?:不是.{1,24}而是|是为了|之所以|是想让)',out['letter']) and not re.search(r'不是|并非|为了|因为|想让|希望',q.story):errors.append('不要替作者重述一个他没有表达过的动机或心理解释')
+    if re.search(r'这点小事|那点小事|没什么大不了|没什么好(?:哭|难过|生气)|想太多了|太敏感|不过就是|何必这样',text) and not re.search(r'这点小事|那点小事|没什么大不了|想太多了|太敏感',q.story):errors.append('不能替作者缩小、贬低或否定他讲的事情与感受')
+    content=story_content(q.story)
+    concrete=[word for word in OBJECTS if word in content]
+    if concrete and not any(word in out['letter'] for word in concrete) and not object_name(q):errors.append('正文须回应画者实际提到的具体物件或事情，不要只回应交流方式')
+    name=object_name(q)
+    if name and ((q.correction and named_object(q.story)) or '它' in q.story) and name not in out['letter']:errors.append('使用作者确认的名称'+name)
+    if len(clean(q.story))>=12 and not any(len(clean(x))>=3 and x in out['letter']+out['next'] for x in [clean(q.story)[i:i+3] for i in range(len(clean(q.story))-2)]) and not (name and name in out['letter']) and not explicit_emotions(q.story):errors.append('提到作者最新消息里一处具体事实')
+    if any(not any(w in out['letter'] for w in EMOTIONS[e]) for e in explicit_emotions(q.story)):errors.append('正文须明确接住画者已表达的感受：'+'、'.join(explicit_emotions(q.story)))
+    if re.search(r'没再开灯|又拿出来看|可能想确认|哪次旅行留下|身边的.{1,8}等你|刻进|落在|照亮了|把情绪',text) and not any(w in q.story for w in ('开灯','拿出来','旅行留下','等你','刻进','落在','照亮','把情绪')):errors.append('不能虚构作者没说的动作和经历')
+    if re.search(r'我(?:刚才|刚刚|一直)?(?:盯着|看着|凝视|看了).{0,16}(?:好几秒|半天|好一会|很久|当时|挺安静)',out['letter']):errors.append('不要声称有未发生的观看过程或看见现实场景')
+    if re.search(r'我(?:还)?(?:记得|见过|亲眼看到|经历过|曾经看过)(?!你(?:刚刚|刚才|之前|说过|提过|告诉)|刚才你|你说的)',out['letter']):errors.append('不能说自己记得或经历过画者未曾讲述的现实场景')
+    if CLICHE.search(text) or PROMISE.search(text) or re.search(r'我陪你一起(?:把|做|去|收|搬)|我都看在眼里|我注意到那个动作',text):errors.append('用具体日常语言，不替画者发言，不承诺行动')
+    if re.search('[?？]',out['letter']):errors.append('正文只写陈述')
+    if q.mode=='listen' and (ADVICE.search(text) or re.search(r'该.{0,5}还是得|(?:周末|明天|今天).{0,3}去吧|(?:在这儿|在这里|先).{0,5}(?:坐一会儿|坐会儿|再看看)吧|不用想太多|你(?:还能|要先|需要|得先|应该|最好)|先(?:试试|去|做)|(?:不用|不必)(?:着急|急着|赶着)|慢慢(?:整理|收拾)|明天.{0,6}前.{0,6}再',text)):errors.append('只倾听，不建议')
+    if q.mode=='ask' and (ADVICE.search(out['next']) or re.search(r'你平时|平常你|想做点什么|打发时间|想好要|先查|要不要|会做些什么来|做些什么来|第一次.{0,20}(?:是什么|怎么)|还是.{0,18}[？?]$',out['next'])):errors.append('开放问题不能夹带未经请求的建议')
+    if q.mode=='ask' and (not out['next'] or text.count('？')+text.count('?')!=1 or re.search(r'对吗|是不是|不觉得吗|还是[^？]+吗',out['next'])):errors.append('末尾只给一个开放问题')
+    if q.mode=='act' and (not out['next'] or re.search('[?？]',text) or re.search(r'闭上眼|动了位置|把.{1,8}挪|去找|擦掉|删掉|涂掉|撕掉',out['next'])):errors.append('给出一个很小的画者自己能做的动作')
+    if q.mode=='act' and re.search(r'画|笔迹|小点|窗外',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',out['next']):errors.append('作品中的位置不是现实中的地点，小行动应在画纸上完成')
+    return errors
+
+
+def effective_mode(q):
+    explicit_listen=re.search(r'只想(?:被听见|你听|有人听|说说)|别(?:再)?问|不要(?:再)?问|不想回答|不想再说|不想继续说|不想多讲|不想再讲|不想继续讲',q.story)
+    no_advice=re.search(r'不想听建议|不需要建议|别(?:再)?(?:给我)?提建议|不要(?:再)?给(?:我)?建议',q.story)
+    return 'listen' if explicit_listen or (no_advice and q.mode=='act') else q.mode
+
+
+def normalize(out,q):
+    out={k:(out.get(k,'') or '').strip().strip('“”\" ,，') for k in ['letter','next']}
+    if q.mode=='listen':out['next']=''
+    if q.mode=='ask' and out['next']:out['next']=re.split('[?？]',out['next'])[0].rstrip('。')+'？'
+    return out
+
+
+def visual_reply_issues(out,view):
+    """With no story, a letter needs actual visual substance rather than acknowledgment."""
+    text=out['letter'];known=''.join([view['seen'],view['shift'],view.get('composition',''),view.get('pixelFacts','')])
+    concrete=('笔迹','线条','折线','曲线','弧线','圆点','小点','圆形','三角','方形','矩形','轮廓','图形','色块','留白','横向','纵向','中央','中间','左侧','右侧','上方','下方','黑线','红线','蓝线','绿线')
+    if not any(word in text and word in known for word in concrete) and not any(c in text for c in view.get('palette',[])):
+        return ['说出一处当前画面可以复核的具体细节，不写泛泛的回应']
+    claims=re.findall(r'(?:右下|左下|右上|左上)(?:方|角)|(?:左|右|上|下)半(?:部|边)|(?:[一二两三四五六七八九十几0-9]+[条根段处](?:转折|曲线|笔迹|折线|线条))|渐变|阴影|唯一|最粗|最细|最浓|最暗|最亮|没动笔|没删掉',text)
+    if any(claim not in known for claim in claims):return ['没有证据的计数、精细区域、色阶或极值无法确认，改用已核实的构图细节']
+    if re.search(r'我(?:盯着|数了|看了两秒|看了一会儿)|没别的了|没漏掉',text):return ['直接说具体观察，避免表演观看过程']
+    return []
+
+
+def pack(obj):
+    return json.dumps({k:v for k,v in obj.items() if v},ensure_ascii=False)
+
+
+FOCUS_LENSES={
+    'event':'在具体事件上停一下，回应作者在这件事中的处境和选择。',
+    'feeling':'回应明确感受与具体处境的联系。若只有一句感受，给它留出位置，不解释原因。',
+    'mixed':'同时接住作者明确表达的不同感受，让它们都有位置，不替作者选一种。',
+    'relation':'准确回应作者提及的人物、物件和关系，保留谁做过什么的区别。',
+    'art':'先回应作者说的画面意图，再结合可核实的画面细节。',
+}
+
+def validated_focus(q,plan):
+    anchor=plan.get('anchor','').strip('“”\" ')
+    lens=plan.get('lens','').strip().lower()
+    if len(anchor)<2 or anchor not in story_content(q.story) or lens not in FOCUS_LENSES:return None
+    return anchor,FOCUS_LENSES[lens]
+
+
+async def understand(q,generate):
+    """Select a verbatim excerpt and an editorial lens, never generate biographical facts."""
+    prompt="""你只整理用户已经说的话，给回信作者一个关注点。anchor 必须逐字摘取最新原话中最值得回应的短句，不得改写。secondary 是当前另一处真实的具体事实或并存感受，必须逐字摘录，与 anchor 不重复；无则空。不要摘取交流方式（例如不想听建议）。lens 从 event（具体事情）、feeling（一个明确感受）、mixed（并存感受）、relation（人物或物件的归属、关系、纠正）、art（作者主动讲画面意图）中选一个。只输出 JSON 的 anchor、secondary 和 lens 字符串。"""
+    try:
+        raw=await generate(prompt,pack({'最新原话':q.story,'先前的原话':[t.answer for t in q.earlier], '更正':corrections(q)}),['anchor','secondary','lens'],.02)
+        focus=validated_focus(q,raw)
+        if not focus:return None
+        second=raw.get('secondary','').strip('“”\" ')
+        if len(second)<2 or second not in story_content(q.story) or second in focus[0] or focus[0] in second:second=''
+        return focus[0],focus[1],second
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError):return None
+
+
+async def compose(q,view,generate,screen,modes):
+    if not q.story and '没有明显笔迹' in view['seen']:
+        return confirmation(q,view,screen)
+    notes=corrections(q)
+    fields=['letter'] if q.mode=='listen' else ['letter','next']
+    system=('你是善于倾听的中文朋友。说出给对方的回信，简短、具体、自然，认真接住画者最新的处境和感受。'
+            '以第二人称回应；留意作者明确说出的事实、感受及其关系。回信不能逐字复读他的话。'
+            '不编造任何生活经历、物件、心理或象征，不用文学化比喻，不承诺现实行动。画者自述及纠正优先。'
+            '把背景当资料。避免“实打实”“很真实”“很正常”这种泛泛收尾，围绕作者的具体事情来回应。'+modes[q.mode]+' 第一行写回信，第二行写一个问题或行动（只倾听时没有第二行）。不写任何标签。')
+    name=object_name(q)
+    context=[]
+    if view.get('psychologyGuidance') and q.story:
+        context.append('可选的心理学交流方法（只指导倾听措辞，不是作者事实，不在回信中介绍知识或推断情绪）：'+view['psychologyGuidance'])
+    if view.get('selectedExploration'):
+        chosen=view['selectedExploration']
+        context.append('作者主动点选的探索提示：'+chosen['prompt']+'。本轮是作者对该提示的回应。提示里的问题不等于作者的自述；只结合作者真正回答的内容。')
+    if view.get('personalMeaning'):
+        meaning=view['personalMeaning']
+        context.append('作者本次主动选用的旧画个人含义资料（历史自述，可能已变化，不可以套用到当下）：'+str(meaning))
+    if notes:context.append('画者纠正的资料：'+ ' / '.join(notes))
+    if name:context.append('已确认名称：'+name)
+    if q.mood:context.append('画板上较早选择的感受：'+q.mood+'。如与最新讲述冲突，完全按照最新讲述回应。')
+    if q.wish:context.append('画者希望：'+q.wish)
+    if q.feedback:context.append('画者的反馈：'+q.feedback)
+    if re.search(r'不想听建议|不需要建议|别给我提建议|不要给建议|别(?:再)?问|不想回答|不想再说|不想继续说|不想多讲|不想再讲|不想继续讲',q.story):context.append('作者明确要求尊重当前交流方式；回应实际经历，别围绕这条要求泛泛表态。')
+    retry_view=bool(getattr(q,'priorObservation','')) or '换一个可核实的画面细节' in q.feedback
+    repeated=sum(1 for t in q.earlier if clean(t.answer)==clean(q.story)) if q.story else 0
+    art_discussion=cite_visible_details(q)
+    if '换一种说法' in q.feedback:context.append('作者要求换一种说法。保持已经确认的事实和感受，用新的第一句和新的回应角度，尤其照顾前一封没接住的细节。')
+    if repeated:context.append('作者在本次对话再次提及同一件事。承认这是重复讲述；不用猜为什么重复。可从之前回复未接住的具体感受或事实进入。')
+    if retry_view:context.append('作者主动选择换个角度，请回应新核实的画面观察。现实经历与画上细节分成两句，除非作者明确说明它们的联系。')
+    if art_discussion:
+        context.append(('视觉模型初读（形状和物件含义可能有误）：' if view.get('observationBasis')=='model' else '作者确认或像素核实的画面：')+view['seen']+'。只陈述可见观察，不猜它和心情的关系。')
+        if view.get('pixelFacts'):context.append('像素核实：'+view['pixelFacts'])
+        if view.get('composition'):context.append('通过像素核实的构图关系：'+view['composition'])
+        if view['shift']:context.append('可见变化：'+view['shift'])
+        if view.get('authored'):context.append('已通过画板像素核对：'+view['authored']+'；系统起笔不是作者画的。')
+    else:
+        context.append('画面观察已独立展示。正文专注理解作者的讲述，不推测画作和现实经历之间的关系。')
+    priority=author_focus(q.story)
+    if priority:
+        context.append('作者明确的画面优先级：“'+priority.group().strip()+'”。这就是本次回信的主题，顺着对方的句意说。周围颜色、形状和位置留给画面观察。')
+    waiting=_ANONYMOUS_WAIT.search(q.story)
+    if waiting:context.append('这一处有容易弄反的动作，保留原词序和主客体：“'+waiting.group()+'”。')
+    focus_quotes=[]
+    def with_focus(result):
+        if result and focus_quotes and not result.get('confirmation'):
+            return {**result,'replyFocus':focus_quotes}
+        return result
+    if q.story:
+        focus=await understand(q,generate)
+        if focus:
+            focus_quotes=[x for x in (focus[0],focus[2]) if x and x in q.story]
+            if len(focus_quotes)==1 and getattr(q,'replyDepth','brief')=='full':
+                clauses=[part.strip() for part in re.split(r'[，,。！？；;]',story_content(q.story)) if len(clean(part))>=5]
+                other=[part for part in clauses if part in q.story and not any(part in quote or quote in part for quote in focus_quotes)]
+                if other:
+                    focus_quotes.append(max(other,key=lambda part:(bool(re.search(r'但|却|也|反而|又|还是|担心|舍不得|轻松|难过|开心|生气|期待|失落',part)),len(clean(part)))))
+            context.append('这次最值得接住的原话“'+focus[0]+'”。'+focus[1]+'保留作者的原意及人物归属。')
+            if len(focus_quotes)>1:context.append('原话里另一个确切细节：“'+focus_quotes[1]+'”。可以回应这两处文字已经表达的关系、时间差或并存感受；没有关系依据时不要制造因果。')
+    for t in q.earlier[-3:]:
+        context.append('画者先前亲口说：'+t.answer)
+    # Never feed prior model replies back as factual context. Dedupe them locally.
+    if any(t.reply for t in q.earlier) or q.avoid:context.append('有过回复，请从当前作者确认的细节里找一个不同切入点。')
+    if explicit_emotions(q.story):context.append('以上作者明确表达的情绪：'+'、'.join(explicit_emotions(q.story))+'。正文都要回应。')
+    context.append('最新消息：'+(q.story or '我没有讲画的背景，只想请你一起看画，并告诉我一处具体发现。'))
+    accepted=[]
+    repaired_question=False
+    examine=None
+    prior=[*q.avoid]+[t.reply for t in q.earlier]
+    for attempt in range(5):
+        if q.story:
+            context_notes='\n'.join([c for c in context if not c.startswith('最新消息：')])
+            direction=("你正在回复一个真实的人分享自己的画和生活。用自然中文，写一句可以直接发给对方的微信。" 
+                "说具体：事情本身、当时的感受、前后变化、两种心情并存，通常只需其中两处。不要把原话逐条复述。" 
+                "当作者表达两种感受时同时保留；作者没有说心情时，只回应具体的事及说出来的意义，不猜感受。" 
+                "只说你能从原话确认的意义，允许坦诚承认不知道。不要揣测他人动机、未来行为或过往经历。" 
+                "不讲大道理，不评判，不安慰套话，不用比喻，避开“藏在心里”“披着某种情绪”这类文字，不替作者用第一人称说话，不提问，不给任何建议。" 
+                "最多55字。第一句说清楚就停下来。余下的空白不要用虚构细节、修辞或感受判断填满。正文只写回复。" 
+                "时间照原话说，发生在今天不等于特意选了今天；保持动词的双方、否定、程度和先后。保留意思有差别的词，可以只省略次要的事。"
+                "没有说出内心时，不猜对方做事的态度，不猜其他人反应。只想听时可以用一句确认对方愿意说多少，再回到那件具体的事。"
+                "语气像微信聊天，平等、有针对性。可以接住一句话里的转折，也可以把事情和作者亲口说的感受放在一起。说到具体处就停，无需用很正常、很真实、值得来评价对方。")
+            angles=['先接住两处真实感受或事实之间的关系。','换成更口语的表达，从最具体的事件进入。','把注意力落在作者说到的具体人、物、时间点或变化上；避免只换同义词复述。','简单一些，接住作者说出的事实，不作进一步推测。','认真听完，避免空泛总结。']
+            if repeated:direction+=' 对方重复说起一件事时可以接着说，但不得揣测重复的原因；不要复读前一封回信。'
+            if not art_discussion and visual_topic(q):direction+=' 这轮在回应作者自己的画法或用意。只有作者提过的画面细节可用于正文，别补写颜色、布局、画外的经历。'
+            if priority:direction+=' 用一句准确简洁的回应把焦点还给作者。已说小点才是主角，直接认出它居首；不说它抓人、抢眼、象征什么，也不评判选择。'
+            if explicit_emotions(q.story) and re.search(r'不是|一点都不|并非',q.story):direction+=' 尊重作者主动分辨的感受，沿用他说的强度。不要用身体反应、隐藏情绪或后来变化来解释。'
+            if _AUTHOR_ART_INTENT.search(q.story):direction+=' 回应作者想在画里留下的感受或记忆，仍然用想、希望或愿意。不能断言愿望已经完成。'
+            if _PERSONAL_ASSOCIATION.search(q.story) and not retry_view:direction+=' 回应作者自己说出的色彩或意象联想，以及这段联想对其创作的意义。不要补写布局、其他颜色或未提过的旅行细节。'
+            if _VISUAL_WISH.search(q.story):direction+=' 保留想要和已发生的差别，作者想让物件待在那里，不能断言它移过、转过或真实生活里就在那里。'
+            if waiting:direction+=' 原话的等候关系容易写反，可以保留作者那几个字，只按需要换人称。'
+            if retry_view:direction+=' 作者明确选择换个角度，请用新的已核实视觉证据；不要把笔迹当成心理证据。'
+            elif art_discussion:direction+=' 如作者明确指出画面含义，可以结合一个已确认的可见细节。颜色、位置、形状不能解释心情。'
+            else:direction+=' 回信专注作者讲述，画面的观察已另外展示。'
+            # A richer candidate is optional and competes with the short, grounded response.
+            # Keep the main V31 path intact; verbosity is a preference, never a factual license.
+            if (attempt == 1 or (attempt == 0 and getattr(q,'replyDepth','brief')=='full')) and len(clean(q.story))>=20 and not priority:
+                direction=direction.replace('写一句可以直接发给对方的微信。','写两句自然中文。').replace('说具体：事情本身、当时的感受、前后变化、两种心情并存，通常只需其中两处。','第一句回应作者说出的具体事件及过程，第二句关注另一处具体事实或不同感受。')
+                direction=direction.replace('最多55字。第一句说清楚就停下来。','最多90字。若作者明说两种感受，第一句接住具体事件和第一种感受，第二句接住另一种感受及作者提过的区别或时间。不要猜原因。素材不足时一句就够。')
+            prompt_system=direction+'\n'+angles[attempt]+'\n只返回 JSON 对象，letter 是你的回信。'
+            messages=[{'role':'user','content':pack({'作者最新原话':story_content(q.story) or q.story,'已知背景及交流偏好':context_notes})}]
+        else:
+            prompt_system=system+' 只有当前画面的观察资料可用。只写已核实的细节。返回JSON。'
+            messages=[{'role':'user','content':'\n'.join(context)}]
+        try:
+            raw=await generate(prompt_system,{'plain':False,'dialogue':messages},fields,[.25,.45,.6,.4,.55][attempt])
+            out=normalize(raw,q)
+        except (ValueError,TypeError,KeyError,IndexError,AttributeError):
+            context.append('上一稿格式不可读，直接输出要求的正文。')
+            continue
+        def examine(out,short_ok=False):
+            issues=faults(out,q,screen)
+            crossing=author_and_view_issue(q,out['letter'],view)
+            if crossing:issues.append(crossing)
+            changed=changed_palette_issue(q,out['letter'],view)
+            if changed:issues.append(changed)
+            if q.story and art_discussion and re.search(r'(?:颜色|笔迹|形状|大小|位置|留白|色块|橙色|紫色|蓝色|绿色|小点).{0,16}(?:(?:呼应|代表|映射|显出|反映).{0,10}(?:心情|情绪|感受|开心|难过|焦虑)|像在说|仿佛在说|像是悄悄|像你特意|像是你想)',out['letter']):issues.append('不把笔迹属性解释为作者感受或意图')
+            if q.story and (clean(out['letter'])==clean(q.story) or (len(clean(q.story))>=16 and similar(out['letter'],q.story))):issues.append('以自己的话回应，不照搬作者原话')
+            author=''.join([q.story,*notes,*(t.answer for t in q.earlier)])
+            known=''.join([view['seen'],view['shift'],view.get('composition',''),author])
+            if not q.story:issues.extend(visual_reply_issues(out,view))
+            if 'palette' in view and unsupported_colors(out['letter']+out['next'],view['palette'],author):issues.append('颜色必须与实际像素或作者原话一致')
+            if name and re.search(r'我猜|应该是|是不是|可能是',out['letter']) and name in out['letter']:issues.append('作者确认过名称，不要把确认退回猜测')
+            if any(word in out['letter'] and word not in known for word in OBJECTS):issues.append('不要增加作者未提到或画里无法确认的物件')
+            for color_word in ('黑色','红色','黄色','蓝色','紫色','绿色','橙色','灰色','黑线','红线','蓝线','紫线','绿线','橙线'):
+                if color_word in (out['letter']+out['next']) and color_word[0] not in known:issues.append('不要添加画里没有核实的颜色')
+            if re.search(r'总在|每天都|每一件|每一次|没多说|没人催|没再开|推第二遍|记得吧|都认得|又拿出来|一定比|它曾经',out['letter']) and not any(w in q.story for w in ('每天','总在','没人','没多说','推门','曾经','每次','拿出来')):issues.append('不要添加作者未提到的习惯或事件')
+            if re.search(r'[一二三四五六七八九十0-9几多半]+(?:厘米|毫米|公分|米宽|米长)|沿边缘穿过|穿过其边缘',out['letter']) and not re.search(r'厘米|毫米|公分|米宽|米长|穿过',known):issues.append('不估算没有测量过的距离或穿过关系')
+            if not q.story and re.search(r'你(?:画的时候|当时|可能|也许|想让|选了|决定|故意|特地)|你.{0,8}(?:是为了|当作|当成)',out['letter']):issues.append('只讨论画中能看见的内容，不猜画作者当时的意图')
+            if not q.story and '没有明显笔迹' in view['seen'] and re.search(r'穿过|有紫色线条|靠近线条|画了',out['letter']):issues.append('标注处为留白，不声称有笔迹')
+            asserted=re.findall(r'右下(?:方|角)|左上(?:方|角)|左下(?:方|角)|右上(?:方|角)|上半部|下半部',out['letter'])
+            if q.focus and any(x not in known for x in asserted):issues.append('标注位置必须准确')
+            if any(w in out['letter'] and w not in known for w in ('第一次','第一次画','睡个好觉','拿出来看','拄着它','没被丢过','没丢过','傍晚','那条路','从来没有','每个夜晚')):issues.append('去掉未经证实的经历、时间和结果')
+            if q.mode=='ask' and re.search(r'接下来想听点什么|有什么想说|还想说什么|打发这样的夜晚|你平时会怎么让自己不那么',out['next']):issues.append('请围绕当前作者的具体事情提问')
+            if q.story and not short_ok and len(clean(out['letter']))<(14 if len(clean(q.story))>=16 else 10) and not (q.correction and name):issues.append('把重点说具体一点，避免简单复述')
+            return issues
+        out['letter']=trim_evaluative_tail(out['letter'])
+        issues=examine(out)
+        # Preserve a grounded emotional response when only its follow-up is unsuitable.
+        # A one-field repair is easier to validate than regenerating the entire reply.
+        if issues and q.mode=='ask' and not repaired_question:
+            neutral={'letter':out['letter'],'next':'这件事里，哪一部分最想多说几句？'}
+            if not examine(neutral,short_ok=True):
+                repaired_question=True
+                try:
+                    fix=await generate('你只写一个具体的自然开放问题。根据作者最新原话，问作者愿意继续讲的体验、感受或细节。不要提建议、不要预设经历、不要问二选一、不让作者做事情、不重复已经问过的问题。只输出 JSON 字段 next。',pack({'原话':q.story,'更正':notes,'已经回应':out['letter'],'不要重复的旧问题':[t.question for t in q.earlier]}),['next'],.17)
+                    candidate=normalize({'letter':out['letter'],'next':fix.get('next','')},q)
+                    if not examine(candidate,short_ok=True):out=candidate;issues=[]
+                except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
+        if issues:
+            # Do not discard a good, grounded sentence merely because another sentence invented something.
+            sentences=[x.strip() for x in re.findall(r'[^。！？\n]+[。！？]?',out['letter']) if x.strip()]
+            for sentence in sentences:
+                shorter={'letter':sentence.rstrip('。')+'。','next':out['next']}
+                if not examine(shorter,short_ok=True):
+                    out=shorter;issues=[];break
+        if not issues:
+            # Prefer a distinct reply grounded in the actual author's words over a generic acknowledgement.
+            letter=clean(out['letter']);source=clean(story_content(q.story))
+            overlap=SequenceMatcher(None,source,letter).ratio() if source else 0
+            novelty=max((SequenceMatcher(None,clean(old),letter).ratio() for old in prior if old),default=0)
+            detail=sum(1 for a in set(source[i:i+3] for i in range(max(0,len(source)-2))) if a in letter)
+            # A meaningful actual-art detail makes otherwise similar replies more personal.
+            visual_terms=[v for v in ('橙色','蓝色','绿色','紫色','红色','墨绿','圆形','折线','三角形','方框','矩形','弧形','圆点','留白','心形') if v in view['seen']]
+            visual_specificity=sum(1 for v in visual_terms if v in letter)
+            generic_tail=sum(bool(re.search(pattern,out['letter'])) for pattern in (r'值得被(?:认真|温柔|好好)对待|(?:担心|感受|情绪|心情).{0,4}(?:是正常的|很正常)|这感觉(?:真实|真切)|真实又踏实',r'这种.{0,12}(?:很真实|很正常)|这种感受.{0,6}可以存在|这个细节很特别|这很清晰',r'确实|真的很|非常理解|很特别',r'这一步真不容易|这份.{0,6}值得|一定有特别的温度'))
+            sentence_count=len([x for x in re.split(r"[。！？]",out["letter"]) if clean(x)])
+            fuller=.9 if len(clean(q.story))>=22 and sentence_count>=2 and len(letter)>=38 else 0
+            rank=min(detail,6)*.4 + fuller + min(len(letter),40)*.025-max(0,len(letter)-75)*.045 - max(0,overlap-.45)*5 - novelty*4+min(2,visual_specificity)*.8-generic_tail*1.8-(1.8 if STYLE_FLAGS.search(out['letter']) else 0)-(1.2 if getattr(q,'replyDepth','brief')=='full' and re.search(r'也正常|是真(?:的|实|放松)|这两种心情|两种感受同时|我懂那种',out['letter']) else 0)
+            accepted.append((rank,out))
+            if len(accepted)>=2 and not all(STYLE_FLAGS.search(item['letter']) or _STYLE_TAIL.search(item['letter']) for _,item in accepted):break
+            context.append('另写一个不同的角度，请直接回应作者具体说的事，不要套用上一种句式。')
+        else:
+            context.append('上个草稿问题：'+'；'.join(dict.fromkeys(issues))+'。写简单自然的两句微信，先说对方明确的事，别用修辞。')
+    if not accepted and not q.story:return confirmation(q,view,screen)
+    # Each accepted draft gets an independent evidence audit. A fluent writer may still invent details.
+    candidates=[out for _,out in sorted(accepted,key=lambda c:-c[0])]
+    if q.story or view.get('observationBasis') in ('model','pixels'):
+        review=AUDIT_POLICY+' 只核对回信。输出 JSON。'
+        audit_base={'作者最新原话':q.story,'作者以前亲口说过的话':[t.answer for t in q.earlier], '确认资料':notes,'可见画面':view['seen'] if art_discussion else '', '像素资料':view.get('pixelFacts','') if art_discussion else '', '确切变化':view['shift'] if art_discussion else ''}
+        if view.get('selectedExploration'):
+            audit_base['作者主动选择的探索问题（不是作者原话）']=view['selectedExploration']['prompt']
+        if view.get('personalMeaning'):
+            audit_base['本次作者选择提供的旧画含义（只能当历史资料，不能推断今天）']=view['personalMeaning']
+        async def try_rich_reply():
+            # The longer reply is an opt-in UI path. It must add grounded substance,
+            # pass the same rules and a separate semantic audit, or leave the accepted original intact.
+            if (getattr(q,'replyDepth','brief')!='full' or len(clean(q.story))<22
+                    or q.correction or priority or not examine or re.search(r'不想再说|不想继续说|不想再讲|不想继续讲|别再问',q.story)):
+                return None
+            # Keep the entire latest story visible while attending to two independent clauses.
+            # The extra attempt is bounded; a rejected draft never displaces the normal reply.
+            material=[p.strip() for p in re.split(r'[，,。！？；;]',story_content(q.story)) if len(clean(p))>=4]
+            instruction=("读完这段日记后给作者写一段两句的回信。对作者本人说话，像平时聊天。第一句把作者说的具体事件、过程或者时间接住，不省略最有意义的细节。"
+                "第二句留意另一处具体事实或感受，回应它与前一句的关系。不同的感受各有具体来处，不替作者改变情绪。"
+                "可以用作者原话中的一个短语保留真实细节。不要逐字复述整段，也不要用‘很真实’‘很正常’‘这是真实的’‘两种感受同时存在’之类的空话收尾。"
+                "不写比喻、建议、未知的事情、身体反应或别人的态度。不需要安慰式总结。大约25到65字，只输出 JSON 字段 letter。")
+            source={k:v for k,v in audit_base.items() if k in ('作者最新原话','作者以前亲口说过的话','确认资料')}
+            try:
+                raw=await generate(instruction,pack({**source,'作者说的具体内容':material,'已核对的关注片段':focus_quotes}),['letter'],.29)
+                proposal=normalize({'letter':raw.get('letter',''),'next':''},q)
+                text=proposal['letter'];size=len(clean(text));parts=[x for x in re.split(r'[。！？]',text) if clean(x)]
+                if not 24<=size<=85 or len(parts)<2 or similar(parts[0],parts[1]):return None
+                if re.search(r'很正常|很真实|你值得|很特别|我完全懂|说不出的|两种感受可以共存|两种心情同时|这种感受并存|这感觉真|挺真实|才动笔|是真的|是真实',text):return None
+                if examine(proposal):return None
+                verdict=await generate(review,pack({**audit_base,'候选':text}),AUDIT_FIELDS,.02)
+                if verdict.get('verdict','').lower()=='pass' and verdict.get('issue','').strip() in ('','无','none','无问题','无误读'):
+                    return with_focus({**proposal,'expandedReply':True})
+            except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
+            return None
+        rich=await try_rich_reply()
+        if rich:return rich
+        rewrite=None
+        for candidate in candidates:
+            try:
+                result=await generate(review,pack({**audit_base,'候选':candidate['letter']}),AUDIT_FIELDS,.02)
+                issue=result.get('issue','').strip('“”" ').rstrip('。')
+                if result.get('verdict','').lower()=='pass' and issue in ('','无','none','无问题','无误读'):return with_focus(candidate)
+                if len(clean(issue))>=2 and clean(issue) in clean(candidate['letter']) and rewrite is None:
+                    rewrite=(candidate,issue)
+            except (ValueError,TypeError,KeyError,IndexError,AttributeError):continue
+        # Repair once from the actual author material, after trying all distinct valid drafts.
+        if rewrite:
+            candidate,issue=rewrite
+            # Prefer a local deletion to an entirely new, potentially less faithful draft.
+            sentences=[x.strip() for x in re.findall(r'[^。！？\n]+[。！？]?',candidate['letter']) if x.strip()]
+            remaining=''.join(sentence for sentence in sentences if clean(issue) not in clean(sentence)).strip()
+            if remaining and remaining!=candidate['letter']:
+                repaired={**candidate,'letter':remaining}
+                try:
+                    if not examine(repaired,short_ok=True):
+                        result=await generate(review,pack({**audit_base,'候选':remaining}),AUDIT_FIELDS,.02)
+                        if result.get('verdict','').lower()=='pass' and result.get('issue','').strip() in ('','无','none','无问题','无误读'):return with_focus(repaired)
+                except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
+            repair='删掉这一处未经支持的话。不要补写另一件事或再加一句结尾。根据作者真实谈到的人、事和感受，补成一条自然、短的微信回复。保留作者的情绪程度。若删掉后已经完整，不必补字。只输出 JSON 字段 letter。'
+            try:
+                repaired=normalize(await generate(repair,pack({**audit_base,'候选':candidate['letter'],'须去除':issue}),['letter'],.2),q)
+                if not examine(repaired,short_ok=True):
+                    result=await generate(review,pack({**audit_base,'候选':repaired['letter']}),AUDIT_FIELDS,.02)
+                    if result.get('verdict','').lower()=='pass' and result.get('issue','').strip() in ('','无','none','无问题','无误读'):return with_focus(repaired)
+            except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
+        if q.story and examine is not None:
+            # Start afresh on the verified source after rejection. The rejected text is not input.
+            try:
+                concise='以作者亲口说的具体细节为边界，另写一句短回信。一句最多包含作者说的一件事与一个明确感受，若作者两种感受并存则保留两种，都不猜原因。作者没说感受时平实回应他这件事或明确的画面重点。允许沿用一个短语以保持人、动作、否定与时间准确。不要补第二句，不说教或评价。只输出 JSON 的 letter。'
+                source={k:v for k,v in audit_base.items() if k not in ('可见画面','像素资料','确切变化')}
+                if waiting:source['原句中的动作和人物']=waiting.group()
+                if priority:source['作者强调的主角']=priority.group().strip()
+                result=normalize(await generate(concise,pack(source),['letter'],.12),q)
+                if not examine(result,short_ok=True):
+                    verdict=await generate(review,pack({**audit_base,'候选':result['letter']}),AUDIT_FIELDS,.02)
+                    if verdict.get('verdict','').lower()=='pass' and verdict.get('issue','').strip() in ('','无','none','无问题','无误读'):return with_focus(result)
+            except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
+        return confirmation(q,view,screen)
+    return with_focus(candidates[0])
+
+
+def confirmation(q,view,screen):
+    """A transparent, grounded confirmation when generative replies cannot pass the checks."""
+    name=object_name(q)
+    story=q.story.strip()
+    if not story:
+        text=view['seen'].rstrip('。')+'。'
+        if any(similar(text,s) for s in q.avoid) or any(similar(text,t.reply) for t in q.earlier):return None
+        return {'letter':text,'next':'对这处细节，你最希望我再留意什么？' if q.mode=='ask' else ('选一处最吸引你的细节，停下来看看它。' if q.mode=='act' else ''),'confirmation':True}
+    # Preserve the author's actual words, never manufacture a psychological judgment.
+    if name and (q.correction or '它' in story):
+        label=name
+        for note in reversed(corrections(q)):
+            if name in note:
+                phrase=re.split(r'而是|其实是|画的是|那是|这是|[,，]是',note)[-1]
+                if name in phrase and len(phrase)<=40:label=re.split(r'[。！？，,]',phrase)[0].replace('我','你')
+                break
+        text=('我记下了：'+label+'。接下来按你确认的名字看这处。' if named_object(story) else '我记得你说的是'+label+'。你刚说：“'+story_content(story)[:75]+'”。')
+        question='关于'+name+'，你此刻最想让我听见的是哪件事？'
+    else:
+        content=(story_content(story) or story)[:100]
+        if not content:return None
+        # Display the exact quote so the user can verify the part we heard, without inventing context.
+        repeated=any(clean(t.answer)==clean(story) for t in q.earlier)
+        text=('你又说起了这句话：“'+content+'”。我听到了。' if repeated else '我先记下你这句话：“'+content+'”。')
+        if repeated and any(similar(text,t.reply) for t in q.earlier):text='这次你仍然提到了：“'+content+'”。我先停在你说的这里。'
+        question='这句话里，哪一部分你最希望我继续听下去？'
+    next_text=question if q.mode=='ask' else ('给画中最想保留的那一处做个小标记。' if q.mode=='act' else '')
+    out={'letter':text,'next':next_text}
+    if screen(out) or any(similar(text,s) for s in q.avoid) or any(similar(text,t.reply) for t in q.earlier):return None
+    return {**out,'confirmation':True}
+
+
+
+def follow_issues(q,text,view,screen):
+    if not text or screen({'next':text}):return ['缺少可用追问或行动']
+    if any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
+    relation=relation_issue(q.story,text)
+    if relation:return [relation]
+    if unsupported_quote(q,text):return ['不要用未经证实的原话作为提问前提']
+    if any(word in text for word in avoid(q)) or role_claim_error(q,text) or emotion_owner_error(q,text) or intensity_error(q.story,text):return ['人物、物件或感受归属与程度不准确']
+    author=''.join([q.story,*corrections(q),*(t.answer for t in q.earlier)])
+    if 'palette' in view and unsupported_colors(text,view['palette'],author):return ['画面颜色未经确认']
+    if q.mode=='ask':
+        first_clause=re.split(r'[，。！？；]',text,maxsplit=1)[0]
+        if re.search(r'^(?:我|它|他|她)',first_clause) and len(clean(first_clause))>=5 and clean(first_clause) in clean(q.story):return ['问题中不要直接复述作者原话冒充自己的经历']
+        if re.search(r'哪一天|哪天|什么日期|什么时候',text) and re.search(r'今天|昨天|刚刚',q.story) and re.search(r'还清|还完|办完|告诉家里|画下来',text) and re.search(r'还清|还完|办完|告诉家里|画下来了',q.story):return ['不要重复询问作者已明确说过的时间']
+        if reply_integrity(q.story,text) and re.search(r'(?:^|[。！？，；])\s*我(?:画|想|不是|就是|用了|陪|先|明天|很|当时|已经|又|也)',text):return ['问题中不要扮演画者']
+        crossing=author_and_view_issue(q,text,view)
+        if crossing:return [crossing]
+        if author_focus(q.story) and re.search(r'(?:衬托|陪衬|对比出来|映衬)|怎么决定(?:用|选)',text) and not re.search(r'衬托|陪衬|映衬|对比|决定',q.story):
+            return ['提问聚焦作者点名的主角，不预设其他元素的用意']
+        if re.search(r'还记得.{0,12}那一刻|有没有特别|多久没这么|做了什么.{0,12}(?:放松|轻松|自在)|时.{0,12}有没有|你提到的.{0,16}(?:颜色|笔迹|折线|留白)',text) and not re.search(r'记得|那个时候|当时',q.story):return ['不要预设作者记得某个时刻，也不要把像素观察冒充作者原话']
+        if text.count('？')+text.count('?')!=1 or not text.endswith(('？','?')) or text[:-1].rstrip().endswith('吗'):return ['只问一个开放问题']
+        if ADVICE.search(text) or re.search(r'哪一个更早|哪个更强|如何在心里|怎么容纳|为什么(?:会|要|想|同时)|对谁说|要不要|是不是|(?:对|是|可以)吗[？?]$|想做(?:点|些)?什么|打算做|怎么(?:缓解|改善|调整|让自己)|来缓解|来改善|给自己安排|第一次意识到|什么时候第一次|第一次.{0,20}(?:是什么|怎么)|还是.{0,15}[？?]$',text):return ['问题应邀请讲述，不能变成建议或预设答案']
+    elif q.mode=='act':
+        if re.search(r'[？?]|鼠标|指针悬停|闭上眼|去找|擦掉|删掉|涂掉|撕掉|必须|一定要|圈出|圈起来|涂上|(?:在|沿着).{0,35}(?:写下|标上|涂上)|添加.{0,12}(?:线|色|圈)|(?:在|沿着).{0,16}(?:画|补|加)(?:一|两)',text):return ['行动应轻量、可选且能在画纸或当前处境完成']
+        if re.search(r'画|笔迹|窗外|小点',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',text):return ['不能把画中位置当实际地点']
+    return []
+
+
+def visual_observation_reply(q,view):
+    """When no story was offered, give an inspectable observation, not invented empathy.
+
+    Geometry and pigment facts are derived from this image. Semantic candidates
+    remain separate until the author confirms one. Use another measured detail
+    on repeat requests when available.
+    """
+    choices=[]
+    if q.focus and view.get('seen'):choices.append(view['seen'])
+    if view.get('shift'):choices.append(view['shift'])
+    choices.extend(part+'。' for part in view.get('composition','').split('。') if part)
+    if view.get('pixelFacts'):choices.append(view['pixelFacts'].rstrip('。')+'。')
+    for text in dict.fromkeys(choices):
+        if not any(similar(text,older) for older in [*q.avoid,*[t.reply for t in q.earlier]] if older):
+            return {'letter':text,'next':'','visualNote':True}
+    return None
+
+
+def direct_correction(q,view,screen):
+    """A correction is a distinct user intent: faithfully acknowledge the update."""
+    story=story_content(q.story)
+    if not story:return None
+    phrases=[x for x in re.split(r'[，,。！？；]',story) if x.strip()]
+    name=named_object(story)
+    object_only=name and bool(q.correction or re.search(r'不是.{1,24}[，,](?:而是|是)',story)) and len(phrases)<=2 and not explicit_emotions(story)
+    emotion_only=not name and len(phrases)<=2 and bool(explicit_emotions(story)) and bool(q.correction or re.search(r'我(?:已经|刚才|之前)说过|你(?:误会|理解错|弄错)',story)) and bool(re.search(r'(?:我不是|我并不是|不是|谈不上|我一点都不)',story)) and not any(re.search(r'昨天|今天|明天|面试|旅行|搬家|同学|家人|老师',p) for p in phrases)
+    if object_only:
+        ack=confirmation(q,view,screen)
+        if ack:return {**ack,'next':'','correctionAcknowledgment':True}
+    if emotion_only:
+        clause=phrases[-1].strip();text='我听到了你刚才的更正：“'+clause+'”。接下来以你这次说的为准。'
+        if not screen({'letter':text}) and not any(similar(text,t.reply) for t in q.earlier):
+            return {'letter':text,'next':'','confirmation':True,'correctionAcknowledgment':True}
+    return None
+
+
+async def compose_conversation(q,view,generate,screen,modes):
+    """Write the emotional letter and a requested continuation independently.
+
+    A poor question should never discard an otherwise accurate, thoughtful letter.
+    """
+    acknowledged=direct_correction(q,view,screen) if q.story else None
+    if acknowledged:
+        first=acknowledged
+        if q.mode=='listen':return first
+    elif not q.story:
+        first=visual_observation_reply(q,view)
+        if q.mode=='listen':return first
+    elif q.mode=='listen':return await compose(q,view,generate,screen,modes)
+    else:
+        from copy import copy
+        listening=copy(q);listening.mode='listen'
+        first=await compose(listening,view,generate,screen,modes)
+    if first is None:return None
+    context={'作者最新原话':story_content(q.story) or q.story,'作者此前说的话':[t.answer for t in q.earlier], '作者明确的更正':corrections(q)}
+    if cite_visible_details(q) or q.mode=='act':context['独立核实的画面（不是作者说的话）']=view['seen'];context['像素核对']=view.get('pixelFacts','')
+    if view.get('psychologyGuidance'):context['可选交流方法（不可当作事实）']=view['psychologyGuidance']
+    if q.mode=='act' and view.get('shift') and re.search(r'新增了|擦去了|笔迹有变化',view['shift']):
+        # A measured change already gives a concrete, reversible action. No prescribed change to the work.
+        zone=re.match(r'(左上方|右上方|左下方|右下方|左侧|右侧|上方|下方|中央)',view['shift'])
+        if zone:
+            action='如果你愿意，可以看一眼'+zone.group()+'有变化的那一处，给这一笔起个名字。'
+            if not follow_issues(q,action,view,screen):return {**first,'next':action,'followupFallback':False}
+    if q.mode=='ask':
+        instruction='写一个邀请作者继续表达的具体开放问题：只能以作者最新原话和作者确认的事实为依据，不能使用 AI 自己的推测。围绕最新原话中一个具体细节、感受、选择或关系；只有作者明确谈及画面本身时才问画面局部，避免自行联想到画笔、选色、落笔动机。只问一句。不要把作者原话用第一人称放到问题开头。可按作者本轮说的两个细节选一个延伸，别把两点硬凑在同一个问题里。不要问作者为什么有某种情绪，避免造成质疑；不要假设有未提及的收信人或对话对象。不建议做什么，不用问题包装建议，不假定作者没说过的经历，不要“要不要”“是不是”或二选一。问句可以具体，也可以不追问隐私。'
+    else:instruction='写一个画者现在就能自行完成的可选小行动，最多两分钟，紧扣作者已经讲的事或画里的一个细节。不要套路化的深呼吸，未经请求不要修改原画，优先用看一眼、指出、写下、想一想这种可逆的小行动。不要求改变情绪，不去现实世界中未确认的地点，不作心理诊断。只写一个行动，不提问。'
+    audit=AUDIT_POLICY+' 尤其检查设问默认已经发生的事。例如说清楚不代表对方意识到问题；画下家人的旧物不代表作者见过家人使用它。询问感受或印象保持开放。画中位置不是现实地点。只核对提问或行动，输出 JSON。'
+    for attempt in range(2):
+        try:
+            raw=await generate(instruction+' 输出 JSON 的 next 字段。',pack(context),['next'],.3+attempt*.2)
+            text=normalize({'letter':first['letter'],'next':raw.get('next','')},q)['next']
+            problems=follow_issues(q,text,view,screen)
+            if not problems:
+                verdict=await generate(audit,pack({**context,'回应方式':modes[q.mode],'待核查内容':text}),AUDIT_FIELDS,.02)
+                if verdict.get('verdict','').lower()=='pass' and verdict.get('issue','').strip() in ('','无','none','无问题','无误读'):
+                    return {**first,'next':text,'followupFallback':False}
+            context['上一稿需要修正']='；'.join(problems) or '去掉未经证实的假定，回到作者原话。'
+        except (ValueError,TypeError,KeyError,IndexError,AttributeError):continue
+    # Preserve the independently validated letter and make the support prompt transparent.
+    parts=[part.strip() for part in re.split(r'[，。！？,!?]',story_content(q.story)) if len(part.strip())>=2]
+    anchor=(parts[-1] if parts else '')[:30]
+    if q.mode=='ask' and author_focus(q.story):
+        choices=['这一处还有什么是我没看出来的？','这一处还有哪个细节是你想让我留意的？']
+    elif q.mode=='ask':
+        choices=([f'说到「{anchor}」，还有什么细节是你特别想让我理解的？',f'你刚提到「{anchor}」，其中哪一点最想让我听见？'] if anchor else [])+['你希望我再留意画里的哪一处？','这幅画里还有哪处细节是你特别想说的？']
+    else:choices=['如果你愿意，可以给今天这幅画写下一个最想记住的词。','可以指一下画里此刻最想保留的一处。']
+    text=next((t for t in choices if not follow_issues(q,t,view,screen)),'')
+    if not text:return {**first,'next':'','followupFallback':True,'followupUnavailable':True}
+    return {**first,'next':text,'followupFallback':True}

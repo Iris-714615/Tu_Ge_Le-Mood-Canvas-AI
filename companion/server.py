@@ -91,7 +91,7 @@ async def boundary(req:Request,call_next):
  res.headers['Cache-Control']='no-store'
  return res
 @app.get('/health')
-def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':34}
+def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':35}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False

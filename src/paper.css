@@ -1392,3 +1392,22 @@ textarea:focus-visible {
 .psychology-methods > div { margin-top:6px; padding:6px 0; border-top:1px solid #e0e3d8; }
 .psychology-methods p { margin:5px 0; }
 .psychology-methods small { display:block; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+
+/* A compact, editable check-in lives beside the story, never in stored metadata. */
+.feeling-pair { margin: 12px 0; padding: 11px 13px; border: 1px solid #ccdace; border-radius: 14px; background: #f5f8ef; color: #264f40; }
+.feeling-pair summary { cursor: pointer; font-size: 14px; font-weight: 650; line-height: 1.7; }
+.pair-tabs, .pair-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.feeling-pair .pair-tabs button, .feeling-pair .pair-insert { min-height: 42px; padding: 7px 4px; font-size: 13px; border: 1px solid #c8d8ca; border-radius: 10px; background: #fffef9; color: #28523f; }
+.feeling-pair .pair-tabs button[aria-pressed="true"], .feeling-pair .pair-insert:enabled { color: #fff; background: #275a45; }
+.pair-selects label { display: grid; gap: 4px; color: #435d50; font-size: 12px; }
+.pair-selects select { width: 100%; min-width: 0; min-height: 44px; background: #fffef9; border: 1px solid #c4d4c2; border-radius: 9px; padding: 6px; color: #1e4738; font-size: 16px; }
+.feeling-pair small, .reply-first > small { display: block; line-height: 1.6; font-size: 12px; color: #526855; }
+.feeling-pair .pair-insert { margin-top: 8px; width: 100%; }
+.reply-first { scroll-margin-top: 18px; border-left: 3px solid #668c6d; padding: 2px 0 2px 14px; margin: 12px 0 18px; }
+.letter-body .reply-first p { font-size: 17px; line-height: 1.8; margin: 8px 0; color: #213f35; overflow-wrap: anywhere; }
+.letter fieldset[hidden] { display: none; }
+.letter .story-jump { min-height: 42px; }
+.read-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; margin: 0 0 12px; }
+.read-actions .story-jump { justify-content: center; gap: 5px; margin: 0; padding: 8px 4px; font-size: 13px; }
+.read-actions .story-jump:first-child { background: #285b46; color: #fff; }
+.read-actions .story-jump svg { width: 15px; }

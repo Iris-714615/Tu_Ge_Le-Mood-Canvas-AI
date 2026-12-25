@@ -1,3 +1,4 @@
+import { FeelingPair } from "./FeelingPair";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -21,6 +22,8 @@ const options = [
 type Mode = (typeof options)[number][0];
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type Reply = {
+  paused?: boolean;
+  authorOnly?: boolean;
   psychology?: PsychologyCard[];
   personalMeaning?: PersonalMeaning | null;
   meaningRelated?: boolean;
@@ -147,6 +150,9 @@ export function Letter({
             : "已记录。如果我理解错了，你可以告诉我哪里不对。");
     } catch { setRatingNotice("本机暂时无法保存评价。"); }
   }
+  const pairDraft = useRef("");
+  const pairBox = useRef<HTMLDetailsElement>(null);
+  const responseStart = useRef<HTMLDivElement>(null);
   const recent = useRef<string[]>([]);
   const initialRead = useRef<(() => void) | null>(null);
   const didAutoRead = useRef(false);
@@ -170,8 +176,17 @@ export function Letter({
       (story + " " + card.title).replace(/[\s，。！？、…,.!?]/g, ""),
     );
   useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    if (!prev) return;
+    responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [prev?.id]);
+  function focusStory() {
+    input.current?.focus({ preventScroll: true });
+    input.current?.scrollIntoView({ block: "center" });
+  }
   function reset() {
     abort.current?.abort();
+    pairDraft.current = "";
     setThread([]);
     setNames([]);
     setFeedback("");
@@ -303,7 +318,8 @@ export function Letter({
           },
         ].slice(-5),
       );
-      if (!retry) { setStory(""); setMeaningChoice(""); setExplorePrompt(null); }
+      if (!retry) { pairDraft.current = ""; setStory(""); setMeaningChoice(""); setExplorePrompt(null); }
+      if (r.paused) setMode("listen");
       setCorrect(false);
       setZoom(false);
     } catch {
@@ -383,7 +399,21 @@ export function Letter({
       {prev && (
         <div className="letter-body" aria-live="polite">
           {prev.story && <div className="mywords">{prev.story}</div>}
-          <div className="feedback-heading"><span>01</span> 我在画里看到了</div>
+          {prev.story && <div className="reply-first" ref={responseStart}>
+            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}</div>
+            {prev.authorOnly && <small>只回应你说的感受和选择</small>}
+            {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}
+            {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
+            {!prev.paused && <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>接着说 <ArrowRight /></button>}
+          </div>}
+          {!prev.paused && <>
+          {prev.visualNote && <div className="read-actions">
+            <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>说说我的感受 <ArrowRight /></button>
+            <button type="button" className="story-jump" disabled={busy} onClick={() => {
+              if (pairBox.current) { pairBox.current.open = true; pairBox.current.scrollIntoView({ block: "center" }); }
+            }}>对照画前画后</button>
+          </div>}
+          <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> 我在画里看到了</div>
           <button type="button"
             className="observation inspect"
             aria-expanded={look}
@@ -439,11 +469,11 @@ export function Letter({
               <PaletteDetail palette={card.palette} />
             </div>
           )}
-          {!prev.visualNote && <div className="feedback-heading response-heading"><span>02</span> {prev.story ? "给你的回信" : "这幅画的回应"}</div>}
+          {!prev.story && !prev.visualNote && <div className="feedback-heading response-heading"><span>02</span> 这幅画的回应</div>}
           {!prev.confirmation && prev.replyFocus?.some((part) => part && prev.story.includes(part) && part !== prev.story) && (
             <div className="listened-focus"><small>我特别留意到的原话</small><div>{prev.replyFocus.filter((part) => part && prev.story.includes(part) && part !== prev.story).slice(0, 2).map((part) => <q key={part}>{part}</q>)}</div></div>
           )}
-          {prev.clarify ? (
+          {!prev.story && prev.clarify ? (
             <div className="uncertain">
               这次我还没找到准确的回应。我先保留上面的画面观察，不替你判断感受。
             </div>
@@ -453,19 +483,19 @@ export function Letter({
               {prev.confirmation && (
                 <div className="certainty">{prev.correctionAcknowledgment ? "已接收你的更正 · 接下来沿用" : prev.contextualAcknowledgment ? "已核对你之前和今天的自述" : "先确认我听到了什么 · 这次暂不推断"}</div>
               )}
-              {(!prev.confirmation || prev.story || prev.letter !== prev.seen) && !(prev.visualNote && prev.letter === prev.seen) && <p>{prev.letter}</p>}
+              {!prev.story && (!prev.confirmation || prev.letter !== prev.seen) && !(prev.visualNote && prev.letter === prev.seen) && <p>{prev.letter}</p>}
             </>
           )}
           {!!prev.psychology?.length && !prev.story && (
             <section className="psychology-panel" aria-label="绘画心理探索">
-              <div className="feedback-heading"><span>✦</span> 从心理学角度看看这幅画</div>
-              <small>选一个感兴趣的角度即可。画的含义由你决定，这些提示用于自我探索。</small>
+              <div className="feedback-heading"><span>✦</span> 选一处，聊聊它对你的意义</div>
+              <small>含义由你决定。点选后，可以用一句话回答。</small>
               {prev.psychology.slice(0, 2).map((c) => (
                 <div key={c.id} className="psychology-card">
                   <div className="psychology-card-label"><span>{c.category}</span><strong>{c.title}</strong></div>
                   <small>{c.anchor}</small>
                   <p>{c.prompt}</p>
-                  <button type="button" disabled={busy} onClick={() => { setExplorePrompt(c); input.current?.focus(); }}>聊聊这一点 <ArrowRight /></button>
+                  <button type="button" disabled={busy} onClick={() => { setExplorePrompt(c); focusStory(); }}>聊聊这一点 <ArrowRight /></button>
                   <details><summary>方法与依据</summary><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? "研究启发" : "开放式创作练习"} · {c.source}</small><small>{c.scope}</small>{c.doi && <small>DOI {c.doi}</small>}</details>
                 </div>
               ))}
@@ -474,13 +504,9 @@ export function Letter({
           {!!prev.story && !!prev.psychology?.length && <details className="psychology-methods"><summary>这次参考的交流方法 · {prev.psychology.length} 个</summary>{prev.psychology.map((c) => <div key={c.id}><strong>{c.title}</strong><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? "研究启发" : "开放式创作练习"} · {c.source}{c.doi ? ` · DOI ${c.doi}` : ""}</small><small>{c.scope}</small></div>)}</details>}
           {prev.selectedExploration && <div className="meaning-used"><small>你选择聊的角度 · {prev.selectedExploration.title}</small><p>{prev.selectedExploration.prompt}</p></div>}
           {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? "这次你再次提到了这个颜色或意象" : "本次你主动提供的旧画含义"}</small><p>你之前为「{prev.personalMeaning.subject}」留下了这句含义：{prev.personalMeaning.meaning}</p><small>这一次的含义也可以与上次不同，由你来决定。</small></div>}
-          {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
+          {!prev.story && prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
           {prev.followupUnavailable && <small className="followup-note">这次先停在回信，暂时没有足够贴合的新问题或行动。</small>}
-          {prev.visualNote && (
-            <button type="button" className="story-jump" disabled={busy} onClick={() => input.current?.focus()}>
-              接着聊这幅画 <ArrowRight />
-            </button>
-          )}
+
           <div className="reply-controls">
             <button type="button"
               disabled={busy}
@@ -547,6 +573,7 @@ export function Letter({
               {ratingNotice && <small role="status">{ratingNotice}</small>}
             </details>
           )}
+          </>}
           {!!prev.letter && card.letter === prev.letter && (
             <small>
               点下方「
@@ -579,7 +606,8 @@ export function Letter({
           </div>
         </details>
       )}
-      <fieldset disabled={busy}>
+      {prev?.paused && <button type="button" className="story-jump" onClick={reset}>重新开始对话 <ArrowRight /></button>}
+      <fieldset disabled={busy} hidden={prev?.paused}>
         {!correct && !prev?.story && (
           <div className="story-invitation">
             <div className="feedback-heading"><span>{prev ? "02" : "✦"}</span> 这幅画对你来说是什么？</div>
@@ -596,7 +624,7 @@ export function Letter({
                 const draft = `我此刻的感受是${feeling}。`;
                 setStory((old) => {
                   const body = old.replace(/\s*我此刻的感受是(?:轻松|开心|疲惫|失落|生气|说不清)。$/, "").trim();
-                  return body ? `${body} ${draft}`.slice(0, 220) : draft;
+                  return body && body.length + draft.length + 1 > 220 ? old : body ? `${body} ${draft}` : draft;
                 });
                 input.current?.focus();
               }}>{feeling}</button>)}</div>
@@ -656,12 +684,25 @@ export function Letter({
             ))}
           </div>
         )}
+        {!correct && <FeelingPair box={pairBox} key={prev?.id ?? 0} onDraft={(draft) => {
+          const previous = pairDraft.current;
+          const body = previous && story.endsWith(previous) ? story.slice(0, -previous.length).trimEnd() : story;
+          if (body.endsWith(draft)) { focusStory(); return; }
+          if (body.length + draft.length + (body ? 1 : 0) > 220) {
+            setError("草稿空间不足，你写的内容已保留。请缩短后再添加。");
+            return;
+          }
+          pairDraft.current = draft;
+          setStory(body ? `${body} ${draft}` : draft);
+          setError("");
+          focusStory();
+        }} />}
         <textarea
           ref={input}
           aria-label="告诉 AI 这幅画的故事"
           maxLength={220}
           value={story}
-          onChange={(e) => setStory(e.target.value)}
+          onChange={(e) => { pairDraft.current = ""; setStory(e.target.value); }}
           placeholder={
             correct
               ? feedback === "误会了心情"
@@ -731,7 +772,7 @@ export function Letter({
         {selected && <small>只对照所选旧画的画面，不读取旧手记。</small>}
       </fieldset>
       {error && <output role="alert">{error}</output>}
-      {busy ? (
+      {!prev?.paused && (busy ? (
         <div className="waiting" role="status">
           <RefreshCw />
           {slow ? "还在认真核对细节，你可以先看画。" : story.trim() ? "正在读你的故事，准备回信…" : "正在辨认颜色、形状和画里的细节…"}
@@ -753,7 +794,7 @@ export function Letter({
                     : story.trim() ? "听 AI 回应我的故事" : "听听这幅画的回信"}
           <ArrowRight />
         </button>
-      )}
+      ))}
       <small className="letter-privacy">回信可选入画册，故事不会自动保存。绘画含义由你主动选择后才用于回信，私密手记不会发送。</small>
     </div>
   );

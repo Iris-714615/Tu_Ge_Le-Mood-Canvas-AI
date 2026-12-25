@@ -332,9 +332,18 @@ def reply_integrity(story,letter):
         if len(x)>=9 and x in clean(text) and re.search(r'我',clause):issues.append('不能把完整第一人称作者原话当回信')
     return list(dict.fromkeys(issues))
 
+# A short feeling does not establish an event, bodily response, or duration.
+UNSAID_DETAILS=('耗尽|精疲力尽|筋疲力尽|累坏了|崩溃','刚(?:刚)?(?:忙完|做完|结束|经历)|忙了一天|忙了很久|忙碌了一天','熬夜|加班|失眠|睡不着|没睡好','眼泪|流泪|掉泪|哭了|哭出来','手心.{0,3}汗|心跳加速|胸口发紧|肩膀.{0,4}(?:松|沉)','压抑了|压了很久|强撑|一直在忍|撑了很久|积攒了很久')
+
+
+def invented_detail(story,letter):
+    return any(re.search(pattern,letter) and not re.search(pattern,story) for pattern in UNSAID_DETAILS)
+
+
 def faults(out,q,screen):
     text=out['letter']+out['next']
     errors=reply_integrity(q.story,out['letter']) if q.story else []
+    if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
     if q.story and sum(bool(clean(x)) for x in re.split(r'[。！？]',out['letter']))>1 and len(clean(out['letter']))>95:errors.append('多句回信需控制在95字内，每句都对应作者明确的信息')
     if q.story and repeated_opening(out['letter'],[*q.avoid,*[t.reply for t in q.earlier if clean(t.answer)==clean(q.story)]]):errors.append('前一句与之前回复使用同样的开头；换一种自然切入')
@@ -371,10 +380,50 @@ def faults(out,q,screen):
     return errors
 
 
+# Match explicit conversation boundaries, never a bare word such as “不想继续工作”.
+END_TURN=re.compile(r'(?:^|[，。！；,;\s])(?:我)?(?:今天|现在|这次|暂时)?(?:就到这[里儿]吧?|到此为止|先到这[里儿]吧?|不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*|别再说了|先不聊了)[。！.!\s]*$')
+NO_READING=re.compile(r'(?:不要|不用|别|不想被)(?:再)?(?:分析|解读|猜测|揣测)(?:我|这幅画|画面|心情|了)?(?:[，。！？,;；\s]|$)')
+
+
+def listening_shortcut(q,screen):
+    """Only closed, author-stated meanings qualify. Free narrative stays with the model."""
+    story=q.story.strip()
+    if END_TURN.search(story):
+        return {'letter':'好，就停在这里。你不用再解释什么。','next':'','paused':True}
+    if q.mode!='listen' or q.correction or q.feedback or q.focus or getattr(q,"personalMeaning",None) or corrections(q):return None
+    options=[]
+    mood=re.fullmatch(r'我此刻的感受是(轻松|开心|疲惫|失落|生气|说不清)。?',story)
+    if mood:
+        options={
+            '轻松':['你说现在是轻松的。那我们就让这一刻轻松地过去吧。','听你说现在很轻松，我也愿意陪你在这一刻多停一下。'],
+            '开心':['真好，你愿意把这一刻的开心也分享给我。','这一刻的开心，不需要再加一段解释。'],
+            '疲惫':['听到你说「疲惫」了。只说这两个字就够了，剩下的可以先不讲。','这会儿你觉得疲惫，我听到了。我们可以安静一会儿。'],
+            '失落':['我听见了这份失落。你不用急着把它说成一件好事。','失落的时候，也可以只说一句，不必把来龙去脉讲完。'],
+            '生气':['你在生气。我愿意听，不急着劝你消气。','这份生气可以先留在这里，不用为了说给我听就把它说轻。'],
+            '说不清':['那就先不取名字吧。你画下来的这一刻，也可以暂时没有答案。','“说不清”也可以是完整的回答。我们先一起看看画就好。'],
+        }[mood[1]]
+    # Keep speaker, intensity, and temporal order. No attribution from palette alone.
+    feeling=r'(?:很|有点|特别|挺|一点点|有些)?(?:安心|轻松|平静|紧张|开心|失落|疲惫|难过|委屈|生气|高兴|害怕|烦躁|舒服|不安|担心|孤单|累|松了一口气|舍不得)'
+    change=re.fullmatch(r'(?:我)?(?:刚开始|一开始|起初|画之前|刚动笔时|刚画时)(?:我)?('+feeling+r')[，,](画完后|画完了|画完|后来|现在|画着画着)(?:我)?(?:却|反而|又|觉得)?('+feeling+r')(?:了)?[。！.]?',story)
+    if change and change[1]!=change[3]:
+        options=[f'开始时你{change[1]}，{change[2]}你{change[3]}。这两个时刻，我想分开记。',f'你说{change[2]}是「{change[3]}」，和起初的「{change[1]}」有了变化。']
+    mixed=re.fullmatch(r'我(?:现在|此刻|今天)?(?:既|一边)?('+feeling+r')[，,]?(?:但又|又|也|却也|同时也|一边)('+feeling+r')[。！.]?',story)
+    if mixed and mixed[1]!=mixed[2]:
+        options=[f'你说的「{mixed[1]}」和「{mixed[2]}」，我都听见了。两种感受可以一起留在这里。',f'「{mixed[2]}」也在。刚才那份「{mixed[1]}」，我也没忘。']
+    association=re.fullmatch(r'(?:这次|今天)?([红黄蓝绿橙紫黑白粉灰]色)(?:只是|就是|只是我|是我)(?:随手|随便)(?:选|挑|涂|画)的[。.]?',story)
+    if association:
+        color=association[1];options=[f'{color}是你随手选的。就让它只是一种颜色，不给它加上别的意思。',f'这次的{color}，按你说的，随手一选就够了。']
+    prior=[*q.avoid,*(t.reply for t in q.earlier)]
+    for text in options:
+        if not screen({'letter':text}) and not any(similar(text,old) for old in prior):
+            return {'letter':text,'next':'','authorOnly':True}
+    return None
+
+
 def effective_mode(q):
     explicit_listen=re.search(r'只想(?:被听见|你听|有人听|说说)|别(?:再)?问|不要(?:再)?问|不想回答|不想再说|不想继续说|不想多讲|不想再讲|不想继续讲',q.story)
     no_advice=re.search(r'不想听建议|不需要建议|别(?:再)?(?:给我)?提建议|不要(?:再)?给(?:我)?建议',q.story)
-    return 'listen' if explicit_listen or (no_advice and q.mode=='act') else q.mode
+    return 'listen' if END_TURN.search(q.story) or NO_READING.search(q.story) or explicit_listen or (no_advice and q.mode=='act') else q.mode
 
 
 def normalize(out,q):
@@ -786,6 +835,8 @@ async def compose_conversation(q,view,generate,screen,modes):
 
     A poor question should never discard an otherwise accurate, thoughtful letter.
     """
+    short=listening_shortcut(q,screen) if q.story else None
+    if short:return short
     acknowledged=direct_correction(q,view,screen) if q.story else None
     if acknowledged:
         first=acknowledged

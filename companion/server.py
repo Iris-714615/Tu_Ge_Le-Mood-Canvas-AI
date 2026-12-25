@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import compose_conversation,corrections,avoid,object_name,effective_mode
+from grounding import END_TURN,NO_READING,compose_conversation,corrections,avoid,object_name,effective_mode
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -91,7 +91,7 @@ async def boundary(req:Request,call_next):
  res.headers['Cache-Control']='no-store'
  return res
 @app.get('/health')
-def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':33}
+def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':34}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False
@@ -175,6 +175,9 @@ async def read(req:Request):
  try:q=Read.model_validate_json(await req.body())
  except ValidationError:raise HTTPException(400,'invalid input')
  q.mode=effective_mode(q)
+ restricted=bool(END_TURN.search(q.story) or NO_READING.search(q.story))
+ if restricted:
+  q.personalMeaning=None; q.explorationId=''; q.priorPsychology=[]
  if danger.search(re.sub(r'[\s，。！？、…,.!?]+','',q.story+' '+q.title+' '+' '.join(t.answer for t in q.earlier))):return {'support':True}
  if not app.state.ready or app.state.proc.poll() is not None:raise HTTPException(503,'engine recovering')
  if limit.locked():raise HTTPException(429,'busy')
@@ -258,8 +261,9 @@ async def read(req:Request):
    view['pixelFacts']=basic
    view['observationReceipt']=receipt
    view['observationReused']=reused
-   cards=select_cards(q,view,palette)
-   chosen=selected_exploration(q,view,palette)
+   if restricted:view['candidate']='';view['candidateSource']=''
+   cards=[] if restricted else select_cards(q,view,palette)
+   chosen=None if restricted else selected_exploration(q,view,palette)
    if chosen:cards=[chosen]+[c for c in cards if c['category']!=chosen['category']][:1]
    view['selectedExploration']=chosen
    # Historical meanings are explicit, optional user inputs; never become visual evidence.

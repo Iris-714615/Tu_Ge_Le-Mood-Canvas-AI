@@ -891,6 +891,23 @@ export function Sketchbook() {
       E("恢复失败，请检查存储空间后重试。");
     } finally { Saving(false); }
   }
+  async function forkDrawing(item: Card) {
+    if (!discard() || busy) return;
+    U(true);
+    try {
+      const image = await loadCanvasData(item.last);
+      start(3);
+      setSingle(true);
+      ctx().drawImage(image, 0, 0);
+      savePoint();
+      A(false);
+      M("正在画副本，原作已保留。");
+      window.scrollTo(0, 0);
+    } catch {
+      E("无法打开副本，原作已保留。");
+      setDetail(null);
+    } finally { U(false); }
+  }
   function resumeCard(c: Card) {
     if (!discard()) return;
     clearDraft();
@@ -1564,6 +1581,7 @@ export function Sketchbook() {
               <div className="actions">
                 {day(c.id)}
                 <button type="button" onClick={() => resumeCard(c)}>{canRead ? "续聊这幅画" : "编辑手记"}</button>
+                <button type="button" disabled={busy} onClick={() => void forkDrawing(c)}>画个副本</button>
                 {c.task !== undefined && (
                   <button type="button"
                     onClick={() => {

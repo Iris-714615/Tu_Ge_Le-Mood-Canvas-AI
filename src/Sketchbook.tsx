@@ -491,6 +491,7 @@ export function Sketchbook() {
     },
   ) : [];
   if (ascending) visible.reverse();
+  const position = visible.findIndex(c => c.id === detail);
   const today = day(now);
   const firstDay = day(now - 6 * 86400000);
   const todayCount = album ? book.filter((c) => day(c.id) === today).length : 0;
@@ -1586,7 +1587,19 @@ export function Sketchbook() {
           {visible.filter(c => c.id === detail).map((c) => (
             <dialog className="entry" key={c.id} aria-label={c.title}
               ref={el => { if (el && !el.open) el.showModal(); }}
+              onKeyDown={e => {
+                if (e.target instanceof HTMLInputElement || e.altKey || e.metaKey || e.ctrlKey) return;
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  const next = visible[position + (e.key === "ArrowLeft" ? -1 : 1)];
+                  if (next) { e.preventDefault(); setDetail(next.id); }
+                }
+              }}
               onCancel={e => { e.stopPropagation(); setDetail(null); }}>
+              {visible.length > 1 && <nav className="browse" aria-label="翻看作品">
+                <button type="button" disabled={!position} onClick={() => setDetail(visible[position - 1].id)}>← 上一幅</button>
+                <span>{position + 1} / {visible.length}</span>
+                <button type="button" disabled={position === visible.length - 1} onClick={() => setDetail(visible[position + 1].id)}>下一幅 →</button>
+              </nav>}
               <div className="task">
                 <strong>{c.title}</strong>
                 <button type="button" aria-label="收藏作品" disabled={saving} aria-pressed={!!c.starred} onClick={() => void toggleStar(c)}>{c.starred ? "★ 已收藏" : "☆ 收藏"}</button>

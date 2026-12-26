@@ -1632,3 +1632,6 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .by-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .by-date input, .by-date select { font: inherit; min-width: 0; flex: 1 1 120px; padding: 8px; background: white; border: 1px solid #ced8ce; color: #245242; border-radius: 12px; }
 .by-date button { font-size: 13px; margin-left: auto; }
+
+.browse { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: #375c4b; border-bottom: 1px solid #e1e6da; margin-bottom: 10px; }
+.entry .task strong { min-width: 0; overflow-wrap: anywhere; }

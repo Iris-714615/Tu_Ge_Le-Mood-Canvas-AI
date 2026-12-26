@@ -108,6 +108,7 @@ type DrawingDraft = {
   wish: number;
   title: string;
   desc: string;
+  review?: { mood: string; note: string };
   seed: string;
   first: string;
   canvas: string;
@@ -426,6 +427,16 @@ export function Sketchbook() {
     [idx, I] = useState(0),
     [len, L] = useState(1);
   useEffect(() => { if (!album) setVolumes([]); }, [album]);
+  const prior = book.find((i) => i.id === card?.id);
+  const saved =
+    !!prior &&
+    prior.title === card?.title &&
+    prior.note === card?.note &&
+    prior.mood === card?.mood &&
+    prior.change === card?.change &&
+    prior.letter === card?.letter &&
+    JSON.stringify(prior.aiCorrections || []) === JSON.stringify(card?.aiCorrections || []) &&
+    JSON.stringify(prior.personalMeanings || []) === JSON.stringify(card?.personalMeanings || []);
   const [draft, setDraft] = useState<DrawingDraft | null>(null);
   const [showDraft, setShowDraft] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -497,7 +508,7 @@ export function Sketchbook() {
     }
   }
   function saveDraft() {
-    if (booting.current || !ref.current || showDraft || (!idx && !step) || step > 1) return;
+    if (booting.current || !ref.current || showDraft || (!idx && !step) || (step === 2 && (saved || reopening || !card))) return;
     const seed = document.createElement("canvas");
     seed.width = width;
     seed.height = height;
@@ -506,7 +517,8 @@ export function Sketchbook() {
       version: 1,
       savedAt: Date.now(),
       task,
-      step: step as 0 | 1,
+      step: step && !single ? 1 : 0,
+      review: card ? { mood: card.mood || "", note: card.note || "" } : undefined,
       single,
       color: col,
       size,
@@ -514,7 +526,7 @@ export function Sketchbook() {
       title,
       desc,
       seed: canvasData(seed),
-      first: step ? canvasData(first.current) : "",
+      first: step && !single ? canvasData(first.current) : "",
       canvas: canvasData(ref.current),
     };
     try {
@@ -582,6 +594,10 @@ export function Sketchbook() {
       W(saved.wish);
       H(saved.title);
       D(saved.desc);
+      if (saved.review && typeof saved.review.mood === "string" && typeof saved.review.note === "string") {
+        K({ id: nextCardId(), title: saved.title, first: saved.first, last: saved.canvas, change: "", desc: saved.desc,
+          mood: saved.review.mood.slice(0, 80), note: saved.review.note.slice(0, 1000) });
+      }
       M("");
       setDraft(null);
       setShowDraft(false);
@@ -684,14 +700,17 @@ export function Sketchbook() {
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the save callback is intentionally refreshed with drawing state
   useEffect(() => {
-    if (!showDraft && (idx || step === 1) && step < 2) scheduleDraft();
+    if (!showDraft && (idx || step) && (step < 2 || (!saved && !reopening))) scheduleDraft();
     const persist = () => saveDraft();
+    const hide = () => { if (document.hidden) persist(); };
+    document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", persist);
     return () => {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", persist);
     };
-  }, [revision, showDraft, idx, step, task, single, col, size, wish, title, desc]);
+  }, [revision, showDraft, idx, step, task, single, col, size, wish, title, desc, card, saved, reopening]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [
@@ -783,7 +802,6 @@ export function Sketchbook() {
             desc: obs.description,
             change: obs.guess ? "简笔画候选 · " + obs.guess : obs.question,
           });
-          clearDraft();
           P(2);
           M("");
           return;
@@ -826,7 +844,6 @@ export function Sketchbook() {
           first: first.current!.toDataURL(),
           last: c.toDataURL(),
         });
-        clearDraft();
         P(2);
         M("");
       }
@@ -834,16 +851,6 @@ export function Sketchbook() {
       U(false);
     }
   }
-  const prior = book.find((i) => i.id === card?.id);
-  const saved =
-    !!prior &&
-    prior.title === card?.title &&
-    prior.note === card?.note &&
-    prior.mood === card?.mood &&
-    prior.change === card?.change &&
-    prior.letter === card?.letter &&
-    JSON.stringify(prior.aiCorrections || []) === JSON.stringify(card?.aiCorrections || []) &&
-    JSON.stringify(prior.personalMeanings || []) === JSON.stringify(card?.personalMeanings || []);
   async function persist(c: Card, remove = false) {
     Saving(true);
     try {
@@ -1117,7 +1124,7 @@ export function Sketchbook() {
             <dialog aria-label="恢复草稿" ref={(el) => { if (el && !el.open) el.showModal(); }} onCancel={(e) => e.preventDefault()}>
             <div className="draft-recovery">
               <div>
-                <strong>发现一幅未完成的画</strong>
+                <strong>{draft.review ? "恢复画作和未保存的手记？" : "发现一幅未完成的画"}</strong>
                 <span>上次自动保存在本机 · {new Date(draft.savedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
               </div>
               <div>
@@ -1317,6 +1324,7 @@ export function Sketchbook() {
                 ) : (
                   <p>{card.change}</p>
                 )}
+                {!saved && !reopening && <small className="draft-saved" role="status">{lastSaved < 0 ? "暂存失败，请及时存入画册" : lastSaved ? "画作和手记已暂存本机 · 保留 7 天" : "正在暂存画作和手记…"}</small>}
                 <div className="actions">
                   <button type="button"
                     onClick={() => {

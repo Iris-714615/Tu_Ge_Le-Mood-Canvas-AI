@@ -239,7 +239,7 @@ function Compare({ card }: { card: Card }) {
         />
       </div>
       <div className="replay">
-        起初<button onClick={play}>▷ 回放变化</button>后来
+        起初<button type="button" onClick={play}>▷ 回放变化</button>后来
       </div>
     </>
   );
@@ -397,6 +397,11 @@ export function Sketchbook() {
   );
   const ctx = () =>
     ref.current!.getContext("2d", { willReadFrequently: true })!;
+  function nextCardId() {
+    const now = Date.now();
+    const latest = book.reduce((max, item) => Math.max(max, item.id), 0);
+    return Math.max(now, latest + 1);
+  }
   function clearDraft() {
     if (draftTimer.current) {
       window.clearTimeout(draftTimer.current);
@@ -675,7 +680,7 @@ export function Sketchbook() {
             single: true,
             mood: card?.mood,
             note: card?.note,
-            id: Date.now(),
+            id: nextCardId(),
             title: title.trim() || "今天的心情",
             task,
             seedChange: authoredChange(c),
@@ -709,7 +714,7 @@ export function Sketchbook() {
           where +
           (obs.tone !== tone.current ? "主色转为" + obs.tone + "。" : "");
         K({
-          id: Date.now(),
+          id: nextCardId(),
           task,
           seedChange: authoredChange(c),
           mood: card?.mood,
@@ -791,6 +796,23 @@ export function Sketchbook() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [step, saved, idx]);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (step >= 2 || busy || !(e.ctrlKey || e.metaKey)) return;
+      const target = e.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        undo(e.shiftKey ? idx + 1 : idx - 1);
+      } else if (key === "y") {
+        e.preventDefault();
+        undo(idx + 1);
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [busy, idx, step]);
   return (
     <>
       <header>

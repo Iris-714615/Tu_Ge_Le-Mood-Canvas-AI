@@ -1639,3 +1639,8 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .load-more { margin: 18px auto 0; background: #e5efdf; padding: 10px 20px; }
 
 .draft-preview { display: block; margin: auto auto 12px; border-radius: 14px; max-height: 42dvh; max-width: 100%; width: 380px; object-fit: contain; }
+
+.protection { margin: 10px 0; padding: 12px; display: grid; gap: 8px; min-width: 0; background: #f2f5eb; border: 0; border-radius: 14px; }
+.protection label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 36px; }
+.protection input[type=checkbox] { width: 19px; height: 19px; accent-color: #205e49; }
+.protection input[type=password] { width: 100%; min-width: 0; padding: 9px; border: 1px solid #cad5cc; border-radius: 10px; }

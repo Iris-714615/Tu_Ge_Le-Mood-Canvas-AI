@@ -1,6 +1,7 @@
 import { Letter, localPage } from "./Letter";
 import { downloadArt, download as renderCard } from "./postcard";
 import { backupVolumes, maxBytes, maxCards } from "./backup";
+import { BackupPasswordError, readVolume, sealVolume } from "./protected-backup";
 import { starter } from "./starter-meta";
 import { starCard, mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
 import { Reflection, Week, Ink } from "./Journal";
@@ -308,10 +309,28 @@ export function Sketchbook() {
   const [deleted, setDeleted] = useState<Card | null>(null);
   const [volumeLabel, setVolumeLabel] = useState("");
   const [volumes, setVolumes] = useState<Blob[]>([]);
-  function exportBook(selection = book) {
+  const [protect, setProtect] = useState(false);
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  function resetSecret() { setPassword(""); setRepeat(""); }
+  const extension = (blob: Blob) => blob.type === "application/json" ? "json" : "tgle";
+  async function exportBook(selection = book) {
+    if (archiveBusy) return;
+    setVolumes([]);
+    setArchiveNotice("");
+    if (protect && (!crypto.subtle || password.trim().length < 10 || password !== repeat))
+      return E(!crypto.subtle ? "请在 HTTPS 或本机地址使用加密备份。" : "请填写至少 10 个字符的密码，并再次输入相同密码。");
+    setArchiveBusy(true);
     const label = selection === book ? "画册" : "选集";
     try {
       const parts = backupVolumes(selection, starter.version);
+      if (protect) {
+        for (let i = 0; i < parts.length; i++) {
+          setArchiveNotice(`正在加密第 ${i + 1} / ${parts.length} 份…`);
+          parts[i] = await sealVolume(parts[i], password);
+        }
+        resetSecret();
+      }
       E("");
       if (parts.length > 1) {
         setVolumeLabel(label);
@@ -320,13 +339,13 @@ export function Sketchbook() {
         return;
       }
       setVolumes([]);
-      downloadBlob(parts[0], `涂个乐-${label}-${day(Date.now())}.json`);
+      downloadBlob(parts[0], `涂个乐-${label}-${day(Date.now())}.${extension(parts[0])}`);
       E("");
       setArchiveNotice(`已发起 ${selection.length} 幅作品的备份下载。`);
     } catch {
       E("画册备份失败，请稍后重试。");
       setArchiveNotice("");
-    }
+    } finally { setArchiveBusy(false); }
   }
   async function importBook(fileToImport: File) {
     if (archiveBusy) return;
@@ -336,8 +355,7 @@ export function Sketchbook() {
     setArchiveNotice("");
     let writing = false;
     try {
-      if (fileToImport.size > maxBytes) throw new Error("too large");
-      const parsed = JSON.parse(await fileToImport.text()) as { format?: string; version?: number; cards?: unknown };
+      const parsed = JSON.parse(await readVolume(fileToImport, password, maxBytes)) as { format?: string; version?: number; cards?: unknown };
       if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1 && parsed.version !== 2)
         throw new Error("unsupported archive version");
       if (parsed?.version === 2 && parsed.format !== "tugele-archive") throw new Error("unknown format");
@@ -407,13 +425,19 @@ export function Sketchbook() {
       }
       writing = true;
       const added = await mergeCards(valid);
+      resetSecret();
       setKind("全部");
       setMoodFilter("");
       Q("");
       F("");
       await refresh();
       setArchiveNotice(`已新增 ${added} 幅，跳过 ${valid.length - added} 幅同编号作品。本机原作已保留。`);
-    } catch {
+    } catch (error) {
+      if (error instanceof BackupPasswordError) {
+        setProtect(true);
+        E("请填写正确的备份密码后重新选择文件。密码不匹配或文件损坏时无法恢复。");
+        return;
+      }
       E(writing ? "写入失败，本次导入已取消。请检查浏览器存储空间。" : "请使用完整的涂个乐备份，单个文件最多 200 幅、32 MB。");
       setArchiveNotice("");
     } finally {
@@ -443,7 +467,7 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
-  useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); } }, [album]);
+  useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); setPassword(""); setRepeat(""); setProtect(false); } }, [album]);
   const prior = book.find((i) => i.id === card?.id);
   const saved =
     !!prior &&
@@ -1514,16 +1538,26 @@ export function Sketchbook() {
             </button>
           </div>
           <details className="backup"><summary>备份与恢复</summary>
-          <p>备份含私密手记、回信和画作，请妥善保管。导入时跳过同编号作品。</p>
+          <p>备份含私密手记、回信和画作。导入时跳过同编号作品。</p>
+          <fieldset className="protection" disabled={archiveBusy}>
+            <label><input type="checkbox" checked={protect} onChange={e => {
+              resetSecret(); setProtect(e.target.checked); setVolumes([]); E(""); setArchiveNotice("");
+            }} /> 使用密码保护备份</label>
+            {protect ? <>
+              <input type="password" aria-label="备份密码" autoComplete="off" placeholder="备份密码（至少 10 个字符）" maxLength={256} value={password} onChange={e => setPassword(e.target.value)} />
+              <input type="password" aria-label="确认备份密码" autoComplete="off" placeholder="再次输入密码（仅导出时）" maxLength={256} value={repeat} onChange={e => setRepeat(e.target.value)} />
+              <p>导出为加密 .tgle 文件。导入时只填第一栏，再选择文件。忘记密码无法找回。本机画册和草稿仍由浏览器保存。</p>
+            </> : <p>当前导出为未加密 JSON，请妥善保管。</p>}
+          </fieldset>
           <div className="archive-actions">
             <button type="button" onClick={() => exportBook()} disabled={!book.length || archiveBusy}>导出画册备份</button>
             {visible.length > 0 && visible.length < book.length && <button type="button" disabled={archiveBusy} onClick={() => exportBook(visible)}>仅备份筛选的 {visible.length} 幅</button>}
-            <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在导入…" : "导入画册备份"}</button>
+            <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在处理…" : "导入画册备份"}</button>
             <input
               hidden
               ref={archiveFile}
               type="file"
-              accept="application/json,.json"
+              accept="application/json,.json,.tgle"
               onChange={(event) => {
                 const selectedFile = event.target.files?.[0];
                 event.target.value = "";
@@ -1535,7 +1569,7 @@ export function Sketchbook() {
             {volumes.map((part, index) => {
               const label = `第 ${index + 1} 份 / 共 ${volumes.length} 份`;
               return <button type="button" key={label} onClick={() => downloadBlob(part,
-                `涂个乐-${volumeLabel}-${day(Date.now())}-${index + 1}-of-${volumes.length}.json`)}>{label}</button>;
+                `涂个乐-${volumeLabel}-${day(Date.now())}-${index + 1}-of-${volumes.length}.${extension(part)}`)}>{label}</button>;
             })}
           </div>}
           </details>

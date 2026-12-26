@@ -1200,10 +1200,11 @@ export function Sketchbook() {
           {step === 0 && canRead && <div className="canvas-nudge">{idx ? "可以继续添几笔，也可以现在完成。" : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。"}</div>}
           {draft && showDraft && step < 2 && (
             <dialog aria-label="恢复草稿" ref={(el) => { if (el && !el.open) el.showModal(); }} onCancel={(e) => e.preventDefault()}>
+            <img className="draft-preview" alt={draft.step ? "第二幅草稿预览" : draft.single ? "单幅草稿预览" : "第一幅草稿预览"} src={draft.canvas} />
             <div className="draft-recovery">
               <div>
                 <strong>{draft.review ? "恢复画作和未保存的手记？" : "发现一幅未完成的画"}</strong>
-                <span>上次自动保存在本机 · {new Date(draft.savedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                <span>{draft.step ? "第二幅" : draft.single ? "单幅" : "第一幅"} · 上次自动保存在本机 · {new Date(draft.savedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
               </div>
               <div>
                 <button type="button" disabled={busy} onClick={() => void restoreDraft(draft)}>{busy ? "正在恢复…" : "恢复"}</button>

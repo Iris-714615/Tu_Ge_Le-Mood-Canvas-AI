@@ -21,7 +21,7 @@ mkdirSync("test-results", {recursive:true});
 try {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   page.setDefaultTimeout(8000);
-  page.on("pageerror", err => errors.push(err.message));
+  page.on("pageerror", err => { console.error(err); errors.push(err.message); });
   page.on("dialog", dialog => dialog.accept());
   await page.route("**/*", route => route.request().isNavigationRequest() ?
     route.fulfill({contentType:"text/html; charset=utf-8", body:html}) : route.abort());
@@ -71,6 +71,18 @@ try {
   await click("看看我的画");
   await page.getByLabel("编辑标题").fill("夜空 ABC");
   await page.getByLabel("私密手记").fill("我想留住这一天");
+  await click("平静");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("tugele-drawing-draft-v1"))?.review?.note === "我想留住这一天");
+  await page.reload();
+  await page.getByAltText("单幅草稿预览").waitFor();
+  await click("恢复");
+  await click("看看我的画");
+  assert.equal(await page.getByLabel("私密手记").inputValue(),"我想留住这一天");
+  assert.equal(await button("平静").getAttribute("aria-pressed"),"true");
+  await page.locator("article .art-exports summary").click();
+  const png = page.waitForEvent("download");
+  await click("下载原画");
+  assert.deepEqual(readFileSync(await (await png).path()), Buffer.from((await ink()).split(",")[1],"base64"));
   await click("存入画册");
   await button("已存入画册").waitFor();
   console.log("PASS focus / shortcuts / single draft / save");
@@ -90,7 +102,7 @@ try {
     name:"backup.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(cards)),
   });
   const original = payload.cards[0];
-  const extra = {...original,id:original.id-1000,title:"春风"};
+  const extra = {...original,id:original.id-1000,title:"春风",mood:"轻松"};
   await upload({version:1,cards:[extra,{...original,last:"data:image/png;base64,YWJj"}]});
   await page.locator("dialog output").waitFor();
   await upload({...payload,cards:[extra,{...original,title:"覆盖旧作"}]});
@@ -102,6 +114,29 @@ try {
   await click("有手记");
   await page.locator(".gallery button").first().click();
   await page.locator(".album").getByText("我想留住这一天").waitFor();
+  await click("收藏作品");
+  await page.locator('.entry [aria-pressed="true"]').first().waitFor();
+  await click("下一幅 →");
+  await page.getByRole("dialog",{name:"春风"}).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await page.getByRole("dialog",{name:"夜空 ABC"}).waitFor();
+  await click("返回画册");
+  await click("收藏");
+  await page.getByText("显示 1 / 2 幅作品").waitFor();
+  await page.getByLabel("按心情查找").selectOption("轻松");
+  await page.getByText("显示 0 / 2 幅作品").waitFor();
+  await click("重置筛选");
+  await page.locator(".gallery button").last().click();
+  await click("删除");
+  await click("撤销删除");
+  await page.getByText("已恢复最近删除的画作。").waitFor();
+  await page.locator(".gallery button").last().click();
+  await click("画个副本");
+  assert.equal(await ink(),original.last);
+  await click("看看我的画");
+  assert.equal(await page.getByLabel("私密手记").inputValue(),"");
+  await album();
+  await page.locator(".gallery button").first().click();
   await page.keyboard.press("Escape");
   await search.waitFor();
   await page.keyboard.press("Escape");

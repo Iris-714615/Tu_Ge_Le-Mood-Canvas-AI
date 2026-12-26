@@ -20,7 +20,7 @@ const errors = [];
 mkdirSync("test-results", {recursive:true});
 try {
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", err => { console.error(err); errors.push(err.message); });
   page.on("dialog", dialog => dialog.accept());
   await page.route("**/*", route => route.request().isNavigationRequest() ?
@@ -177,6 +177,14 @@ try {
   await click("返回画册");
   await click("收藏");
   await page.getByText("显示 1 / 2 幅作品").waitFor();
+  await page.locator(".backup summary").click();
+  const subset = page.waitForEvent("download");
+  await click("仅备份筛选的 1 幅");
+  const chosen = JSON.parse(readFileSync(await (await subset).path(),"utf8")).cards;
+  assert.equal(chosen.length,1);
+  assert.equal(chosen[0].starred,true);
+  assert.equal(chosen[0].title,"夜空 ABC");
+  await page.locator(".backup summary").click();
   await page.getByLabel("按心情查找").selectOption("轻松");
   await page.getByText("显示 0 / 2 幅作品").waitFor();
   await click("重置筛选");

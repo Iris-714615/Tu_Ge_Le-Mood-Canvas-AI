@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V62 · v2.0.0）
+# 涂个乐 · Mood Canvas AI（V82 · v2.20.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-画下今天的心情，用单幅或双幅画记录一次变化。作品保存在当前浏览器，支持草稿恢复、画册筛选和分卷备份。只有你主动邀请，本机 AI 才会读画。产品不提供心理诊断或疗效保证。
+画下今天的心情，用单幅或双幅画记录一次变化。作品保存在当前浏览器，支持草稿恢复、形状工具、收藏筛选和可选密码保护的分卷备份。只有你主动邀请，本机 AI 才会读画。产品不提供心理诊断或疗效保证。
 
 ## 本地体验
 
@@ -29,7 +29,7 @@ Windows 本机 AI 约定（见 `companion/server.py`）：将 `Qwen3VL-8B-Instru
 
 ---
 
-[V1.5.0 → V2.0.0 · 更新记录 / Changelog](CHANGELOG.md)
+[V1.5.0 → V2.20.0 · 更新记录 / Changelog](CHANGELOG.md)
 
 ## A7s Builder reference
 

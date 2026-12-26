@@ -1,3 +1,4 @@
+import { BackupPasswordError, readVolume, sealVolume, envelopeBytes } from "../src/protected-backup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backupVolumes, maxBytes } from "../src/backup.ts";
@@ -18,4 +19,18 @@ test("按 UTF-8 字节数分卷，文件不超过导入上限", () => {
   const blobs = backupVolumes(Array.from({length:11},(_,id) => ({id:id+1,title})), version);
   assert.equal(blobs.length,2);
   assert.ok(blobs.every(blob => blob.size <= maxBytes));
+});
+
+test("加密分卷可独立恢复，中文内容和边界大小一致", async () => {
+  const plain = new Blob(['{"note":"给今天的自己留句话"}']);
+  const pass = "测试专用的长口令-1234";
+  const sealed = await sealVolume(plain,pass);
+  assert.equal(sealed.size,plain.size + envelopeBytes);
+  assert.equal(await readVolume(sealed,pass,plain.size),await plain.text());
+  assert.equal(await readVolume(plain,"",plain.size),await plain.text());
+  await assert.rejects(readVolume(sealed,pass,plain.size-1),RangeError);
+  await assert.rejects(readVolume(plain,"",plain.size-1),RangeError);
+  await assert.rejects(sealVolume(plain,"短密码"),BackupPasswordError);
+  await assert.rejects(readVolume(sealed,"错误密码",plain.size),BackupPasswordError);
+  await assert.rejects(readVolume(sealed.slice(0,-1),pass,plain.size),BackupPasswordError);
 });

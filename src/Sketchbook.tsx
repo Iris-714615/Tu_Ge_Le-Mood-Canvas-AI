@@ -297,7 +297,7 @@ export function Sketchbook() {
       else await renderCard(item);
     } catch {
       const message = "未能导出，请稍后重试。";
-      if (album) E(message);
+      if (album) { setDetail(null); E(message); }
       else M(message);
     }
   }
@@ -312,6 +312,7 @@ export function Sketchbook() {
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
   const [deleted, setDeleted] = useState<Card | null>(null);
+  const [requested, setRequested] = useState<Set<number>>(new Set());
   const [volumeLabel, setVolumeLabel] = useState("");
   const [volumes, setVolumes] = useState<Blob[]>([]);
   const [protect, setProtect] = useState(false);
@@ -338,6 +339,7 @@ export function Sketchbook() {
       }
       E("");
       if (parts.length > 1) {
+        setRequested(new Set());
         setVolumeLabel(label);
         setVolumes(parts);
         setArchiveNotice(`画册已分为 ${parts.length} 份，请逐份下载。恢复时逐份导入即可。`);
@@ -358,6 +360,8 @@ export function Sketchbook() {
     setArchiveBusy(true);
     E("");
     setArchiveNotice("");
+    const previewOnly = checkOnly.current;
+    checkOnly.current = false;
     let writing = false;
     try {
       const parsed = JSON.parse(await readVolume(fileToImport, password, maxBytes)) as { format?: string; version?: number; cards?: unknown };
@@ -428,7 +432,7 @@ export function Sketchbook() {
           if (image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error("image dimensions");
         }
       }
-      if (checkOnly.current) {
+      if (previewOnly) {
         const seen = new Set(book.map(c => c.id));
         const existing = seen.size;
         for (const item of valid) seen.add(item.id);
@@ -703,7 +707,7 @@ export function Sketchbook() {
     L(stack.length);
   }
   function undo(i: number) {
-    if (history.current[i]) {
+    if (drawing.current === null && history.current[i]) {
       ctx().putImageData(history.current[i], 0, 0);
       I(i);
       pointer.current = i;
@@ -983,7 +987,7 @@ export function Sketchbook() {
       const error = remove
         ? "删除失败，请重试。"
         : "本地保存失败，请先导出图片并检查剩余空间。";
-      if (album) E(error);
+      if (album) { setDetail(null); E(error); }
       else M(error);
     } finally {
       Saving(false);
@@ -1612,12 +1616,12 @@ export function Sketchbook() {
           ref={(d) => {
             if (d && !d.open) d.showModal();
           }}
-          onCancel={() => A(false)}
+          onCancel={event => { if (archiveBusy || saving) event.preventDefault(); else A(false); }}
 
         >
           <div className="task">
             <strong>我的画册 · {book.length}</strong>
-            <button type="button" aria-label="关闭" onClick={() => A(false)}>
+            <button type="button" aria-label="关闭" disabled={archiveBusy || saving} onClick={() => A(false)}>
               <X />
             </button>
           </div>
@@ -1651,10 +1655,13 @@ export function Sketchbook() {
             />
           </div>
           {!!volumes.length && <div className="archive-actions">
+            <p role="status">{volumeLabel} · 已发起 {requested.size} / {volumes.length} 份下载，请在下载目录确认文件齐全。</p>
             {volumes.map((part, index) => {
               const label = `第 ${index + 1} 份 / 共 ${volumes.length} 份`;
-              return <button type="button" key={label} onClick={() => downloadBlob(part,
-                `涂个乐-${volumeLabel}-${day(Date.now())}-${index + 1}-of-${volumes.length}.${extension(part)}`)}>{label}</button>;
+              return <button type="button" key={label} onClick={() => {
+                downloadBlob(part, `涂个乐-${volumeLabel}-${day(Date.now())}-${index + 1}-of-${volumes.length}.${extension(part)}`);
+                setRequested(previous => new Set(previous).add(index));
+              }}>{label}{requested.has(index) && " · 已发起"}</button>;
             })}
           </div>}
           </details>
@@ -1708,7 +1715,7 @@ export function Sketchbook() {
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
           <div className="gallery">
             {visible.slice(0, pageSize).map(c => (
-              <button key={c.id} type="button" onClick={() => setDetail(c.id)}>
+              <button key={c.id} disabled={archiveBusy || saving} type="button" onClick={() => setDetail(c.id)}>
                 <img loading="lazy" decoding="async" src={c.last} alt="" />
                 <strong>{c.starred && "★ "}{c.title}</strong>
                 <span>{day(c.id)} · {c.single ? "单幅" : "双幅"}</span>

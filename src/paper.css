@@ -1644,3 +1644,8 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .protection label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 36px; }
 .protection input[type=checkbox] { width: 19px; height: 19px; accent-color: #205e49; }
 .protection input[type=password] { width: 100%; min-width: 0; padding: 9px; border: 1px solid #cad5cc; border-radius: 10px; }
+
+.tools .custom-ink { cursor: pointer; width: 44px; height: 44px; min-width: 0; padding: 8px; background: transparent; border: 0; border-radius: 50%; }
+.custom-ink::-webkit-color-swatch-wrapper { padding: 0; }
+.custom-ink::-webkit-color-swatch { border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #526659; }
+.tools .chosen { outline: 2px solid #164832; outline-offset: -5px; }

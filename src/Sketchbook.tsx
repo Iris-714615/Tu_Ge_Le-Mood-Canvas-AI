@@ -105,6 +105,7 @@ type DrawingDraft = {
   step: 0 | 1;
   single: boolean;
   color: number;
+  custom?: string;
   size: number;
   wish: number;
   title: string;
@@ -461,6 +462,7 @@ export function Sketchbook() {
       E("画册暂时无法打开，旧记录已保留。请允许网站存储后重试。");
     }
   }
+  const [custom, setCustom] = useState("#a94063");
   const [wish, W] = useState(-1);
   const [task, T] = useState(0),
     [col, C] = useState(0),
@@ -580,6 +582,7 @@ export function Sketchbook() {
       review: card ? { mood: card.mood || "", note: card.note || "" } : undefined,
       single,
       color: col,
+      custom,
       size,
       wish,
       title,
@@ -655,6 +658,7 @@ export function Sketchbook() {
       T(saved.task);
       P(saved.step);
       C(saved.color);
+      if (saved.custom) setCustom(saved.custom);
       S(saved.size);
       W(saved.wish);
       H(saved.title);
@@ -737,7 +741,8 @@ export function Sketchbook() {
           (saved.step === 0 || saved.step === 1) &&
           typeof saved.task === "number" && Number.isInteger(saved.task) && saved.task >= 0 && saved.task < tasks.length &&
           typeof saved.single === "boolean" &&
-          typeof saved.color === "number" && Number.isInteger(saved.color) && saved.color >= -1 && saved.color < colors.length &&
+          typeof saved.color === "number" && Number.isInteger(saved.color) && saved.color >= -1 && saved.color <= colors.length &&
+          (saved.custom === undefined || (typeof saved.custom === "string" && /^#[0-9a-f]{6}$/i.test(saved.custom))) &&
           typeof saved.size === "number" && [6, 12, 24, 42].includes(saved.size) &&
           typeof saved.wish === "number" && Number.isInteger(saved.wish) && saved.wish >= -1 && saved.wish < wishes.length &&
           typeof saved.title === "string" && typeof saved.desc === "string" &&
@@ -776,7 +781,7 @@ export function Sketchbook() {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", persist);
     };
-  }, [revision, showDraft, idx, step, task, single, col, size, wish, title, desc, card, saved, reopening]);
+  }, [revision, showDraft, idx, step, task, single, col, custom, size, wish, title, desc, card, saved, reopening]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [
@@ -1259,7 +1264,7 @@ export function Sketchbook() {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const p = ctx(),
                   [x, y] = point(e);
-                p.strokeStyle = colors[col] || "white";
+                p.strokeStyle = col === colors.length ? custom : colors[col] || "white";
                 p.lineWidth = col < 0 ? 46 : size;
                 p.lineCap = "round";
                 p.lineJoin = "round";
@@ -1300,6 +1305,10 @@ export function Sketchbook() {
                   ))}
                 </div>
                 <div>
+                  <input type="color" className={col === colors.length ? "custom-ink chosen" : "custom-ink"}
+                    aria-label="自定义颜色" title="自定义颜色" value={custom}
+                    onClick={() => C(colors.length)}
+                    onChange={event => { setCustom(event.target.value); C(colors.length); }} />
                   <button type="button"
                     aria-pressed={showTools}
                     aria-label="选择画笔粗细"

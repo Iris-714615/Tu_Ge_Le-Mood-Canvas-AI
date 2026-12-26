@@ -706,6 +706,27 @@ footer {
   border-color: #34614d;
   color: white;
 }
+.archive-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f3f3e9;
+  color: #587063;
+  font-size: 13px;
+}
+.archive-summary strong {
+  color: #205e47;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.archive-summary span + span {
+  padding-left: 14px;
+  border-left: 1px solid #d8ddcf;
+}
 .archive-notice {
   margin: 8px 0;
   padding: 8px 10px;

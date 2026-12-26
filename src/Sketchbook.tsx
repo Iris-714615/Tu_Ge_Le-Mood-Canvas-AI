@@ -390,11 +390,28 @@ export function Sketchbook() {
   const [lastSaved, setLastSaved] = useState(0);
   const draftTimer = useRef<number | null>(null);
   const booting = useRef(true);
+  const now = Date.now();
+  const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
   const visible = book.filter(
-    (c) =>
-      (!filter || day(c.id) === filter) &&
-      [c.title, c.mood, c.note, c.wish].join(" ").includes(search.trim()),
+    (c) => {
+      const haystack = [
+        c.title,
+        c.mood,
+        c.note,
+        c.wish,
+        c.letter,
+        ...(c.aiCorrections || []),
+        ...(c.personalMeanings || []).flatMap((item) => [item.subject, item.meaning]),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .normalize("NFKC")
+        .toLocaleLowerCase("zh-CN");
+      return (!filter || day(c.id) === filter) && haystack.includes(searchTerm);
+    },
   );
+  const todayCount = book.filter((c) => day(c.id) === day(now)).length;
+  const recentCount = book.filter((c) => now - c.id < 7 * 24 * 60 * 60 * 1000).length;
   const ctx = () =>
     ref.current!.getContext("2d", { willReadFrequently: true })!;
   function nextCardId() {
@@ -796,6 +813,7 @@ export function Sketchbook() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [step, saved, idx]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: undo reads mutable canvas history refs and the effect refreshes on pointer state
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (step >= 2 || busy || !(e.ctrlKey || e.metaKey)) return;
@@ -1322,6 +1340,13 @@ export function Sketchbook() {
               }}
             />
           </div>
+          {!!book.length && (
+            <div className="archive-summary" role="status">
+              <strong>{book.length}</strong> 张作品
+              <span>今天 {todayCount} 张</span>
+              <span>近 7 天 {recentCount} 张</span>
+            </div>
+          )}
           {archiveError && <output>{archiveError}</output>}
           {archiveNotice && <p className="archive-notice" role="status">{archiveNotice}</p>}
           {!!book.length && (

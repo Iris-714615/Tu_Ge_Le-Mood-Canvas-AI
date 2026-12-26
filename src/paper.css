@@ -770,6 +770,16 @@ textarea:focus-visible {
   outline: 3px solid #ce7427;
   outline-offset: 2px;
 }
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 @media (max-width: 800px) {
   .seeds {
     grid-template-columns: repeat(2, minmax(0, 1fr));

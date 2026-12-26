@@ -212,6 +212,10 @@ function Compare({ card }: { card: Card }) {
   useEffect(() => () => cancelAnimationFrame(timer.current), []);
   function play() {
     cancelAnimationFrame(timer.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      set(100);
+      return;
+    }
     const start = performance.now();
     function frame(t: number) {
       const f = Math.min(1, Math.max(0, (t - start) / 2200));

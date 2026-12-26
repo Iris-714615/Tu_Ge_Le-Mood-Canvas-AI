@@ -735,6 +735,12 @@ footer {
   color: #35654e;
   font-size: 13px;
 }
+.copy-notice {
+  display: block;
+  margin-top: 7px;
+  color: #35654e;
+  font-size: 12px;
+}
 .entry .actions {
   flex-wrap: wrap;
 }

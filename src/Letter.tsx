@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Sparkles,
   BookOpen,
+  Copy,
 } from "lucide-react";
 import { day, type Card, type Palette, type PersonalMeaning } from "./archive";
 import { recordRating, type ReplyRatings, type RatingAxis, type RatingValue } from "./reply-rating";
@@ -134,6 +135,7 @@ export function Letter({
   const [meaningChoice, setMeaningChoice] = useState("");
   const [explorePrompt, setExplorePrompt] = useState<PsychologyCard | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
   const [look, setLook] = useState(false);
   const [ratings, setRatings] = useState<ReplyRatings>({});
   const [ratingNotice, setRatingNotice] = useState("");
@@ -183,6 +185,15 @@ export function Letter({
   function focusStory() {
     input.current?.focus({ preventScroll: true });
     input.current?.scrollIntoView({ block: "center" });
+  }
+  async function copyReply(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyNotice("回信已复制到剪贴板");
+    } catch {
+      setCopyNotice("当前浏览器不允许复制，请长按回信文字选择复制");
+    }
+    window.setTimeout(() => setCopyNotice(""), 2800);
   }
   function reset() {
     abort.current?.abort();
@@ -508,6 +519,7 @@ export function Letter({
           {prev.followupUnavailable && <small className="followup-note">这次先停在回信，暂时没有足够贴合的新问题或行动。</small>}
 
           <div className="reply-controls">
+            {!!prev.letter && <button type="button" disabled={busy} onClick={() => void copyReply(prev.letter)}><Copy /> 复制回信</button>}
             <button type="button"
               disabled={busy}
               onClick={() => {
@@ -554,6 +566,7 @@ export function Letter({
               </button>
             )}
           </div>
+          {copyNotice && <small className="copy-notice" role="status">{copyNotice}</small>}
           {!prev.clarify && (
             <details className="reply-rating" key={thread.length + prev.letter}>
               <summary>这封回信理解你了吗？ <small>可选评价</small></summary>

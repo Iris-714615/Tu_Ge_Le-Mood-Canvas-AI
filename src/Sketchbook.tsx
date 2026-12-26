@@ -306,20 +306,23 @@ export function Sketchbook() {
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
   const [deleted, setDeleted] = useState<Card | null>(null);
+  const [volumeLabel, setVolumeLabel] = useState("");
   const [volumes, setVolumes] = useState<Blob[]>([]);
-  function exportBook() {
+  function exportBook(selection = book) {
+    const label = selection === book ? "画册" : "选集";
     try {
-      const parts = backupVolumes(book, starter.version);
+      const parts = backupVolumes(selection, starter.version);
       E("");
       if (parts.length > 1) {
+        setVolumeLabel(label);
         setVolumes(parts);
         setArchiveNotice(`画册已分为 ${parts.length} 份，请逐份下载。恢复时逐份导入即可。`);
         return;
       }
       setVolumes([]);
-      downloadBlob(parts[0], `涂个乐-画册-${day(Date.now())}.json`);
+      downloadBlob(parts[0], `涂个乐-${label}-${day(Date.now())}.json`);
       E("");
-      setArchiveNotice(`已发起 ${book.length} 幅作品的备份下载。`);
+      setArchiveNotice(`已发起 ${selection.length} 幅作品的备份下载。`);
     } catch {
       E("画册备份失败，请稍后重试。");
       setArchiveNotice("");
@@ -1512,7 +1515,8 @@ export function Sketchbook() {
           <details className="backup"><summary>备份与恢复</summary>
           <p>备份含私密手记、回信和画作，请妥善保管。导入时跳过同编号作品。</p>
           <div className="archive-actions">
-            <button type="button" onClick={exportBook} disabled={!book.length || archiveBusy}>导出画册备份</button>
+            <button type="button" onClick={() => exportBook()} disabled={!book.length || archiveBusy}>导出画册备份</button>
+            {visible.length > 0 && visible.length < book.length && <button type="button" disabled={archiveBusy} onClick={() => exportBook(visible)}>仅备份筛选的 {visible.length} 幅</button>}
             <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在导入…" : "导入画册备份"}</button>
             <input
               hidden
@@ -1530,7 +1534,7 @@ export function Sketchbook() {
             {volumes.map((part, index) => {
               const label = `第 ${index + 1} 份 / 共 ${volumes.length} 份`;
               return <button type="button" key={label} onClick={() => downloadBlob(part,
-                `涂个乐-画册-${day(Date.now())}-${index + 1}-of-${volumes.length}.json`)}>{label}</button>;
+                `涂个乐-${volumeLabel}-${day(Date.now())}-${index + 1}-of-${volumes.length}.json`)}>{label}</button>;
             })}
           </div>}
           </details>

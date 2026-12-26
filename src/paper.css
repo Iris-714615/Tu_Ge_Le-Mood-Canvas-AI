@@ -706,6 +706,14 @@ footer {
   border-color: #34614d;
   color: white;
 }
+.archive-notice {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #e7efdf;
+  color: #35654e;
+  font-size: 13px;
+}
 .entry .actions {
   flex-wrap: wrap;
 }

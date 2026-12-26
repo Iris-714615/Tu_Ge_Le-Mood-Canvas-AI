@@ -259,6 +259,7 @@ export function Sketchbook() {
   const [filter, F] = useState(""),
     [search, Q] = useState(""),
     [archiveError, E] = useState(""),
+    [archiveNotice, setArchiveNotice] = useState(""),
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);
   const [showTools, Tools] = useState(false);
@@ -288,37 +289,60 @@ export function Sketchbook() {
       const payload = JSON.stringify({ version: 1, exportedAt: Date.now(), cards: book });
       downloadBlob(new Blob([payload], { type: "application/json" }), `涂个乐-画册-${day(Date.now())}.json`);
       E("");
+      setArchiveNotice(`已导出 ${book.length} 张作品。`);
     } catch {
       E("画册备份失败，请稍后重试。");
+      setArchiveNotice("");
     }
   }
   async function importBook(fileToImport: File) {
     try {
       if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
       const parsed = JSON.parse(await fileToImport.text()) as { version?: number; cards?: unknown };
+      if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1)
+        throw new Error("unsupported archive version");
       const cards = Array.isArray(parsed) ? parsed : parsed.cards;
       const isRasterDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value);
       if (!Array.isArray(cards) || cards.length > 200) throw new Error("invalid archive");
       const valid = cards.map((value) => {
         if (!value || typeof value !== "object") throw new Error("invalid card");
         const card = value as Partial<Card>;
-        if (!Number.isFinite(card.id) || !isRasterDataUrl(card.last)) throw new Error("invalid card");
-        if (card.first && !isRasterDataUrl(card.first)) throw new Error("invalid card");
+        if (!Number.isSafeInteger(card.id) || card.id <= 0 || !isRasterDataUrl(card.last)) throw new Error("invalid card");
+        if (card.last.length > 16 * 1024 ** 2 || (card.first && (!isRasterDataUrl(card.first) || card.first.length > 16 * 1024 ** 2))) throw new Error("invalid card");
         return {
-          ...card,
           id: Number(card.id),
+          single: card.single === true,
           first: typeof card.first === "string" ? card.first : "",
           last: card.last,
           title: typeof card.title === "string" ? card.title.slice(0, 80) : "未命名画作",
           change: typeof card.change === "string" ? card.change.slice(0, 400) : "",
           desc: typeof card.desc === "string" ? card.desc.slice(0, 400) : "",
+          wish: typeof card.wish === "string" ? card.wish.slice(0, 80) : undefined,
+          action: typeof card.action === "string" ? card.action.slice(0, 400) : undefined,
+          question: typeof card.question === "string" ? card.question.slice(0, 400) : undefined,
+          mood: typeof card.mood === "string" ? card.mood.slice(0, 80) : undefined,
+          note: typeof card.note === "string" ? card.note.slice(0, 1000) : undefined,
+          letter: typeof card.letter === "string" ? card.letter.slice(0, 2000) : undefined,
+          task: Number.isInteger(card.task) && card.task >= 0 && card.task < tasks.length ? card.task : undefined,
+          seedChange: typeof card.seedChange === "string" ? card.seedChange.slice(0, 400) : undefined,
+          aiCorrections: Array.isArray(card.aiCorrections)
+            ? card.aiCorrections.filter((item): item is string => typeof item === "string").slice(0, 32).map((item) => item.slice(0, 240))
+            : undefined,
+          personalMeanings: Array.isArray(card.personalMeanings)
+            ? card.personalMeanings
+                .filter((item): item is { subject: string; meaning: string } => !!item && typeof item === "object" && typeof item.subject === "string" && typeof item.meaning === "string")
+                .slice(0, 32)
+                .map((item) => ({ subject: item.subject.slice(0, 120), meaning: item.meaning.slice(0, 400) }))
+            : undefined,
         } as Card;
       });
       for (const card of valid) await saveCard(card);
       await refresh();
       E("");
+      setArchiveNotice(`已导入 ${valid.length} 张作品。相同编号的作品已更新。`);
     } catch {
       E("备份文件无效或过大。请使用涂个乐导出的 JSON 文件。");
+      setArchiveNotice("");
     }
   }
   async function refresh() {
@@ -772,6 +796,7 @@ export function Sketchbook() {
           onClick={() => {
             Q("");
             F("");
+            setArchiveNotice("");
             void refresh();
             A(true);
           }}
@@ -999,6 +1024,7 @@ export function Sketchbook() {
                 <div>
                   <button
                     aria-pressed={showTools}
+                    aria-label="选择画笔粗细"
                     title="切换笔粗"
                     onClick={() => {
                       Tools(!showTools);
@@ -1008,6 +1034,7 @@ export function Sketchbook() {
                     <span style={{ width: size * 0.7, height: size * 0.7 }} />
                   </button>
                   <button
+                    aria-label="橡皮擦"
                     title="橡皮擦"
                     aria-pressed={col === -1}
                     onClick={() => C(col === -1 ? 0 : -1)}
@@ -1015,6 +1042,7 @@ export function Sketchbook() {
                     <Eraser />
                   </button>
                   <button
+                    aria-label="撤销上一笔"
                     title="撤销"
                     disabled={!idx}
                     onClick={() => undo(idx - 1)}
@@ -1022,6 +1050,7 @@ export function Sketchbook() {
                     <Undo2 />
                   </button>
                   <button
+                    aria-label="恢复下一笔"
                     title="恢复"
                     disabled={idx === len - 1}
                     onClick={() => undo(idx + 1)}
@@ -1255,6 +1284,7 @@ export function Sketchbook() {
             />
           </div>
           {archiveError && <output>{archiveError}</output>}
+          {archiveNotice && <p className="archive-notice" role="status">{archiveNotice}</p>}
           {!!book.length && (
             <>
               <Week book={book} filter={filter} onFilter={F} />

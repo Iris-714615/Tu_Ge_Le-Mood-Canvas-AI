@@ -291,7 +291,7 @@ export function Sketchbook() {
   }
   function exportBook() {
     try {
-      const payload = JSON.stringify({ version: 1, exportedAt: Date.now(), cards: book });
+      const payload = JSON.stringify({ format: "tugele-archive", version: 2, appVersion: "1.10.0", exportedAt: Date.now(), cards: book });
       downloadBlob(new Blob([payload], { type: "application/json" }), `涂个乐-画册-${day(Date.now())}.json`);
       E("");
       setArchiveNotice(`已导出 ${book.length} 张作品。`);
@@ -306,7 +306,7 @@ export function Sketchbook() {
     try {
       if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
       const parsed = JSON.parse(await fileToImport.text()) as { version?: number; cards?: unknown };
-      if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1)
+      if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1 && parsed.version !== 2)
         throw new Error("unsupported archive version");
       const cards = Array.isArray(parsed) ? parsed : parsed.cards;
       const isRasterDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value);

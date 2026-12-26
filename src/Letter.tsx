@@ -58,6 +58,22 @@ type Reply = {
   mode: Mode;
   corrected: boolean;
 };
+function validResponse(value: unknown) {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  if (typeof r.seen !== "string" || !r.seen.trim() || (!r.letter && r.clarify !== true)) return false;
+  const textFields = ["letter", "next", "shift", "composition", "authored", "pixelFacts", "candidate", "observationReceipt", "confirmedCandidate"];
+  if (textFields.some(key => r[key] != null && typeof r[key] !== "string")) return false;
+  if (r.region != null && (!Array.isArray(r.region) || r.region.length !== 2 ||
+    !r.region.every(n => Number.isFinite(n) && n >= 0 && n <= 1))) return false;
+  if (r.replyFocus != null && (!Array.isArray(r.replyFocus) || !r.replyFocus.every(t => typeof t === "string"))) return false;
+  const textObject = (item: unknown) => !!item && typeof item === "object" && !Array.isArray(item) &&
+    Object.values(item).every(field => field == null || typeof field === "string" || typeof field === "boolean" || typeof field === "number");
+  if (r.personalMeaning != null && !textObject(r.personalMeaning)) return false;
+  if (r.selectedExploration != null && !textObject(r.selectedExploration)) return false;
+  if (r.psychology != null && (!Array.isArray(r.psychology) || !r.psychology.every(textObject))) return false;
+  return true;
+}
 const seeds = [
   "橙色弧线",
   "云朵轮廓",
@@ -303,12 +319,16 @@ export function Letter({
         setError("这次没能生成可靠的回应。可以换个说法，或稍后重试。");
         return;
       }
-      const r = await res.json();
-      if (r.support) {
+      const r = await res.json().catch(() => null);
+      if (ctrl.signal.aborted) return;
+      if (r?.support === true) {
         setSupport(true);
         return;
       }
-      if ((!r.letter && !r.clarify) || !r.seen) throw Error();
+      if (!validResponse(r)) {
+        setError("回信格式异常，画作和输入都已保留。请重新试试。");
+        return;
+      }
       if (retry && (r.clarify || r.confirmation) && prev?.letter && !prev.confirmation) {
         setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
         return;

@@ -250,6 +250,20 @@ try {
   assert.equal(body.mood,"期待");
   assert.ok(!JSON.stringify(body).includes("仅自己可见"));
   console.log("PASS opt-in / optional context / no journal leakage / simulated unavailable AI");
+  let valid = false;
+  await page.route("http://127.0.0.1:17863/read", route => route.fulfill({
+    headers:{"Access-Control-Allow-Origin":"*"},
+    json: valid ? { seen:"一条线",letter:"愿你今天有片刻安静。",next:"",shift:"" }
+      : { seen:"一条线",letter:"回复",psychology:[null] },
+  }));
+  await click("重新试试");
+  await page.getByText(/回信格式异常/).waitFor();
+  valid = true;
+  await click("重新试试");
+  await page.getByText("愿你今天有片刻安静。",{exact:true}).first().waitFor();
+  await click("返回手记");
+  assert.equal(await page.getByLabel("私密手记").inputValue(),"仅自己可见");
+  console.log("PASS malformed reply / retry / simulated reply");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

@@ -264,6 +264,7 @@ export function Sketchbook() {
     [search, Q] = useState(""),
     [archiveError, E] = useState(""),
     [archiveNotice, setArchiveNotice] = useState(""),
+    [archiveBusy, setArchiveBusy] = useState(false),
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);
   const [showTools, Tools] = useState(false);
@@ -300,6 +301,8 @@ export function Sketchbook() {
     }
   }
   async function importBook(fileToImport: File) {
+    if (archiveBusy) return;
+    setArchiveBusy(true);
     try {
       if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
       const parsed = JSON.parse(await fileToImport.text()) as { version?: number; cards?: unknown };
@@ -364,6 +367,8 @@ export function Sketchbook() {
     } catch {
       E("备份文件无效或过大。请使用涂个乐导出的 JSON 文件。");
       setArchiveNotice("");
+    } finally {
+      setArchiveBusy(false);
     }
   }
   async function refresh() {
@@ -1335,8 +1340,8 @@ export function Sketchbook() {
           </div>
           <p>只保存在当前浏览器。清除网站数据前请先导出。</p>
           <div className="archive-actions">
-            <button type="button" onClick={exportBook} disabled={!book.length}>导出画册备份</button>
-            <button type="button" onClick={() => archiveFile.current?.click()}>导入画册备份</button>
+            <button type="button" onClick={exportBook} disabled={!book.length || archiveBusy}>导出画册备份</button>
+            <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在导入…" : "导入画册备份"}</button>
             <input
               hidden
               ref={archiveFile}

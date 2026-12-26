@@ -418,6 +418,7 @@ export function Sketchbook() {
     [len, L] = useState(1);
   const [draft, setDraft] = useState<DrawingDraft | null>(null);
   const [showDraft, setShowDraft] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [lastSaved, setLastSaved] = useState(0);
   const draftTimer = useRef<number | null>(null);
   const booting = useRef(true);
@@ -475,7 +476,7 @@ export function Sketchbook() {
     }
   }
   function saveDraft() {
-    if (booting.current || !ref.current || !idx || step > 1) return;
+    if (booting.current || !ref.current || showDraft || (!idx && !step) || step > 1) return;
     const seed = document.createElement("canvas");
     seed.width = width;
     seed.height = height;
@@ -492,19 +493,20 @@ export function Sketchbook() {
       title,
       desc,
       seed: canvasData(seed),
-      first: canvasData(first.current),
+      first: step ? canvasData(first.current) : "",
       canvas: canvasData(ref.current),
     };
     try {
       localStorage.setItem(draftKey, JSON.stringify(payload));
-      setDraft(payload);
+
       setLastSaved(payload.savedAt);
     } catch {
-      // A full local store should never interrupt drawing.
+      setLastSaved(-1);
     }
   }
   function scheduleDraft() {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    setLastSaved(0);
     draftTimer.current = window.setTimeout(saveDraft, 260);
   }
   function loadCanvasData(data: string) {
@@ -522,30 +524,34 @@ export function Sketchbook() {
     });
   }
   async function restoreDraft(saved: DrawingDraft) {
-    if (!ref.current) return;
+    if (!ref.current || busy) return;
     if (!validDraftImage(saved.canvas) || (saved.seed && !validDraftImage(saved.seed)) || (saved.first && !validDraftImage(saved.first))) {
       clearDraft();
       return;
     }
+    U(true);
     try {
       const [canvas, seed, firstImage] = await Promise.all([
         loadCanvasData(saved.canvas),
-        saved.seed ? loadCanvasData(saved.seed) : Promise.resolve(null),
-        saved.first ? loadCanvasData(saved.first) : Promise.resolve(null),
+        loadCanvasData(saved.seed),
+        saved.step ? loadCanvasData(saved.first) : Promise.resolve(null),
       ]);
-      const context = ctx();
-      context.clearRect(0, 0, width, height);
-      context.drawImage(canvas, 0, 0);
-      if (seed) startInk.current = seed.getContext("2d")!.getImageData(0, 0, width, height);
-      first.current = firstImage ? copy(firstImage) : null;
-      history.current = [];
-      pointer.current = -1;
-      savePoint(true);
-      if (saved.step === 1 && firstImage) {
-        originalHistory.current = [
-          firstImage.getContext("2d")!.getImageData(0, 0, width, height),
-          context.getImageData(0, 0, width, height),
-        ];
+      const base = seed.getContext("2d")!.getImageData(0, 0, width, height);
+      const initial = firstImage?.getContext("2d")?.getImageData(0, 0, width, height);
+      const observation = firstImage ? await inspect(firstImage) : null;
+      if (!ref.current) return;
+      tone.current = observation?.tone ?? "";
+      first.current = firstImage;
+      startInk.current = base;
+      originalHistory.current = initial ? [base, initial] : [];
+      history.current = [initial ?? base];
+      pointer.current = 0;
+      ctx().drawImage(canvas, 0, 0);
+      if (initial && saved.canvas === saved.first) {
+        I(0);
+        L(1);
+      } else {
+        savePoint();
       }
       setSingle(saved.single);
       T(saved.task);
@@ -556,18 +562,22 @@ export function Sketchbook() {
       H(saved.title);
       D(saved.desc);
       M("");
-      setDraft(saved);
+      setDraft(null);
       setShowDraft(false);
       setLastSaved(saved.savedAt);
       window.scrollTo(0, 0);
     } catch {
       clearDraft();
+      M("草稿图片损坏，未能恢复。画册中的作品不受影响。");
+    } finally {
+      U(false);
     }
   }
   function savePoint(reset = false) {
     const stack = reset ? [] : history.current.slice(0, pointer.current + 1);
     stack.push(ctx().getImageData(0, 0, width, height));
     if (stack.length > 26) stack.splice(1, 1);
+    setRevision((v) => v + 1);
     history.current = stack;
     pointer.current = stack.length - 1;
     I(pointer.current);
@@ -578,6 +588,7 @@ export function Sketchbook() {
       ctx().putImageData(history.current[i], 0, 0);
       I(i);
       pointer.current = i;
+      if (i === 0 && !step) clearDraft();
       M("");
     }
   }
@@ -607,6 +618,7 @@ export function Sketchbook() {
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialize the drawing surface once per page
   useEffect(() => {
+    booting.current = true;
     setCanRead(localPage());
     const variant = new URLSearchParams(location.search).get("variant");
     setSingle(variant === "single" || (localPage() && variant !== "double"));
@@ -618,16 +630,17 @@ export function Sketchbook() {
         if (
           saved.version === 1 &&
           (saved.step === 0 || saved.step === 1) &&
-          Number.isFinite(saved.task) &&
+          typeof saved.task === "number" && Number.isInteger(saved.task) && saved.task >= 0 && saved.task < tasks.length &&
           typeof saved.single === "boolean" &&
-          Number.isFinite(saved.color) &&
-          Number.isFinite(saved.size) &&
-          Number.isFinite(saved.wish) &&
-          Number.isFinite(saved.savedAt) &&
+          typeof saved.color === "number" && Number.isInteger(saved.color) && saved.color >= -1 && saved.color < colors.length &&
+          typeof saved.size === "number" && [6, 12, 24, 42].includes(saved.size) &&
+          typeof saved.wish === "number" && Number.isInteger(saved.wish) && saved.wish >= -1 && saved.wish < wishes.length &&
+          typeof saved.title === "string" && typeof saved.desc === "string" &&
+          typeof saved.savedAt === "number" && saved.savedAt <= Date.now() &&
           Date.now() - Number(saved.savedAt) < 1000 * 60 * 60 * 24 * 7 &&
           validDraftImage(saved.canvas) &&
-          (!saved.seed || validDraftImage(saved.seed)) &&
-          (!saved.first || validDraftImage(saved.first))
+          validDraftImage(saved.seed) &&
+          (!saved.step || (!saved.single && validDraftImage(saved.first)))
         ) {
           setDraft(saved as DrawingDraft);
           setShowDraft(true);
@@ -636,7 +649,7 @@ export function Sketchbook() {
         else localStorage.removeItem(draftKey);
       }
     } catch {
-      localStorage.removeItem(draftKey);
+      clearDraft();
     }
     booting.current = false;
     void refresh();
@@ -648,14 +661,14 @@ export function Sketchbook() {
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the save callback is intentionally refreshed with drawing state
   useEffect(() => {
-    if (idx && step < 2) scheduleDraft();
+    if (!showDraft && (idx || step === 1) && step < 2) scheduleDraft();
     const persist = () => saveDraft();
     window.addEventListener("pagehide", persist);
     return () => {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
       window.removeEventListener("pagehide", persist);
     };
-  }, [idx, step, task, single, col, size, wish, title, desc]);
+  }, [revision, showDraft, idx, step, task, single, col, size, wish, title, desc]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [
@@ -827,6 +840,7 @@ export function Sketchbook() {
   }
   function resumeCard(c: Card) {
     if (!discard()) return;
+    clearDraft();
     setReopening(true);
     K({ ...c });
     setSingle(!!c.single);
@@ -854,7 +868,7 @@ export function Sketchbook() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: undo reads mutable canvas history refs and the effect refreshes on pointer state
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (step >= 2 || busy || !(e.ctrlKey || e.metaKey)) return;
+      if (album || inspire || showDraft || drawing.current !== null || e.altKey || e.isComposing || step >= 2 || busy || !(e.ctrlKey || e.metaKey)) return;
       const target = e.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) return;
       const key = e.key.toLowerCase();
@@ -868,7 +882,7 @@ export function Sketchbook() {
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [busy, idx, step]);
+  }, [album, inspire, showDraft, busy, idx, step]);
   return (
     <>
       <header>
@@ -1052,16 +1066,18 @@ export function Sketchbook() {
           )}
           {step === 0 && canRead && <div className="canvas-nudge">{idx ? "可以继续添几笔，也可以现在完成。" : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。"}</div>}
           {draft && showDraft && step < 2 && (
-            <div className="draft-recovery" role="status">
+            <dialog aria-label="恢复草稿" ref={(el) => { if (el && !el.open) el.showModal(); }} onCancel={(e) => e.preventDefault()}>
+            <div className="draft-recovery">
               <div>
                 <strong>发现一幅未完成的画</strong>
                 <span>上次自动保存在本机 · {new Date(draft.savedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
               </div>
               <div>
-                <button type="button" onClick={() => void restoreDraft(draft)}>恢复</button>
-                <button type="button" onClick={clearDraft}>放弃</button>
+                <button type="button" disabled={busy} onClick={() => void restoreDraft(draft)}>{busy ? "正在恢复…" : "恢复"}</button>
+                <button type="button" disabled={busy} onClick={() => { if (confirm("放弃后将删除这份草稿，继续吗？")) clearDraft(); }}>放弃</button>
               </div>
             </div>
+            </dialog>
           )}
           <div hidden={step === 2} className="page">
             <canvas
@@ -1179,7 +1195,7 @@ export function Sketchbook() {
                   </button>
                 </div>
               )}
-              {canRead && <p className="canvas-finish-hint">{step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}{lastSaved > 0 && <span className="draft-saved"> · ✓ 已保存在本机</span>}</p>}
+              <p className="canvas-finish-hint">{!canRead ? "" : step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
               <div className="actions">
                 {!step ? (
                   <button

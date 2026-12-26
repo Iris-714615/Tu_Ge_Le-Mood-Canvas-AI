@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V58 · v1.13.0）
+# 涂个乐 · Mood Canvas AI（V59 · v1.14.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V58 / v1.13.0 恢复草稿后可直接完成、撤销或回到第一幅，保存失败会显示提示。
+V59 / v1.14.0 单幅和双幅自由切换，专注模式扩大画板，手机可直接选空白纸。
 
 ## 本地体验
 

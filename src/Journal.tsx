@@ -5,7 +5,7 @@ const moods = ["轻松", "期待", "平静", "疲惫", "烦乱", "低落"];
 export function Ink({ palette }: { palette?: Palette }) {
   if (!palette) return null;
   return (
-    <div className="inks" aria-label="画面配色">
+    <div className="inks" role="group" aria-label="画面配色">
       {palette.slice(0, 4).map((p) => (
         <span key={p.name}>
           <i style={{ background: p.color }} />
@@ -30,9 +30,9 @@ export function Reflection({
           ? "我此刻的心情（选填）"
           : card.question}
       </div>
-      <div className="tags" aria-label="自己选择心情">
+      <div className="tags" role="group" aria-label="自己选择心情">
         {moods.map((m) => (
-          <button
+          <button type="button"
             key={m}
             aria-pressed={card.mood === m}
             onClick={() => edit({ ...card, mood: card.mood === m ? "" : m })}
@@ -46,7 +46,7 @@ export function Reflection({
         value={card.note || ""}
         maxLength={160}
         onChange={(e) => edit({ ...card, note: e.target.value })}
-        placeholder="只给自己的一句话（选填，不会导出）"
+        placeholder="只给自己的一句话（选填，不印在图片上）"
       />
       <small>心情和手记不印在图片上，手记不参与 AI 回信。</small>
     </div>
@@ -73,7 +73,7 @@ export function Week({
   return (
     <div className="week">
       <div className="row">
-        <button
+        <button type="button"
           aria-label="前七天"
           disabled={!book.some((c) => day(c.id) < days[0])}
           onClick={() => {
@@ -86,7 +86,7 @@ export function Week({
         <strong>
           {days[0].slice(5)} — {days[6].slice(5)} · 画了 {active} 天
         </strong>
-        <button
+        <button type="button"
           aria-label="后七天"
           disabled={!offset}
           onClick={() => {
@@ -101,7 +101,7 @@ export function Week({
         {days.map((d) => {
           const works = week.filter((c) => day(c.id) === d);
           return (
-            <button
+            <button type="button"
               key={d}
               aria-label={d + "，" + works.length + " 幅"}
               aria-pressed={filter === d}

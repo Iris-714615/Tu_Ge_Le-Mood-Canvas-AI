@@ -1,8 +1,8 @@
-# Mood Canvas AI · 涂个乐 (V58 · v1.13.0)
+# Mood Canvas AI · 涂个乐 (V59 · v1.14.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V58 / v1.13.0 restores the original and edited canvases, undo history boundaries and draft save status.
+V59 / v1.14.0 adds a distraction-free canvas, explicit drawing modes and larger mobile controls.
 
 The active app lives in `src/` and its local AI companion in `companion/`. Install Node.js 24 LTS+ and pnpm 10.34.5, run `pnpm install --frozen-lockfile` and `pnpm dev`, then open `http://localhost:5173/`. Full AI responses require separately provisioned local vision model files and llama-server as described in the Chinese README. The original standalone demo is preserved under `legacy-demo/`. Human market validation remains outstanding.
 

@@ -774,10 +774,10 @@ textarea:focus-visible {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    scroll-behavior: auto;
+    transition-duration: 0.01ms;
   }
 }
 @media (max-width: 800px) {
@@ -1514,3 +1514,67 @@ textarea:focus-visible {
 .read-actions .story-jump:first-child { background: #285b46; color: #fff; }
 .read-actions .story-jump svg { width: 15px; }
 
+
+/* The paper stays mounted when entering focus mode, preserving ink and history. */
+header[hidden], footer[hidden], main.focused > section { display: none; }
+main.focused { display: block; margin: 18px auto; width: min(96%, max(580px, calc((100dvh - 320px) * 1.5)), 1140px); }
+main > *, .letter fieldset { min-width: 0; }
+main.first-journey { align-items: center; }
+.sample { margin: 10px 0; max-width: 410px; }
+.sample summary { color: #275c49; font-weight: 600; cursor: pointer; padding-block: 9px; }
+.workbar, .format-choice, .paper-choice { display: flex; align-items: center; }
+.workbar { justify-content: space-between; margin: 1px 0 14px; font-size: 14px; color: #426452; }
+.format-choice { padding: 4px; background: #edeee3; border-radius: 14px; }
+.format-choice button { padding: 6px 15px; border-radius: 10px; }
+.format-choice button[aria-pressed=true] { color: white; background: #225b47; box-shadow: 0 2px 4px #25452a22; }
+.workbar svg { width: 16px; }
+.paper-choice { flex: none; }
+.tools { flex-wrap: wrap; gap: 4px; margin-bottom: 9px; padding: 10px 0; }
+.tools div { gap: 0; }
+.tools button, .tools .swatch { width: 44px; height: 44px; position: relative; }
+.tools .swatch { background: radial-gradient(circle, var(--pigment) 0 14px, transparent 15px); }
+.tools .swatch:after { display: none; }
+.swatch[aria-pressed=true] { outline-offset: -5px; outline-width: 2px; }
+.tools .swatch:focus-visible { outline-color: #933c16; outline-offset: -2px; }
+.tools .swatch svg { width: 17px; stroke-width: 3; }
+.swatch:nth-child(3) { color: #223c36; }
+.compare:focus-within { outline: 3px solid #ce7427; }
+.canvas-finish-hint { margin: 6px 0 10px; }
+.draft-saved { white-space: normal; color: #305e48; }
+.actions { flex-wrap: wrap; }
+@media (max-width: 800px) {
+  header { padding-block: 10px; }
+  header button, main button, dialog button, main .letter button, .tools .swatch, main .letter .story-jump { min-height: 44px; min-width: 44px; }
+  main input, main textarea, main select, dialog input, .letter .meaning-fields :is(input, textarea), .letter .meaning-choice select { font-size: 16px; }
+  .friend { width: 96px; top: -5px; }
+  main.first-journey h1, main h1 { margin: 6px 0 12px; font-size: clamp(24px, 6.5vw, 36px); }
+  main.first-journey h1 br { display: initial; }
+  main > section { margin-bottom: 12px; padding-left: 3px; }
+  .sample, .first-journey .inspiration { display: inline-block; margin: 0 12px 0 0; font-size: 13px; }
+  .sample[open] { display: block; }
+  .workbar { font-size: 13px; margin: 0 0 6px; }
+  .format-choice { padding: 3px; }
+  .workbar button { padding: 4px 8px; gap: 4px; }
+  .tools { justify-content: center; }
+  .tools div { width: 100%; justify-content: space-evenly; }
+  .tools div + div { background: #f6f6ef; border-radius: 15px; }
+  .task { flex-wrap: wrap; gap: 2px; }
+  .task strong { flex: 1; }
+  .task .card-title { flex: 1; }
+  .days { overflow-x: auto; grid-template-columns: repeat(7, minmax(44px, 1fr)); }
+  .actions .primary { padding-inline: 12px; }
+  dialog { padding: 14px; }
+  .find { flex-wrap: wrap; }
+  .find input { flex: 1 0 150px; }
+}
+
+@media (max-width: 800px) {
+  .week { padding-inline: 0; }
+  .week p { padding-inline: 8px; }
+  .days { gap: 2px; }
+  dialog[aria-label="我的画册"] { width: min(96%, 580px); max-width: 96vw; }
+}
+@media (max-width: 365px) {
+  .days { display: flex; flex-wrap: wrap; justify-content: center; }
+  .days button { width: 22%; }
+}

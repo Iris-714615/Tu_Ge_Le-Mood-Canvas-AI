@@ -5,6 +5,7 @@ import { mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./ar
 import { Reflection, Week, Ink } from "./Journal";
 import { useEffect, useRef, useState } from "react";
 import {
+  Maximize2, Minimize2,
   BookOpen,
   ArrowRight,
   Undo2,
@@ -172,7 +173,7 @@ function Friend() {
     </svg>
   );
 }
-function FirstJourney({ single, onSingle, onBlank, onStart }: { single: boolean; onSingle: () => void; onBlank: () => void; onStart: () => void }) {
+function FirstJourney() {
   return (
     <div className="first-journey-guide">
       <div className="journey-steps">
@@ -199,11 +200,6 @@ function FirstJourney({ single, onSingle, onBlank, onStart }: { single: boolean;
           <small>参考绘画与情绪心理学，由你决定画的含义。实际反馈随画生成。</small>
         </div>
       </div>
-      <div className="journey-choices">
-        <button type="button" className="journey-start" onClick={onStart}>开始画 <ArrowRight /></button>
-        <button type="button" onClick={onBlank}>从空白开始</button>
-        <button type="button" onClick={onSingle}>{single ? "试试前后两幅画" : "先体验一幅画"}</button>
-      </div>
     </div>
   );
 }
@@ -214,7 +210,7 @@ function Compare({ card }: { card: Card }) {
   function play() {
     cancelAnimationFrame(timer.current);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      set(100);
+      set((old) => old === 0 ? 100 : 0);
       return;
     }
     const start = performance.now();
@@ -261,6 +257,7 @@ export function Sketchbook() {
   const history = useRef<ImageData[]>([]),
     pointer = useRef(-1),
     drawing = useRef<number | null>(null);
+  const [focused, setFocused] = useState(false);
   const [single, setSingle] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [canRead, setCanRead] = useState(false);
@@ -594,6 +591,7 @@ export function Sketchbook() {
   }
   function start(i: number) {
     if (!booting.current) clearDraft();
+    setFocused(false);
     setReopening(false);
     const p = ctx();
     p.fillStyle = "white";
@@ -738,6 +736,7 @@ export function Sketchbook() {
         if (changed < 25) return M("还没看到新的笔迹，换个位置再画一笔吧。");
       }
       const obs = await inspect(c);
+      setFocused(false);
       if (!obs) return M("画面太浅了，试试深一点的颜色。");
       window.scrollTo(0, 0);
       if (!step) {
@@ -868,6 +867,7 @@ export function Sketchbook() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: undo reads mutable canvas history refs and the effect refreshes on pointer state
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
+      if (e.key === "Escape" && !album && !inspire) setFocused(false);
       if (album || inspire || showDraft || drawing.current !== null || e.altKey || e.isComposing || step >= 2 || busy || !(e.ctrlKey || e.metaKey)) return;
       const target = e.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) return;
@@ -885,10 +885,10 @@ export function Sketchbook() {
   }, [album, inspire, showDraft, busy, idx, step]);
   return (
     <>
-      <header>
+      <header hidden={focused && step < 2}>
         <strong>
           <svg
-            viewBox="0 0 44 44"
+            aria-hidden="true" viewBox="0 0 44 44"
             width="42"
             fill="none"
             stroke="currentColor"
@@ -900,7 +900,7 @@ export function Sketchbook() {
           </svg>
           涂个乐
         </strong>
-        <button
+        <button type="button"
           className="book"
           onClick={() => {
             Q("");
@@ -914,7 +914,7 @@ export function Sketchbook() {
           我的画册 {book.length || ""}
         </button>
       </header>
-      <main className={step === 2 && localPage() ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      <main className={focused && step < 2 ? "focused" : step === 2 && localPage() ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
@@ -953,7 +953,7 @@ export function Sketchbook() {
           )}
           {step === 2 && localPage() ? null : !step ? (
             <p>
-              {canRead ? "随手画今天的心情或一个瞬间，AI 会看你画的细节，也听你说这幅画的故事。" : "不用会画，也不用想好怎么说。画完看看配色，再留一句手记。"}
+              {canRead ? "随手画今天的心情或一个瞬间，AI 会看你画的细节，也听你说这幅画的故事。" : "不用会画。随手涂几笔，给今天留一句手记。"}
               {canRead && <span className="journey-reassure">不用会画 · 不用注册 · 画和故事留在本机</span>}
             </p>
           ) : (
@@ -982,8 +982,7 @@ export function Sketchbook() {
             </>
           )}
           {step === 2 && card ? (
-            <>
-              {localPage() ? (
+            localPage() ? (
                 <Letter
                   key={card.id}
                   card={card}
@@ -995,14 +994,13 @@ export function Sketchbook() {
                 />
               ) : (
                 <Reflection card={card} edit={K} />
-              )}
-            </>
+              )
           ) : step === 1 ? (
             <div className="wishes">
               <strong>我想给自己…</strong>
               <div>
                 {wishes.map(([label], i) => (
-                  <button
+                  <button type="button"
                     key={label}
                     aria-pressed={wish === i}
                     onClick={() => W(i === wish ? -1 : i)}
@@ -1014,19 +1012,25 @@ export function Sketchbook() {
             </div>
           ) : (
             <>
-              {canRead ? <FirstJourney single={single} onSingle={() => setSingle((old) => !old)} onStart={() => ref.current?.closest("article")?.scrollIntoView({ block: "start" })} onBlank={() => {
-                if (!idx || confirm("从空白开始会清空当前画布，继续吗？")) {
-                  start(3);
-                  if (window.innerWidth <= 800) ref.current?.closest("article")?.scrollIntoView({ block: "start" });
-                }
-              }} /> : <Friend />}
-              <button className="inspiration" onClick={() => Inspire(true)}>
+              <Friend />
+              {canRead && <details className="sample"><summary>画完会收到什么？</summary><FirstJourney /></details>}
+              <button type="button" className="inspiration" onClick={() => Inspire(true)}>
                 没灵感？挑一张起笔卡 <ArrowRight />
               </button>
             </>
           )}
         </section>
         <article>
+          {step < 2 && <div className="workbar">
+            {step === 0 ? <div className="format-choice">
+              <button type="button" disabled={busy} aria-pressed={single} onClick={() => setSingle(true)}>画一幅</button>
+              <button type="button" disabled={busy} aria-pressed={!single} onClick={() => setSingle(false)}>前后两幅</button>
+            </div> : <span>第二幅 · 在原画上添笔</span>}
+            <button type="button" aria-pressed={focused} onClick={() => {
+              setFocused(!focused);
+              window.scrollTo(0, 0);
+            }}>{focused ? <Minimize2 /> : <Maximize2 />}{focused ? "退出专注" : "专注绘画"}</button>
+          </div>}
           {step < 2 && (
             <div className="task">
               <strong>
@@ -1037,7 +1041,9 @@ export function Sketchbook() {
                   : tasks[task]}
               </strong>
               {!step ? (
-                <button
+                <div className="paper-choice">
+                {task !== 3 && <button type="button" disabled={busy} onClick={() => { if (discard()) start(3); }}>空白纸</button>}
+                <button type="button"
                   disabled={busy}
                   onClick={() => {
                     if (!idx || confirm("换题会清空当前画布，继续吗？"))
@@ -1046,9 +1052,9 @@ export function Sketchbook() {
                 >
                   <RefreshCw />
                   换一题
-                </button>
+                </button></div>
               ) : (
-                <button
+                <button type="button"
                   onClick={() => {
                     if (idx && !confirm("返回后将撤掉第二幅的修改，继续吗？"))
                       return;
@@ -1120,11 +1126,11 @@ export function Sketchbook() {
               <div className="tools">
                 <div>
                   {colors.map((color, i) => (
-                    <button
+                    <button type="button"
                       key={color}
                       aria-label={names[i]}
                       aria-pressed={i === col}
-                      style={{ background: color }}
+                      style={{ "--pigment": color } as React.CSSProperties}
                       className="swatch"
                       onClick={() => C(i)}
                     >
@@ -1133,7 +1139,7 @@ export function Sketchbook() {
                   ))}
                 </div>
                 <div>
-                  <button
+                  <button type="button"
                     aria-pressed={showTools}
                     aria-label="选择画笔粗细"
                     title="切换笔粗"
@@ -1144,7 +1150,7 @@ export function Sketchbook() {
                   >
                     <span style={{ width: size * 0.7, height: size * 0.7 }} />
                   </button>
-                  <button
+                  <button type="button"
                     aria-label="橡皮擦"
                     title="橡皮擦"
                     aria-pressed={col === -1}
@@ -1152,15 +1158,15 @@ export function Sketchbook() {
                   >
                     <Eraser />
                   </button>
-                  <button
+                  <button type="button"
                     aria-label="撤销上一笔"
-                    title="撤销"
+                    aria-keyshortcuts="Control+Z Meta+Z" title="撤销 (Ctrl / ⌘ Z)"
                     disabled={!idx}
                     onClick={() => undo(idx - 1)}
                   >
                     <Undo2 />
                   </button>
-                  <button
+                  <button type="button"
                     aria-label="恢复下一笔"
                     title="恢复"
                     disabled={idx === len - 1}
@@ -1173,7 +1179,7 @@ export function Sketchbook() {
               {showTools && (
                 <div className="nibs">
                   {[6, 12, 24, 42].map((v, i) => (
-                    <button
+                    <button type="button"
                       key={v}
                       aria-pressed={size === v}
                       onClick={() => {
@@ -1185,7 +1191,7 @@ export function Sketchbook() {
                       {["细", "中", "粗", "特粗"][i]}
                     </button>
                   ))}
-                  <button
+                  <button type="button"
                     onClick={() => {
                       undo(0);
                       Tools(false);
@@ -1198,7 +1204,7 @@ export function Sketchbook() {
               <p className="canvas-finish-hint">{!canRead ? "" : step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
               <div className="actions">
                 {!step ? (
-                  <button
+                  <button type="button"
                     disabled={busy}
                     onClick={() => {
                       if (!idx || confirm("导入会替换当前画布，继续吗？"))
@@ -1209,7 +1215,7 @@ export function Sketchbook() {
                     导入图片
                   </button>
                 ) : (
-                  <button onClick={() => undo(0)}>撤掉新增笔画</button>
+                  <button type="button" onClick={() => undo(0)}>撤掉新增笔画</button>
                 )}
                 <input
                   hidden
@@ -1222,8 +1228,8 @@ export function Sketchbook() {
                     e.target.value = "";
                   }}
                 />
-                <button disabled={busy} className="primary" onClick={next}>
-                  {busy ? "正在看画…" : step ? "看前后变化" : "看看我的画"}
+                <button type="button" disabled={busy} className="primary" onClick={next}>
+                  {busy ? "正在看画…" : step ? "看前后变化" : single ? "看看我的画" : "下一步，添一笔"}
                   <ArrowRight />
                 </button>
               </div>
@@ -1243,7 +1249,7 @@ export function Sketchbook() {
                       K({ ...card, title: e.target.value });
                     }}
                   />
-                  {!reopening && <button
+                  {!reopening && <button type="button"
                     onClick={() => {
                       P(single ? 0 : 1);
                       window.scrollTo(0, 0);
@@ -1269,18 +1275,18 @@ export function Sketchbook() {
                   <p>{card.change}</p>
                 )}
                 <div className="actions">
-                  <button
+                  <button type="button"
                     onClick={() => {
                       if (discard()) start((task + 1) % tasks.length);
                     }}
                   >
                     再画一张
                   </button>
-                  <button onClick={() => download(card)}>
+                  <button type="button" onClick={() => download(card)}>
                     <Download />
                     导出
                   </button>
-                  <button
+                  <button type="button"
                     className="primary"
                     disabled={saved || saving || !card.title.trim()}
                     onClick={() => persist(card)}
@@ -1291,10 +1297,10 @@ export function Sketchbook() {
               </>
             )
           )}
-          <output role="status">{msg}</output>
+          <output>{msg}</output>
         </article>
       </main>
-      <footer>
+      <footer hidden={focused && step < 2}>
         <LockKeyhole />
         画作仅在本机处理 · 仅供自我探索，不作心理诊断{" "}
         <a
@@ -1311,7 +1317,7 @@ export function Sketchbook() {
       </footer>
       {inspire && (
         <dialog
-          className="pick"
+          aria-label="挑一张起笔卡" className="pick"
           ref={(d) => {
             if (d && !d.open) d.showModal();
           }}
@@ -1319,13 +1325,13 @@ export function Sketchbook() {
         >
           <div className="task">
             <strong>挑一张起笔卡</strong>
-            <button aria-label="关闭起笔卡" onClick={() => Inspire(false)}>
+            <button type="button" aria-label="关闭起笔卡" onClick={() => Inspire(false)}>
               <X />
             </button>
           </div>
           <div className="seeds">
             {tasks.map((t, i) => (
-              <button
+              <button type="button"
                 key={t}
                 aria-pressed={i === task}
                 onClick={() => {
@@ -1336,7 +1342,7 @@ export function Sketchbook() {
                   Inspire(false);
                 }}
               >
-                <svg viewBox="0 0 1080 720">
+                <svg aria-hidden="true" viewBox="0 0 1080 720">
                   <path
                     d={paths[i]}
                     fill="none"
@@ -1363,7 +1369,7 @@ export function Sketchbook() {
         </dialog>
       )}
       {album && (
-        <dialog
+        <dialog aria-label="我的画册"
           ref={(d) => {
             if (d && !d.open) d.showModal();
           }}
@@ -1374,7 +1380,7 @@ export function Sketchbook() {
         >
           <div className="task">
             <strong>我的画册 · {book.length}</strong>
-            <button autoFocus aria-label="关闭" onClick={() => A(false)}>
+            <button type="button" aria-label="关闭" onClick={() => A(false)}>
               <X />
             </button>
           </div>
@@ -1415,7 +1421,7 @@ export function Sketchbook() {
                   onChange={(e) => Q(e.target.value)}
                 />
                 {search && <button type="button" onClick={() => Q("")}>清空</button>}
-                {filter && <button onClick={() => F("")}>全部日期</button>}
+                {filter && <button type="button" onClick={() => F("")}>全部日期</button>}
               </div>
               {(search || filter) && <small className="search-count">显示 {visible.length} / {book.length} 幅作品</small>}
               {!visible.length && <p>没有找到对应的作品。</p>}
@@ -1456,9 +1462,9 @@ export function Sketchbook() {
               </p>
               <div className="actions">
                 {new Date(c.id).toLocaleDateString("zh-CN")}
-                {localPage() && <button onClick={() => resumeCard(c)}>续聊这幅画</button>}
+                {localPage() && <button type="button" onClick={() => resumeCard(c)}>续聊这幅画</button>}
                 {c.task !== undefined && (
-                  <button
+                  <button type="button"
                     onClick={() => {
                       if (discard()) {
                         A(false);
@@ -1469,11 +1475,11 @@ export function Sketchbook() {
                     同题再画
                   </button>
                 )}
-                <button onClick={() => download(c)}>
+                <button type="button" onClick={() => download(c)}>
                   <Download />
                   导出
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     if (confirm("永久删除《" + c.title + "》？"))
                       void persist(c, true);

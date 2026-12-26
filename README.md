@@ -1,8 +1,8 @@
-# Mood Canvas AI · 涂个乐 (V51 · v1.6.0)
+# Mood Canvas AI · 涂个乐 (V52 · v1.7.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-A local-first drawing and emotional reflection companion. V51 / v1.6.0 adds one-tap copying for private AI replies on top of the V50 drawing, recovery, archive validation, activity summary, search, and desktop undo foundations. It is intended for creative reflection and does not provide psychological diagnosis or treatment.
+A local-first drawing and emotional reflection companion. V52 / v1.7.0 hardens local unfinished-drawing recovery with bounded image validation, while retaining V51 private reply copying and the V50 archive, search, activity, and drawing foundations. It is intended for creative reflection and does not provide psychological diagnosis or treatment.
 
 The active app lives in `src/` and its local AI companion in `companion/`. Install Node.js 24 LTS+ and pnpm 10.34.5, run `pnpm install --frozen-lockfile` and `pnpm dev`, then open `http://localhost:5173/`. Full AI responses require separately provisioned local vision model files and llama-server as described in the Chinese README. The original standalone demo is preserved under `legacy-demo/`. Human market validation remains outstanding.
 

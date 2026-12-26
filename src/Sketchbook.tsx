@@ -93,6 +93,7 @@ const paths = [
 const width = 1080,
   height = 720;
 const draftKey = "tugele-drawing-draft-v1";
+const draftImageLimit = 16 * 1024 ** 2;
 type DrawingDraft = {
   version: 1;
   savedAt: number;
@@ -114,6 +115,9 @@ function copy(c: HTMLCanvasElement) {
   a.height = height;
   a.getContext("2d")!.drawImage(c, 0, 0);
   return a;
+}
+function validDraftImage(value: unknown): value is string {
+  return typeof value === "string" && /^data:image\/(?:webp|png|jpeg);base64,/i.test(value) && value.length <= draftImageLimit;
 }
 function Friend() {
   return (
@@ -490,6 +494,10 @@ export function Sketchbook() {
   }
   async function restoreDraft(saved: DrawingDraft) {
     if (!ref.current) return;
+    if (!validDraftImage(saved.canvas) || (saved.seed && !validDraftImage(saved.seed)) || (saved.first && !validDraftImage(saved.first))) {
+      clearDraft();
+      return;
+    }
     try {
       const [canvas, seed, firstImage] = await Promise.all([
         loadCanvasData(saved.canvas),
@@ -588,8 +596,9 @@ export function Sketchbook() {
           Number.isFinite(saved.wish) &&
           Number.isFinite(saved.savedAt) &&
           Date.now() - Number(saved.savedAt) < 1000 * 60 * 60 * 24 * 7 &&
-          typeof saved.canvas === "string" &&
-          saved.canvas.startsWith("data:image/")
+          validDraftImage(saved.canvas) &&
+          (!saved.seed || validDraftImage(saved.seed)) &&
+          (!saved.first || validDraftImage(saved.first))
         ) {
           setDraft(saved as DrawingDraft);
           setShowDraft(true);

@@ -1628,3 +1628,7 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .art-exports > div { display: flex; gap: 8px; }
 .art-exports button { background: #e5efe4; }
 .art-exports small, small.draft-saved { letter-spacing: 0; font-weight: 400; }
+
+.by-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.by-date input, .by-date select { font: inherit; min-width: 0; flex: 1 1 120px; padding: 8px; background: white; border: 1px solid #ced8ce; color: #245242; border-radius: 12px; }
+.by-date button { font-size: 13px; margin-left: auto; }

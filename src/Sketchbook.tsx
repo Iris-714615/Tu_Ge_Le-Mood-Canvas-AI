@@ -405,6 +405,7 @@ export function Sketchbook() {
       writing = true;
       const added = await mergeCards(valid);
       setKind("全部");
+      setMoodFilter("");
       Q("");
       F("");
       await refresh();
@@ -457,6 +458,8 @@ export function Sketchbook() {
   const draftTimer = useRef<number | null>(null);
   const booting = useRef(true);
   const [detail, setDetail] = useState<number | null>(null);
+  const [moodFilter, setMoodFilter] = useState("");
+  const moods = album ? [...new Set(book.map(c => c.mood).filter((m): m is string => !!m))] : [];
   const [kind, setKind] = useState("全部");
   const [ascending, setAscending] = useState(false);
   const now = Date.now();
@@ -467,6 +470,8 @@ export function Sketchbook() {
       if (kind === "收藏" && !c.starred) return false;
       if (kind === "有回信" && !c.letter) return false;
       if (kind === "有手记" && !c.note) return false;
+      if (moodFilter && c.mood !== moodFilter) return false;
+      if (kind === "单幅" && !c.single) return false;
       if (kind === "双幅" && c.single) return false;
       if (!searchTerm) return true;
       const haystack = [
@@ -910,6 +915,7 @@ export function Sketchbook() {
       F("");
       Q("");
       setKind("全部");
+      setMoodFilter("");
       await refresh();
       setArchiveNotice("已恢复最近删除的画作。");
     } catch {
@@ -1007,6 +1013,7 @@ export function Sketchbook() {
             setArchiveNotice("");
             void refresh();
             setKind("全部");
+            setMoodFilter("");
             setDetail(null);
             A(true);
           }}
@@ -1546,14 +1553,24 @@ export function Sketchbook() {
                 {search && <button type="button" onClick={() => Q("")}>清空</button>}
                 {filter && <button type="button" onClick={() => F("")}>全部日期</button>}
               </div>
+              <div className="by-date">
+                <input type="date" aria-label="按日期查找" value={filter} onChange={e => F(e.target.value)} />
+                <select aria-label="按心情查找" value={moodFilter} onChange={e => setMoodFilter(e.target.value)}>
+                  <option value="">全部心情</option>
+                  {moods.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
               <div className="gallery-filters">
-                {["全部", "收藏", "双幅", "有手记", "有回信"].map(label =>
+                {["全部", "收藏", "单幅", "双幅", "有手记", "有回信"].map(label =>
                   <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
               </div>
-              {(search || filter || kind !== "全部") && <small className="search-count">显示 {visible.length} / {book.length} 幅作品</small>}
-              {!visible.length && <div className="empty-search"><p>没有找到对应的作品。</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); }}>查看全部作品</button></div>}
+              {(search || filter || moodFilter || kind !== "全部") && <div className="by-date">
+                <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>
+                <button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>重置筛选</button>
+              </div>}
+              {!visible.length && <div className="empty-search"><p>没有找到对应的作品。</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>查看全部作品</button></div>}
             </>
           )}
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}

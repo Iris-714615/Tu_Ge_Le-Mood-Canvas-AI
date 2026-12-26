@@ -74,7 +74,7 @@ export async function download(c: Card) {
   if (c.single) text("把今天留在这张纸上。", 70, 1080, 30, "#527866");
   (c.palette || [])
     .slice(0, 4)
-    .forEach((p, i) => box(72 + i * 67, H - 86, 52, 20, 10, p.color));
+    .forEach((p, i) => { box(72 + i * 67, H - 86, 52, 20, 10, p.color); });
   text("画下此刻，留给以后。", 701, H - 66, 25, "#527866", false, 310);
   g.strokeStyle = orange;
   g.lineWidth = 5;

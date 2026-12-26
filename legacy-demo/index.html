@@ -494,7 +494,7 @@
       <div class="upload-text">点击上传你的涂鸦</div>
       <div class="upload-hint">支持 树木画 / 几何图形 添加</div>
     </div>
-    <img id="previewImg" class="hidden">
+    <img alt="上传的画作预览" id="previewImg" class="hidden">
     <input type="file" id="fileInput" accept="image/*" class="hidden">
   </div>
 
@@ -511,7 +511,7 @@
   </div>
 
   <!-- 分析按钮 -->
-  <button class="btn-primary" id="analyzeBtn" disabled>请先上传图片</button>
+  <button type="button" class="btn-primary" id="analyzeBtn" disabled>请先上传图片</button>
 
   <!-- 分析中状态 -->
   <div class="analyzing hidden" id="analyzingBox">
@@ -535,7 +535,7 @@
       <p id="crisisMsg"></p>
       <div class="hotline">📞 24小时心理援助：400-161-9995</div>
       <br>
-      <button onclick="document.getElementById('crisisModal').classList.add('hidden')">我明白了</button>
+      <button type="button" onclick="document.getElementById('crisisModal').classList.add('hidden')">我明白了</button>
     </div>
   </div>
 
@@ -696,7 +696,7 @@ const ELF_STAGES = [
 ];
 
 // =================== 状态 ===================
-let state = {
+const state = {
   filePath: "",
   taskType: "tree_extend",
   analyzeCount: 0,
@@ -829,7 +829,7 @@ fileInput.addEventListener("change", (e) => {
 // 任务类型切换
 document.querySelectorAll(".task-btn").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".task-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".task-btn").forEach(b => { b.classList.remove("active"); });
     btn.classList.add("active");
     state.taskType = btn.dataset.task;
   });
@@ -986,8 +986,8 @@ function renderResults(report, elapsed) {
     </div>
 
     <div class="actions">
-      <button class="btn-again" onclick="resetAll()">🔄 再画一张</button>
-      <button class="btn-share" onclick="toast('已保存到相册（模拟）')">📤 分享海报</button>
+      <button type="button" class="btn-again" onclick="resetAll()">🔄 再画一张</button>
+      <button type="button" class="btn-share" onclick="toast('已保存到相册（模拟）')">📤 分享海报</button>
     </div>
   `;
 
@@ -1082,7 +1082,7 @@ function drawRadar(metrics) {
 }
 
 // =================== 重置 ===================
-function resetAll() {
+window.resetAll = function resetAll() {
   state.filePath = "";
   $("results").classList.add("hidden");
   $("analyzingBox").classList.add("hidden");

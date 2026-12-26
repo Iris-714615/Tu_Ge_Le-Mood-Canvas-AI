@@ -1,5 +1,6 @@
 import { Letter, localPage } from "./Letter";
 import { download as renderCard } from "./postcard";
+import { backupVolumes, maxBytes, maxCards } from "./backup";
 import { starter } from "./starter-meta";
 import { mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
 import { Reflection, Week, Ink } from "./Journal";
@@ -292,12 +293,20 @@ export function Sketchbook() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
+  const [volumes, setVolumes] = useState<Blob[]>([]);
   function exportBook() {
     try {
-      const payload = JSON.stringify({ format: "tugele-archive", version: 2, appVersion: starter.version, exportedAt: Date.now(), cards: book });
-      downloadBlob(new Blob([payload], { type: "application/json" }), `涂个乐-画册-${day(Date.now())}.json`);
+      const parts = backupVolumes(book, starter.version);
       E("");
-      setArchiveNotice(`已导出 ${book.length} 张作品。`);
+      if (parts.length > 1) {
+        setVolumes(parts);
+        setArchiveNotice(`画册已分为 ${parts.length} 份，请逐份下载。恢复时逐份导入即可。`);
+        return;
+      }
+      setVolumes([]);
+      downloadBlob(parts[0], `涂个乐-画册-${day(Date.now())}.json`);
+      E("");
+      setArchiveNotice(`已发起 ${book.length} 幅作品的备份下载。`);
     } catch {
       E("画册备份失败，请稍后重试。");
       setArchiveNotice("");
@@ -305,19 +314,20 @@ export function Sketchbook() {
   }
   async function importBook(fileToImport: File) {
     if (archiveBusy) return;
+    setVolumes([]);
     setArchiveBusy(true);
     E("");
     setArchiveNotice("");
     let writing = false;
     try {
-      if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
+      if (fileToImport.size > maxBytes) throw new Error("too large");
       const parsed = JSON.parse(await fileToImport.text()) as { format?: string; version?: number; cards?: unknown };
       if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1 && parsed.version !== 2)
         throw new Error("unsupported archive version");
       if (parsed?.version === 2 && parsed.format !== "tugele-archive") throw new Error("unknown format");
       const cards = Array.isArray(parsed) ? parsed : parsed.cards;
       const isRasterDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value);
-      if (!Array.isArray(cards) || !cards.length || cards.length > 200) throw new Error("invalid archive");
+      if (!Array.isArray(cards) || !cards.length || cards.length > maxCards) throw new Error("invalid archive");
       const valid = cards.map((value) => {
         if (!value || typeof value !== "object") throw new Error("invalid card");
         const card = value as Partial<Card>;
@@ -415,6 +425,7 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
+  useEffect(() => { if (!album) setVolumes([]); }, [album]);
   const [draft, setDraft] = useState<DrawingDraft | null>(null);
   const [showDraft, setShowDraft] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -836,7 +847,11 @@ export function Sketchbook() {
   async function persist(c: Card, remove = false) {
     Saving(true);
     try {
-      if (remove) await deleteCard(c.id);
+      if (remove) {
+        await deleteCard(c.id);
+        setVolumes([]);
+        setDetail(null);
+      }
       else await saveCard(c);
       if (!remove) clearDraft();
       await refresh();
@@ -854,6 +869,7 @@ export function Sketchbook() {
   function resumeCard(c: Card) {
     if (!discard()) return;
     clearDraft();
+    setFocused(false);
     setReading(canRead);
     setReopening(true);
     K({ ...c });
@@ -972,7 +988,7 @@ export function Sketchbook() {
           {step === 2 && reading ? null : !step ? (
             <p>
               {canRead ? "先画下今天的一个瞬间。画完可以写手记，也可以邀请本机 AI 一起读画。" : "不用会画。随手涂几笔，给今天留一句手记。"}
-              {canRead && <span className="journey-reassure">不用会画 · 不用注册 · 画和故事留在本机</span>}
+              {canRead && <span className="journey-reassure">不用注册 · 画和故事留在本机</span>}
             </p>
           ) : (
             <>
@@ -1329,7 +1345,7 @@ export function Sketchbook() {
       </main>
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
-        画作仅在本机处理 · 仅供自我探索，不作心理诊断{" "}
+        涂个乐 {starter.version} · 本机处理 · 仅供自我探索，不作心理诊断{" "}
         <a
           href={
             typeof location !== "undefined" && location.protocol === "file:"
@@ -1426,6 +1442,13 @@ export function Sketchbook() {
               }}
             />
           </div>
+          {!!volumes.length && <div className="archive-actions">
+            {volumes.map((part, index) => {
+              const label = `第 ${index + 1} 份 / 共 ${volumes.length} 份`;
+              return <button type="button" key={label} onClick={() => downloadBlob(part,
+                `涂个乐-画册-${day(Date.now())}-${index + 1}-of-${volumes.length}.json`)}>{label}</button>;
+            })}
+          </div>}
           </details>
           {!!book.length && (
             <div className="archive-summary" role="status">

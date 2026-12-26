@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V61 · v1.16.0）
+# 涂个乐 · Mood Canvas AI（V62 · v2.0.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V61 / v1.16.0 自主选择是否邀请本机 AI 读画，支持从对话返回手记。
+画下今天的心情，用单幅或双幅画记录一次变化。作品保存在当前浏览器，支持草稿恢复、画册筛选和分卷备份。只有你主动邀请，本机 AI 才会读画。产品不提供心理诊断或疗效保证。
 
 ## 本地体验
 
@@ -25,9 +25,11 @@ Windows 本机 AI 约定（见 `companion/server.py`）：将 `Qwen3VL-8B-Instru
 - `companion/` 为本地视觉服务、回信、知识卡和回归测试。
 - `legacy-demo/index.html` 为远程仓库最初的独立 Demo，仅供历史查阅。
 
-V33 仍需真人市场验证，当前版本未证明心理疗效或市场转化。
+产品仍需真人市场验证，当前版本未证明心理疗效或市场转化。
 
 ---
+
+[V1.5.0 → V2.0.0 · 更新记录 / Changelog](CHANGELOG.md)
 
 ## A7s Builder reference
 

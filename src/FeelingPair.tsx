@@ -13,11 +13,11 @@ export function FeelingPair({ box, onDraft }: { box: RefObject<HTMLDetailsElemen
   return (
     <details className="feeling-pair" ref={box}>
       <summary>画完，心情有变化吗？</summary>
-      <div className="pair-tabs" role="group" aria-label="感受的关系">
+      <fieldset className="pair-tabs" aria-label="感受的关系">
         {([['change', '画前和画后'], ['mixed', '两种感受并存']] as const).map(([key, label]) => (
           <button type="button" key={key} aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>
         ))}
-      </div>
+      </fieldset>
       <div className="pair-selects">
         {([ [change ? '画之前' : '一种感受', first, setFirst], [change ? '画完后' : '另一种感受', second, setSecond] ] as const).map(([label, value, update]) => (
           <label key={label}>{label}<select value={value} onChange={(event) => update(event.target.value)}>

@@ -59,6 +59,13 @@ try {
   assert.equal(await ink(),drawn);
   await page.keyboard.press("Escape");
   await saved();
+  for (let i=0; i<27; i++) await canvas.click({position:{x:12+i*6,y:24}});
+  await saved();
+  const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem("tugele-drawing-draft-v1")).canvas);
+  const before = await snapshot();
+  await stroke(.62);
+  await page.waitForFunction(old => JSON.parse(localStorage.getItem("tugele-drawing-draft-v1")).canvas !== old,before,{timeout:6000});
+  console.log("PASS autosave past undo history limit");
   await page.reload();
   await click("恢复");
   await click("看看我的画");
@@ -129,6 +136,7 @@ try {
     return route.fulfill({status:503,headers:{"Access-Control-Allow-Origin":"*"},body:"{}"});
   });
   await page.goto("http://localhost:5173/");
+  await page.screenshot({path:"test-results/sketch-local.png",fullPage:true});
   await button("画一幅").waitFor();
   await stroke();
   await click("看看我的画");

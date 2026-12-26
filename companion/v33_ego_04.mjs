@@ -1,4 +1,6 @@
-const task=await useTaskSpace('tugele-v33-qa-20261222');
+// Browser QA runner API, independent of React.
+const openTaskSpace = useTaskSpace;
+const task=await openTaskSpace('tugele-v33-qa-20261222');
 const page=task.page('p1');
 await page.waitForLoadState('load');
 await page.cdp('Emulation.clearDeviceMetricsOverride');

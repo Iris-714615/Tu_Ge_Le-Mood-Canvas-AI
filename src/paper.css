@@ -1611,3 +1611,11 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .invite p { margin: 5px 0 12px; font-size: 14px; line-height: 1.6; }
 .invite button { color: white; background: #235d48; padding: 10px 16px; font-size: 15px; }
 .letter .letter-head { flex-wrap: wrap; }
+
+.letter fieldset.pair-tabs { margin: 10px 0; }
+@media (max-width: 800px) {
+  .first-journey .journey-reassure, .first-journey .canvas-nudge { display: none; }
+  .first-journey .sample:not([open]) { margin: 0 10px 0 0; }
+  .first-journey > section > p { margin-bottom: 2px; }
+  .first-journey .friend { width: 100px; margin: 0; }
+}

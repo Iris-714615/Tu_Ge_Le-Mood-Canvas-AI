@@ -1,4 +1,6 @@
-const task=await useTaskSpace('tugele-v33-qa-20261222');
+// Browser QA runner API, independent of React.
+const openTaskSpace = useTaskSpace;
+const task=await openTaskSpace('tugele-v33-qa-20261222');
 const page=task.page('p1');
 await page.waitForSelector('text="画完，你会收到什么？"',{timeout:12000});
 await page.cdp('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});

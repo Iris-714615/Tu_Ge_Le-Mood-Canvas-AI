@@ -41,7 +41,7 @@ fs.writeFileSync(
 const info = fs
   .readFileSync("src/routes/privacy.tsx", "utf8")
   .split("return (")[1]
-  .split("</div>")[0]
+  .split("<h2>自愿的本机体验评价")[0]
   .replace(
     /<div style=.*?>/,
     '<div style="max-width:680px;margin:6vh auto;padding:24px">',
@@ -53,7 +53,7 @@ fs.writeFileSync(
   head +
     "<body>" +
     info +
-    "<p>离线文件与网页预览的画册彼此独立。请在固定位置、同一浏览器中打开，移动文件或更换浏览器前先导出。浏览器隐私模式关闭后可能清除记录。作品中的标题、图画和日期会导出，手记和心情标签不会导出。</p></div></body></html>",
+    "<p>离线文件与网页预览的画册彼此独立。请在固定位置、同一浏览器中打开，移动文件或更换浏览器前先导出。浏览器隐私模式关闭后可能清除记录。作品中的标题、图画和日期会导出，图片不含手记和心情标签。JSON 备份包含这些内容，请私下保管。</p></div></body></html>",
 );
 const notices = ["react", "react-dom", "lucide-react"].map(
   (name) =>

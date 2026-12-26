@@ -7,7 +7,7 @@ import { starCard, mergeCards, day, loadBook, saveCard, deleteCard, type Card } 
 import { Reflection, Week, Ink } from "./Journal";
 import { useEffect, useRef, useState } from "react";
 import {
-  Maximize2, Minimize2,
+  Shapes, Maximize2, Minimize2,
   BookOpen,
   ArrowRight,
   Undo2,
@@ -464,6 +464,9 @@ export function Sketchbook() {
       E("画册暂时无法打开，旧记录已保留。请允许网站存储后重试。");
     }
   }
+  const [shape, setShape] = useState("手绘");
+  const [shapesOpen, showShapes] = useState(false);
+  const origin = useRef<readonly [number, number]>([0, 0]);
   const [rubber, setRubber] = useState(46);
   const lastColor = useRef(0);
   const [custom, setCustom] = useState("#a94063");
@@ -723,6 +726,8 @@ export function Sketchbook() {
     startInk.current = history.current[0];
     originalHistory.current = [];
     Tools(false);
+    setShape("手绘");
+    showShapes(false);
     P(0);
     W(-1);
     T(i);
@@ -798,8 +803,27 @@ export function Sketchbook() {
       ((e.clientY - r.top) * height) / r.height,
     ] as const;
   }
+  function previewShape(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (shape === "手绘" || col < 0) return false;
+    const p = ctx();
+    const [x, y] = origin.current;
+    const [endX, endY] = point(e);
+    p.putImageData(history.current[pointer.current], 0, 0);
+    p.beginPath();
+    if (shape === "直线") {
+      p.moveTo(x, y);
+      p.lineTo(endX, endY);
+    } else if (shape === "方框") {
+      p.rect(x, y, endX - x, endY - y);
+    } else {
+      p.ellipse((x + endX) / 2, (y + endY) / 2, Math.abs(x - endX) / 2, Math.abs(y - endY) / 2, 0, 0, Math.PI * 2);
+    }
+    p.stroke();
+    return true;
+  }
   function finish(e: React.PointerEvent<HTMLCanvasElement>) {
     if (drawing.current === e.pointerId) {
+      if (e.type === "pointerup") previewShape(e);
       drawing.current = null;
       savePoint();
     }
@@ -1273,6 +1297,7 @@ export function Sketchbook() {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 const p = ctx(),
                   [x, y] = point(e);
+                origin.current = [x, y];
                 p.strokeStyle = col === colors.length ? custom : colors[col] || "white";
                 p.lineWidth = col < 0 ? rubber : size;
                 p.lineCap = "round";
@@ -1284,6 +1309,7 @@ export function Sketchbook() {
               }}
               onPointerMove={(e) => {
                 if (drawing.current === e.pointerId) {
+                  if (previewShape(e)) return;
                   const p = ctx();
                   p.lineTo(...point(e));
                   p.stroke();
@@ -1314,6 +1340,9 @@ export function Sketchbook() {
                   ))}
                 </div>
                 <div>
+                  <button type="button" aria-label="形状工具" title="形状工具" aria-expanded={shapesOpen}
+                    aria-pressed={shape !== "手绘" && col >= 0}
+                    onClick={() => { showShapes(!shapesOpen); Tools(false); }}><Shapes /></button>
                   <input type="color" className={col === colors.length ? "custom-ink chosen" : "custom-ink"}
                     aria-label="自定义颜色" title="自定义颜色" value={custom}
                     onClick={() => C(colors.length)}
@@ -1323,6 +1352,7 @@ export function Sketchbook() {
                     aria-label={col < 0 ? "选择橡皮粗细" : "选择画笔粗细"}
                     title="切换笔粗"
                     onClick={() => {
+                      showShapes(false);
                       Tools(!showTools);
                     }}
                   >
@@ -1358,6 +1388,10 @@ export function Sketchbook() {
                   </button>
                 </div>
               </div>
+              {shapesOpen && <div className="nibs">
+                {["手绘", "直线", "方框", "椭圆"].map(item => <button type="button" key={item} aria-pressed={item === shape}
+                  onClick={() => { setShape(item); if (col < 0) C(lastColor.current); showShapes(false); }}>{item}</button>)}
+              </div>}
               {showTools && (
                 <div className="nibs">
                   {(col < 0 ? [12, 24, 46, 72] : [6, 12, 24, 42]).map((v, i) => (
@@ -1384,7 +1418,7 @@ export function Sketchbook() {
                   </button>
                 </div>
               )}
-              <p className="canvas-finish-hint">{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
+              <p className="canvas-finish-hint">{shape !== "手绘" && col >= 0 && <span>{shape} · 拖动画出，点形状工具切回手绘。 </span>}{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
               <div className="actions">
                 {!step ? (
                   <button type="button"

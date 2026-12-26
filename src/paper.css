@@ -1652,3 +1652,6 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .nibs { flex-wrap: wrap; }
 .nibs i { max-width: 22px; max-height: 22px; }
+
+.tools button[aria-label="形状工具"][aria-pressed=true] { background: #225b47; color: white; }
+.tools > div { flex-wrap: wrap; }

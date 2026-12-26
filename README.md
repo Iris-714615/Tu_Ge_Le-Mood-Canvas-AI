@@ -1,8 +1,8 @@
-# Mood Canvas AI · 涂个乐 (V56 · v1.11.0)
+# Mood Canvas AI · 涂个乐 (V57 · v1.12.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-A local-first drawing and emotional reflection companion. V56 / v1.11.0 respects reduced-motion preferences for replay and interface transitions, alongside V55 versioned backups and the earlier recovery, search, and archive safeguards. It is intended for creative reflection and does not provide psychological diagnosis or treatment.
+V57 / v1.12.0 validates images before an atomic import and keeps local originals on conflicts.
 
 The active app lives in `src/` and its local AI companion in `companion/`. Install Node.js 24 LTS+ and pnpm 10.34.5, run `pnpm install --frozen-lockfile` and `pnpm dev`, then open `http://localhost:5173/`. Full AI responses require separately provisioned local vision model files and llama-server as described in the Chinese README. The original standalone demo is preserved under `legacy-demo/`. Human market validation remains outstanding.
 
@@ -118,4 +118,3 @@ Check that the requested routes are installed and `seo.siteUrl` is valid before 
 Rebuild and preview before publishing permanent redirects. Unprefixed pages in this map are English. Check that `/zh` and `/zh/pricing` render Chinese, the head and sitemap use the same URLs, and `/pricing?lang=zh&plan=pro` redirects to `/zh/pricing?plan=pro` with HTTP 301. Changing languages on a configured page loads the matching document.
 
 Supported pages are the home page, `/privacy`, `/terms`, `/refund` and, with marketing installed, `/landing`, `/pricing` and `/waitlist`. Some legal copy falls back to English. Other languages retain query links without alternate annotations. Single-language articles, Studio, accounts, payment callbacks and APIs keep their existing paths. Use `publicHref` for links on custom home pages. Adding marketing updates `src/router.tsx` and `src/locale-paths.ts` only when they exactly match a known stock version. If you customized these files, review repeated query parameter handling manually.
-

@@ -1,6 +1,7 @@
 import { Letter, localPage } from "./Letter";
 import { download as renderCard } from "./postcard";
-import { day, loadBook, saveCard, deleteCard, type Card } from "./archive";
+import { starter } from "./starter-meta";
+import { mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
 import { Reflection, Week, Ink } from "./Journal";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -295,7 +296,7 @@ export function Sketchbook() {
   }
   function exportBook() {
     try {
-      const payload = JSON.stringify({ format: "tugele-archive", version: 2, appVersion: "1.10.0", exportedAt: Date.now(), cards: book });
+      const payload = JSON.stringify({ format: "tugele-archive", version: 2, appVersion: starter.version, exportedAt: Date.now(), cards: book });
       downloadBlob(new Blob([payload], { type: "application/json" }), `涂个乐-画册-${day(Date.now())}.json`);
       E("");
       setArchiveNotice(`已导出 ${book.length} 张作品。`);
@@ -307,22 +308,27 @@ export function Sketchbook() {
   async function importBook(fileToImport: File) {
     if (archiveBusy) return;
     setArchiveBusy(true);
+    E("");
+    setArchiveNotice("");
+    let writing = false;
     try {
       if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
-      const parsed = JSON.parse(await fileToImport.text()) as { version?: number; cards?: unknown };
+      const parsed = JSON.parse(await fileToImport.text()) as { format?: string; version?: number; cards?: unknown };
       if (!Array.isArray(parsed) && parsed?.version !== undefined && parsed.version !== 1 && parsed.version !== 2)
         throw new Error("unsupported archive version");
+      if (parsed?.version === 2 && parsed.format !== "tugele-archive") throw new Error("unknown format");
       const cards = Array.isArray(parsed) ? parsed : parsed.cards;
       const isRasterDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value);
-      if (!Array.isArray(cards) || cards.length > 200) throw new Error("invalid archive");
+      if (!Array.isArray(cards) || !cards.length || cards.length > 200) throw new Error("invalid archive");
       const valid = cards.map((value) => {
         if (!value || typeof value !== "object") throw new Error("invalid card");
         const card = value as Partial<Card>;
-        if (!Number.isSafeInteger(card.id) || card.id <= 0 || !isRasterDataUrl(card.last)) throw new Error("invalid card");
+        if (typeof card.id !== "number" || !Number.isSafeInteger(card.id) || card.id <= 0 || card.id > 8.64e15 || !isRasterDataUrl(card.last)) throw new Error("invalid card");
+        if (card.single === false && !card.first) throw new Error("missing first image");
         if (card.last.length > 16 * 1024 ** 2 || (card.first && (!isRasterDataUrl(card.first) || card.first.length > 16 * 1024 ** 2))) throw new Error("invalid card");
         return {
           id: Number(card.id),
-          single: card.single === true,
+          single: card.single === true || !card.first,
           first: typeof card.first === "string" ? card.first : "",
           last: card.last,
           title: typeof card.title === "string" ? card.title.slice(0, 80) : "未命名画作",
@@ -334,7 +340,7 @@ export function Sketchbook() {
           mood: typeof card.mood === "string" ? card.mood.slice(0, 80) : undefined,
           note: typeof card.note === "string" ? card.note.slice(0, 1000) : undefined,
           letter: typeof card.letter === "string" ? card.letter.slice(0, 2000) : undefined,
-          task: Number.isInteger(card.task) && card.task >= 0 && card.task < tasks.length ? card.task : undefined,
+          task: typeof card.task === "number" && Number.isInteger(card.task) && card.task >= 0 && card.task < tasks.length ? card.task : undefined,
           seedChange: typeof card.seedChange === "string" ? card.seedChange.slice(0, 400) : undefined,
           palette: Array.isArray(card.palette)
             ? card.palette
@@ -364,12 +370,24 @@ export function Sketchbook() {
             : undefined,
         } as Card;
       });
-      for (const card of valid) await saveCard(card);
+      // Decode sequentially so a large archive never needs every bitmap in memory.
+      for (const card of valid) {
+        for (const url of [card.first, card.last]) {
+          if (!url) continue;
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          if (image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error("image dimensions");
+        }
+      }
+      writing = true;
+      const added = await mergeCards(valid);
+      Q("");
+      F("");
       await refresh();
-      E("");
-      setArchiveNotice(`已导入 ${valid.length} 张作品。相同编号的作品已更新。`);
+      setArchiveNotice(`已新增 ${added} 幅，跳过 ${valid.length - added} 幅同编号作品。本机原作已保留。`);
     } catch {
-      E("备份文件无效或过大。请使用涂个乐导出的 JSON 文件。");
+      E(writing ? "写入失败，本次导入已取消。请检查浏览器存储空间。" : "请使用完整的涂个乐备份，单个文件最多 200 幅、32 MB。");
       setArchiveNotice("");
     } finally {
       setArchiveBusy(false);
@@ -429,8 +447,10 @@ export function Sketchbook() {
     ref.current!.getContext("2d", { willReadFrequently: true })!;
   function nextCardId() {
     const now = Date.now();
-    const latest = book.reduce((max, item) => Math.max(max, item.id), 0);
-    return Math.max(now, latest + 1);
+    const used = new Set(book.map((item) => item.id));
+    let id = now;
+    while (used.has(id)) id++;
+    return id;
   }
   function clearDraft() {
     if (draftTimer.current) {
@@ -1342,7 +1362,7 @@ export function Sketchbook() {
               <X />
             </button>
           </div>
-          <p>只保存在当前浏览器。清除网站数据前请先导出。</p>
+          <p>备份含私密手记、回信和画作，请妥善保管。导入时跳过同编号作品。</p>
           <div className="archive-actions">
             <button type="button" onClick={exportBook} disabled={!book.length || archiveBusy}>导出画册备份</button>
             <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在导入…" : "导入画册备份"}</button>
@@ -1454,4 +1474,3 @@ export function Sketchbook() {
     </>
   );
 }
-

@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V56 · v1.11.0）
+# 涂个乐 · Mood Canvas AI（V57 · v1.12.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-涂个乐是一款本地优先的绘画情绪表达与 AI 陪伴产品。V56 / v1.11.0 开始尊重系统的减少动态设置，回放和界面过渡不会给需要低动态体验的用户增加负担，同时保留 V55 的版本化备份、V54 的导入状态和此前的恢复及搜索保护。产品不提供心理诊断或疗效保证。
+V57 / v1.12.0 导入前逐张验证图片。整批写入，重号保留本机原作。
 
 ## 本地体验
 
@@ -123,4 +123,3 @@ Agent API 模块提供 REST 和 `/mcp` Streamable HTTP，复用同一签名会�
 重新构建并预览。无前缀路径固定为英文，`/zh` 和 `/zh/pricing` 固定为中文。原来的 `/pricing?lang=zh&plan=pro` 会 301 跳到 `/zh/pricing?plan=pro`。发布前检查规范链接、hreflang、站点地图和永久跳转。切换已配置页面的语言会打开对应文档。
 
 可配置首页、`/privacy`、`/terms`、`/refund`，安装营销模块后还可选 `/landing`、`/pricing` 和 `/waitlist`。只列出已实际翻译的语种，模板中部分法律文本仍使用英文回退。未列出的语种继续支持查询参数，不加入语言标注。独立文章、工作台、登录、支付及 API 路径保持原样。自定义首页请用 `publicHref` 生成链接。增装营销模块时，生成器只会更新与已知官方版本逐字节一致的 `src/router.tsx` 和 `src/locale-paths.ts`。如果你改过这些文件，请手动核对重复查询参数的处理。
-

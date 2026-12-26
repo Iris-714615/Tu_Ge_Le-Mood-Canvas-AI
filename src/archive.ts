@@ -42,12 +42,35 @@ async function run<T>(
       const tx = db["transaction"]("cards", mode);
       tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
-      const req = job(tx.objectStore("cards"));
-      tx.oncomplete = () => resolve(req.result);
+      try {
+        const req = job(tx.objectStore("cards"));
+        tx.oncomplete = () => resolve(req.result);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
     });
   } finally {
     db.close();
   }
+}
+// Check keys and add missing works inside one transaction, including across tabs.
+export async function mergeCards(cards: Card[]) {
+  let added = 0;
+  const unique = new Map<number, Card>();
+  for (const card of cards) if (!unique.has(card.id)) unique.set(card.id, card);
+  await run("readwrite", (store) => {
+    for (const [id, card] of unique) {
+      const lookup = store.getKey(id);
+      lookup.onsuccess = () => {
+        if (lookup.result !== undefined) return;
+        store.add(card);
+        added++;
+      };
+    }
+    return store.count();
+  });
+  return added;
 }
 export async function loadBook() {
   const raw = localStorage.getItem(oldKey);
@@ -60,15 +83,7 @@ export async function loadBook() {
       )
     )
       throw new Error("bad archive");
-    await run("readwrite", (s) => {
-      for (const c of legacy) {
-        const r = s.get(c.id);
-        r.onsuccess = () => {
-          if (!r.result) s.add(c);
-        };
-      }
-      return s.count();
-    });
+    await mergeCards(legacy);
     if (localStorage.getItem(oldKey) === raw) localStorage.removeItem(oldKey);
   }
   return ((await run("readonly", (s) => s.getAll())) as Card[]).sort(
@@ -86,4 +101,3 @@ export function day(id: number) {
     timeZone: "Asia/Shanghai",
   });
 }
-

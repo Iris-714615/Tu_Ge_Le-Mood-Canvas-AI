@@ -110,8 +110,7 @@ export async function starCard(id: number, starred: boolean) {
 export async function deleteCard(id: number) {
   await run("readwrite", (s) => s.delete(id));
 }
+const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 export function day(id: number) {
-  return new Date(id).toLocaleDateString("sv-SE", {
-    timeZone: "Asia/Shanghai",
-  });
+  return shanghaiDate.format(id);
 }

@@ -491,6 +491,13 @@ export function Sketchbook() {
     },
   ) : [];
   if (ascending) visible.reverse();
+  const [pageSize, showCount] = useState(24);
+  const scope = JSON.stringify([filter, search, moodFilter, kind, ascending, album]);
+  const [previousScope, setScope] = useState(scope);
+  if (previousScope !== scope) {
+    setScope(scope);
+    showCount(24);
+  }
   const position = visible.findIndex(c => c.id === detail);
   const today = day(now);
   const firstDay = day(now - 6 * 86400000);
@@ -1576,7 +1583,7 @@ export function Sketchbook() {
           )}
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
           <div className="gallery">
-            {visible.map(c => (
+            {visible.slice(0, pageSize).map(c => (
               <button key={c.id} type="button" onClick={() => setDetail(c.id)}>
                 <img loading="lazy" decoding="async" src={c.last} alt="" />
                 <strong>{c.starred && "★ "}{c.title}</strong>
@@ -1584,6 +1591,7 @@ export function Sketchbook() {
               </button>
             ))}
           </div>
+          {pageSize < visible.length && <button className="load-more" type="button" onClick={() => showCount(pageSize + 24)}>加载更多 · 还有 {visible.length - pageSize} 幅</button>}
           {visible.filter(c => c.id === detail).map((c) => (
             <dialog className="entry" key={c.id} aria-label={c.title}
               ref={el => { if (el && !el.open) el.showModal(); }}

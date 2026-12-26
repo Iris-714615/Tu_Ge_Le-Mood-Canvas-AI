@@ -1635,3 +1635,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .browse { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: #375c4b; border-bottom: 1px solid #e1e6da; margin-bottom: 10px; }
 .entry .task strong { min-width: 0; overflow-wrap: anywhere; }
+
+.load-more { margin: 18px auto 0; background: #e5efdf; padding: 10px 20px; }

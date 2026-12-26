@@ -803,6 +803,18 @@ export function Sketchbook() {
       ((e.clientY - r.top) * height) / r.height,
     ] as const;
   }
+  function mirror(horizontal: boolean) {
+    if (busy || drawing.current !== null || !ref.current) return;
+    const image = copy(ref.current);
+    const p = ctx();
+    p.save();
+    p.translate(horizontal ? width : 0, horizontal ? 0 : height);
+    p.scale(horizontal ? -1 : 1, horizontal ? 1 : -1);
+    p.drawImage(image, 0, 0);
+    p.restore();
+    savePoint();
+    showShapes(false);
+  }
   function previewShape(e: React.PointerEvent<HTMLCanvasElement>) {
     if (shape === "手绘" || col < 0) return false;
     const p = ctx();
@@ -1391,6 +1403,8 @@ export function Sketchbook() {
               {shapesOpen && <div className="nibs">
                 {["手绘", "直线", "方框", "椭圆"].map(item => <button type="button" key={item} aria-pressed={item === shape}
                   onClick={() => { setShape(item); if (col < 0) C(lastColor.current); showShapes(false); }}>{item}</button>)}
+                <button type="button" disabled={!idx} onClick={() => mirror(true)}>左右翻转</button>
+                <button type="button" disabled={!idx} onClick={() => mirror(false)}>上下翻转</button>
               </div>}
               {showTools && (
                 <div className="nibs">

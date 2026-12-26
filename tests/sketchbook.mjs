@@ -48,6 +48,34 @@ try {
   await click("画一幅");
   await click("空白纸");
   const initial = await ink();
+  await page.getByLabel("自定义颜色").fill("#8a3072");
+  await click("橡皮擦");
+  await click("选择橡皮粗细");
+  await click("特粗");
+  await click("橡皮擦");
+  assert.match(await page.getByLabel("自定义颜色").getAttribute("class"),/chosen/);
+  for (const name of ["直线","方框","椭圆"]) {
+    await click("形状工具");
+    await click(name);
+    const rect = await canvas.boundingBox();
+    await page.mouse.move(rect.x+25,rect.y+25);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+115,rect.y+80,{steps:5});
+    await page.mouse.up();
+    const shape = await ink();
+    assert.notEqual(shape,initial);
+    await click("形状工具");
+    await click("左右翻转");
+    assert.notEqual(await ink(),shape);
+    await click("撤销上一笔");
+    assert.equal(await ink(),shape);
+    await click("撤销上一笔");
+    assert.equal(await ink(),initial);
+  }
+  await click("形状工具");
+  await click("手绘");
+  await click("松墨");
+  console.log("PASS custom ink / eraser / shapes / mirror / undo");
   await stroke();
   const drawn = await ink();
   assert.notEqual(initial, drawn);

@@ -1619,3 +1619,6 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
   .first-journey > section > p { margin-bottom: 2px; }
   .first-journey .friend { width: 100px; margin: 0; }
 }
+
+.recover-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f9edce; border-radius: 12px; padding: 6px 12px; margin-block: 10px; overflow-wrap: anywhere; }
+.recover-bar button { color: #174c39; text-decoration: underline; }

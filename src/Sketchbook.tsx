@@ -294,6 +294,7 @@ export function Sketchbook() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
+  const [deleted, setDeleted] = useState<Card | null>(null);
   const [volumes, setVolumes] = useState<Blob[]>([]);
   function exportBook() {
     try {
@@ -426,7 +427,7 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
-  useEffect(() => { if (!album) setVolumes([]); }, [album]);
+  useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); } }, [album]);
   const prior = book.find((i) => i.id === card?.id);
   const saved =
     !!prior &&
@@ -856,6 +857,7 @@ export function Sketchbook() {
     try {
       if (remove) {
         await deleteCard(c.id);
+        setDeleted(c);
         setVolumes([]);
         setDetail(null);
       }
@@ -872,6 +874,22 @@ export function Sketchbook() {
     } finally {
       Saving(false);
     }
+  }
+  async function restoreDeleted(item: Card) {
+    Saving(true);
+    try {
+      const count = await mergeCards([item]);
+      if (!count) return E("已有同编号画作，为保护新作没有覆盖。");
+      setDeleted(null);
+      setVolumes([]);
+      F("");
+      Q("");
+      setKind("全部");
+      await refresh();
+      setArchiveNotice("已恢复最近删除的画作。");
+    } catch {
+      E("恢复失败，请检查存储空间后重试。");
+    } finally { Saving(false); }
   }
   function resumeCard(c: Card) {
     if (!discard()) return;
@@ -1465,6 +1483,10 @@ export function Sketchbook() {
               <span>近 7 天 {recentCount} 张</span>
             </div>
           )}
+          {deleted && <div className="recover-bar" role="status">
+            <span>已删除《{deleted.title}》</span>
+            <button type="button" disabled={saving || archiveBusy} onClick={() => void restoreDeleted(deleted)}>撤销删除</button>
+          </div>}
           {archiveError && <output>{archiveError}</output>}
           {archiveNotice && <p className="archive-notice" role="status">{archiveNotice}</p>}
           {!!book.length && (
@@ -1560,7 +1582,7 @@ export function Sketchbook() {
                 </button>
                 <button type="button"
                   onClick={() => {
-                    if (confirm("永久删除《" + c.title + "》？"))
+                    if (confirm("删除《" + c.title + "》？关闭画册前可撤销最近一次删除。"))
                       void persist(c, true);
                   }}
                 >

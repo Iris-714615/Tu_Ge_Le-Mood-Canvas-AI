@@ -106,6 +106,8 @@ type DrawingDraft = {
   single: boolean;
   color: number;
   custom?: string;
+  rubber?: number;
+  lastColor?: number;
   size: number;
   wish: number;
   title: string;
@@ -462,6 +464,8 @@ export function Sketchbook() {
       E("画册暂时无法打开，旧记录已保留。请允许网站存储后重试。");
     }
   }
+  const [rubber, setRubber] = useState(46);
+  const lastColor = useRef(0);
   const [custom, setCustom] = useState("#a94063");
   const [wish, W] = useState(-1);
   const [task, T] = useState(0),
@@ -583,6 +587,8 @@ export function Sketchbook() {
       single,
       color: col,
       custom,
+      rubber,
+      lastColor: lastColor.current,
       size,
       wish,
       title,
@@ -658,6 +664,9 @@ export function Sketchbook() {
       T(saved.task);
       P(saved.step);
       C(saved.color);
+      if (saved.rubber && [12, 24, 46, 72].includes(saved.rubber)) setRubber(saved.rubber);
+      const ink = saved.lastColor ?? 0;
+      lastColor.current = Number.isInteger(ink) && ink >= 0 && ink <= colors.length ? ink : 0;
       if (saved.custom) setCustom(saved.custom);
       S(saved.size);
       W(saved.wish);
@@ -781,7 +790,7 @@ export function Sketchbook() {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", persist);
     };
-  }, [revision, showDraft, idx, step, task, single, col, custom, size, wish, title, desc, card, saved, reopening]);
+  }, [revision, showDraft, idx, step, task, single, col, custom, rubber, size, wish, title, desc, card, saved, reopening]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [
@@ -1265,7 +1274,7 @@ export function Sketchbook() {
                 const p = ctx(),
                   [x, y] = point(e);
                 p.strokeStyle = col === colors.length ? custom : colors[col] || "white";
-                p.lineWidth = col < 0 ? 46 : size;
+                p.lineWidth = col < 0 ? rubber : size;
                 p.lineCap = "round";
                 p.lineJoin = "round";
                 p.beginPath();
@@ -1311,20 +1320,23 @@ export function Sketchbook() {
                     onChange={event => { setCustom(event.target.value); C(colors.length); }} />
                   <button type="button"
                     aria-pressed={showTools}
-                    aria-label="选择画笔粗细"
+                    aria-label={col < 0 ? "选择橡皮粗细" : "选择画笔粗细"}
                     title="切换笔粗"
                     onClick={() => {
                       Tools(!showTools);
-                      if (col < 0) C(0);
                     }}
                   >
-                    <span style={{ width: size * 0.7, height: size * 0.7 }} />
+                    <span style={{ width: col < 0 ? rubber * .4 : size * .7, height: col < 0 ? rubber * .4 : size * .7 }} />
                   </button>
                   <button type="button"
                     aria-label="橡皮擦"
                     title="橡皮擦"
                     aria-pressed={col === -1}
-                    onClick={() => C(col === -1 ? 0 : -1)}
+                    onClick={() => {
+                      if (col >= 0) lastColor.current = col;
+                      C(col === -1 ? lastColor.current : -1);
+                      Tools(false);
+                    }}
                   >
                     <Eraser />
                   </button>
@@ -1348,12 +1360,13 @@ export function Sketchbook() {
               </div>
               {showTools && (
                 <div className="nibs">
-                  {[6, 12, 24, 42].map((v, i) => (
+                  {(col < 0 ? [12, 24, 46, 72] : [6, 12, 24, 42]).map((v, i) => (
                     <button type="button"
                       key={v}
-                      aria-pressed={size === v}
+                      aria-pressed={(col < 0 ? rubber : size) === v}
                       onClick={() => {
-                        S(v);
+                        if (col < 0) setRubber(v);
+                        else S(v);
                         Tools(false);
                       }}
                     >

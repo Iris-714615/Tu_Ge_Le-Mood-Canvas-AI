@@ -1649,3 +1649,6 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .custom-ink::-webkit-color-swatch-wrapper { padding: 0; }
 .custom-ink::-webkit-color-swatch { border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #526659; }
 .tools .chosen { outline: 2px solid #164832; outline-offset: -5px; }
+
+.nibs { flex-wrap: wrap; }
+.nibs i { max-width: 22px; max-height: 22px; }

@@ -1622,3 +1622,9 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .recover-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f9edce; border-radius: 12px; padding: 6px 12px; margin-block: 10px; overflow-wrap: anywhere; }
 .recover-bar button { color: #174c39; text-decoration: underline; }
+
+.art-exports { width: 100%; margin-block: 8px; font-size: 14px; }
+.art-exports summary { cursor: pointer; color: #285f4d; padding-block: 8px; }
+.art-exports > div { display: flex; gap: 8px; }
+.art-exports button { background: #e5efe4; }
+.art-exports small, small.draft-saved { letter-spacing: 0; font-weight: 400; }

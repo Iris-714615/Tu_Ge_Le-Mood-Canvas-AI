@@ -1,5 +1,5 @@
 import { Letter, localPage } from "./Letter";
-import { download as renderCard } from "./postcard";
+import { downloadArt, download as renderCard } from "./postcard";
 import { backupVolumes, maxBytes, maxCards } from "./backup";
 import { starter } from "./starter-meta";
 import { mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
@@ -275,9 +275,20 @@ export function Sketchbook() {
   const [showTools, Tools] = useState(false);
   const startInk = useRef<ImageData | null>(null);
   const originalHistory = useRef<ImageData[]>([]);
-  async function download(item: Card) {
+  function exportsFor(item: Card) {
+    return <details className="art-exports">
+      <summary>下载纯画面 · PNG</summary>
+      <div>
+        {!item.single && <button type="button" onClick={() => void download(item, "first")}>下载起初</button>}
+        <button type="button" onClick={() => void download(item, "last")}>{item.single ? "下载原画" : "下载后来"}</button>
+      </div>
+      <small>仅含画面，不添加标题、日期或手记。</small>
+    </details>;
+  }
+  async function download(item: Card, part?: "first" | "last") {
     try {
-      await renderCard(item);
+      if (part) await downloadArt(item[part], "涂个乐-" + item.id + "-" + part);
+      else await renderCard(item);
     } catch {
       const message = "未能导出，请稍后重试。";
       if (album) E(message);
@@ -1359,6 +1370,7 @@ export function Sketchbook() {
                 ) : (
                   <p>{card.change}</p>
                 )}
+                {exportsFor(card)}
                 {!saved && !reopening && <small className="draft-saved" role="status">{lastSaved < 0 ? "暂存失败，请及时存入画册" : lastSaved ? "画作和手记已暂存本机 · 保留 7 天" : "正在暂存画作和手记…"}</small>}
                 <div className="actions">
                   <button type="button"
@@ -1368,7 +1380,7 @@ export function Sketchbook() {
                   >
                     再画一张
                   </button>
-                  <button type="button" onClick={() => download(card)}>
+                  <button type="button" aria-label="导出明信片" onClick={() => download(card)}>
                     <Download />
                     导出
                   </button>
@@ -1579,6 +1591,7 @@ export function Sketchbook() {
                 {c.wish && "当时想" + c.wish + "。"}
               </p>
               <div className="actions">
+                {exportsFor(c)}
                 {day(c.id)}
                 <button type="button" onClick={() => resumeCard(c)}>{canRead ? "续聊这幅画" : "编辑手记"}</button>
                 <button type="button" disabled={busy} onClick={() => void forkDrawing(c)}>画个副本</button>
@@ -1594,7 +1607,7 @@ export function Sketchbook() {
                     同题再画
                   </button>
                 )}
-                <button type="button" onClick={() => download(c)}>
+                <button type="button" aria-label="导出明信片" onClick={() => download(c)}>
                   <Download />
                   导出
                 </button>

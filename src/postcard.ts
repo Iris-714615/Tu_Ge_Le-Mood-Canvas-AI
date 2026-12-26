@@ -1,4 +1,14 @@
 import type { Card } from "./archive";
+export async function downloadArt(src: string, name: string) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const page = document.createElement("canvas");
+  page.width = image.naturalWidth;
+  page.height = image.naturalHeight;
+  page.getContext("2d")!.drawImage(image, 0, 0);
+  await savePng(page, name);
+}
 export async function download(c: Card) {
   const paper = document.createElement("canvas");
   paper.width = 1080;
@@ -81,13 +91,16 @@ export async function download(c: Card) {
   g.beginPath();
   g.arc(668, H - 80, 13, 0, Math.PI);
   g.stroke();
+  await savePng(paper, "涂个乐-" + c.id);
+}
+async function savePng(paper: HTMLCanvasElement, name: string) {
   const blob = await new Promise<Blob | null>((resolve) =>
     paper.toBlob(resolve, "image/png"),
   );
   if (!blob) throw Error("export failed");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "涂个乐-" + c.id + ".png";
+  a.download = name + ".png";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

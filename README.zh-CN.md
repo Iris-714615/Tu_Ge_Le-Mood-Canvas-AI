@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V59 · v1.14.0）
+# 涂个乐 · Mood Canvas AI（V60 · v1.15.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V59 / v1.14.0 单幅和双幅自由切换，专注模式扩大画板，手机可直接选空白纸。
+V60 / v1.15.0 画册按缩略图浏览，支持按手记、回信、双幅筛选，打开作品后再显示私密内容。
 
 ## 本地体验
 

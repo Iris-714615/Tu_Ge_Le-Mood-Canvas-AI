@@ -379,6 +379,7 @@ export function Sketchbook() {
       }
       writing = true;
       const added = await mergeCards(valid);
+      setKind("全部");
       Q("");
       F("");
       await refresh();
@@ -419,10 +420,18 @@ export function Sketchbook() {
   const [lastSaved, setLastSaved] = useState(0);
   const draftTimer = useRef<number | null>(null);
   const booting = useRef(true);
+  const [detail, setDetail] = useState<number | null>(null);
+  const [kind, setKind] = useState("全部");
+  const [ascending, setAscending] = useState(false);
   const now = Date.now();
   const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
-  const visible = book.filter(
+  const visible = album ? book.filter(
     (c) => {
+      if (filter && day(c.id) !== filter) return false;
+      if (kind === "有回信" && !c.letter) return false;
+      if (kind === "有手记" && !c.note) return false;
+      if (kind === "双幅" && c.single) return false;
+      if (!searchTerm) return true;
       const haystack = [
         c.title,
         c.mood,
@@ -436,11 +445,14 @@ export function Sketchbook() {
         .join(" ")
         .normalize("NFKC")
         .toLocaleLowerCase("zh-CN");
-      return (!filter || day(c.id) === filter) && haystack.includes(searchTerm);
+      return haystack.includes(searchTerm);
     },
-  );
-  const todayCount = book.filter((c) => day(c.id) === day(now)).length;
-  const recentCount = book.filter((c) => now - c.id < 7 * 24 * 60 * 60 * 1000).length;
+  ) : [];
+  if (ascending) visible.reverse();
+  const today = day(now);
+  const firstDay = day(now - 6 * 86400000);
+  const todayCount = album ? book.filter((c) => day(c.id) === today).length : 0;
+  const recentCount = album ? book.filter((c) => c.id <= now && day(c.id) >= firstDay).length : 0;
   const ctx = () =>
     ref.current!.getContext("2d", { willReadFrequently: true })!;
   function nextCardId() {
@@ -844,6 +856,7 @@ export function Sketchbook() {
     K({ ...c });
     setSingle(!!c.single);
     H(c.title);
+    D(c.desc);
     T(c.task ?? 3);
     P(2);
     M("");
@@ -907,6 +920,8 @@ export function Sketchbook() {
             F("");
             setArchiveNotice("");
             void refresh();
+            setKind("全部");
+            setDetail(null);
             A(true);
           }}
         >
@@ -1369,14 +1384,12 @@ export function Sketchbook() {
         </dialog>
       )}
       {album && (
-        <dialog aria-label="我的画册"
+        <dialog className="album" aria-label="我的画册"
           ref={(d) => {
             if (d && !d.open) d.showModal();
           }}
           onCancel={() => A(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") A(false);
-          }}
+
         >
           <div className="task">
             <strong>我的画册 · {book.length}</strong>
@@ -1384,6 +1397,7 @@ export function Sketchbook() {
               <X />
             </button>
           </div>
+          <details className="backup"><summary>备份与恢复</summary>
           <p>备份含私密手记、回信和画作，请妥善保管。导入时跳过同编号作品。</p>
           <div className="archive-actions">
             <button type="button" onClick={exportBook} disabled={!book.length || archiveBusy}>导出画册备份</button>
@@ -1400,6 +1414,7 @@ export function Sketchbook() {
               }}
             />
           </div>
+          </details>
           {!!book.length && (
             <div className="archive-summary" role="status">
               <strong>{book.length}</strong> 张作品
@@ -1416,21 +1431,41 @@ export function Sketchbook() {
                 <input
                   type="search"
                   aria-label="搜索画册"
-                  placeholder="搜标题、心情、愿望或手记"
+                  placeholder="搜标题、心情、手记或回信"
                   value={search}
                   onChange={(e) => Q(e.target.value)}
                 />
                 {search && <button type="button" onClick={() => Q("")}>清空</button>}
                 {filter && <button type="button" onClick={() => F("")}>全部日期</button>}
               </div>
-              {(search || filter) && <small className="search-count">显示 {visible.length} / {book.length} 幅作品</small>}
-              {!visible.length && <p>没有找到对应的作品。</p>}
+              <div className="gallery-filters">
+                {["全部", "双幅", "有手记", "有回信"].map(label =>
+                  <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
+                )}
+                <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
+              </div>
+              {(search || filter || kind !== "全部") && <small className="search-count">显示 {visible.length} / {book.length} 幅作品</small>}
+              {!visible.length && <div className="empty-search"><p>没有找到对应的作品。</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); }}>查看全部作品</button></div>}
             </>
           )}
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
-          {visible.map((c) => (
-            <div className="entry" key={c.id}>
-              <h3>{c.title}</h3>
+          <div className="gallery">
+            {visible.map(c => (
+              <button key={c.id} type="button" onClick={() => setDetail(c.id)}>
+                <img loading="lazy" decoding="async" src={c.last} alt="" />
+                <strong>{c.title}</strong>
+                <span>{day(c.id)} · {c.single ? "单幅" : "双幅"}</span>
+              </button>
+            ))}
+          </div>
+          {visible.filter(c => c.id === detail).map((c) => (
+            <dialog className="entry" key={c.id} aria-label={c.title}
+              ref={el => { if (el && !el.open) el.showModal(); }}
+              onCancel={e => { e.stopPropagation(); setDetail(null); }}>
+              <div className="task">
+                <strong>{c.title}</strong>
+                <button type="button" aria-label="返回画册" onClick={() => setDetail(null)}><X /></button>
+              </div>
               {!c.single && c.palette && (
                 <strong className="afterLabel">添笔后的配色</strong>
               )}
@@ -1444,6 +1479,7 @@ export function Sketchbook() {
               {!!c.aiCorrections?.length && (
                 <details className="myNames"><summary>已随画保留 {c.aiCorrections.length} 条更正</summary>{c.aiCorrections.map((n) => <p key={n}>{n}</p>)}</details>
               )}
+              {!!c.personalMeanings?.length && <details className="myNames"><summary>我的绘画含义</summary>{c.personalMeanings.map(m => <p key={m.subject + m.meaning}>{m.subject} · {m.meaning}</p>)}</details>}
               {(c.mood || c.note) && (
                 <p className="private">
                   {c.mood && <strong>{c.mood} · </strong>}
@@ -1461,8 +1497,8 @@ export function Sketchbook() {
                 {c.wish && "当时想" + c.wish + "。"}
               </p>
               <div className="actions">
-                {new Date(c.id).toLocaleDateString("zh-CN")}
-                {localPage() && <button type="button" onClick={() => resumeCard(c)}>续聊这幅画</button>}
+                {day(c.id)}
+                <button type="button" onClick={() => resumeCard(c)}>{canRead ? "续聊这幅画" : "编辑手记"}</button>
                 {c.task !== undefined && (
                   <button type="button"
                     onClick={() => {
@@ -1489,7 +1525,7 @@ export function Sketchbook() {
                   删除
                 </button>
               </div>
-            </div>
+            </dialog>
           ))}
         </dialog>
       )}

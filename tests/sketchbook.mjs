@@ -75,6 +75,7 @@ try {
   await page.getByText("显示 1 / 1 幅作品").waitFor();
   await click("清空");
   const download = page.waitForEvent("download");
+  await page.locator(".backup summary").click();
   await click("导出画册备份");
   const payload = JSON.parse(readFileSync(await (await download).path(),"utf8"));
   assert.equal(payload.appVersion,JSON.parse(readFileSync("package.json","utf8")).version);
@@ -88,7 +89,14 @@ try {
   await upload({...payload,cards:[extra,{...original,title:"覆盖旧作"}]});
   await page.getByText(/已新增 1 幅，跳过 1 幅/).waitFor();
   await page.getByText("夜空 ABC",{exact:true}).first().waitFor();
+  await page.locator(".backup summary").click();
+  assert.equal(await page.locator(".album").getByText("我想留住这一天").count(),0);
   await page.screenshot({path:"test-results/sketch-book.png"});
+  await click("有手记");
+  await page.locator(".gallery button").first().click();
+  await page.locator(".album").getByText("我想留住这一天").waitFor();
+  await page.keyboard.press("Escape");
+  await search.waitFor();
   await page.keyboard.press("Escape");
   console.log("PASS search / backup / invalid batch / conflict");
   await click("再画一张");

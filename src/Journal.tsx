@@ -5,14 +5,14 @@ const moods = ["轻松", "期待", "平静", "疲惫", "烦乱", "低落"];
 export function Ink({ palette }: { palette?: Palette }) {
   if (!palette) return null;
   return (
-    <div className="inks" role="group" aria-label="画面配色">
+    <fieldset className="inks" aria-label="画面配色">
       {palette.slice(0, 4).map((p) => (
         <span key={p.name}>
           <i style={{ background: p.color }} />
           {p.name} {p.share}%
         </span>
       ))}
-    </div>
+    </fieldset>
   );
 }
 export function Reflection({
@@ -30,7 +30,7 @@ export function Reflection({
           ? "我此刻的心情（选填）"
           : card.question}
       </div>
-      <div className="tags" role="group" aria-label="自己选择心情">
+      <fieldset className="tags" aria-label="自己选择心情">
         {moods.map((m) => (
           <button type="button"
             key={m}
@@ -40,7 +40,7 @@ export function Reflection({
             {m}
           </button>
         ))}
-      </div>
+      </fieldset>
       <textarea
         aria-label="私密手记"
         value={card.note || ""}

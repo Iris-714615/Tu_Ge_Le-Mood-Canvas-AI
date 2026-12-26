@@ -256,6 +256,7 @@ export function Sketchbook() {
   const ref = useRef<HTMLCanvasElement>(null),
     file = useRef<HTMLInputElement>(null),
     archiveFile = useRef<HTMLInputElement>(null),
+    checkOnly = useRef(false),
     first = useRef<HTMLCanvasElement | null>(null);
   const history = useRef<ImageData[]>([]),
     pointer = useRef(-1),
@@ -422,6 +423,14 @@ export function Sketchbook() {
           await image.decode();
           if (image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error("image dimensions");
         }
+      }
+      if (checkOnly.current) {
+        const seen = new Set(book.map(c => c.id));
+        const existing = seen.size;
+        for (const item of valid) seen.add(item.id);
+        const fresh = seen.size - existing;
+        setArchiveNotice(`检查通过，共 ${valid.length} 幅，预计新增 ${fresh} 幅，跳过 ${valid.length - fresh} 幅。未写入画册。`);
+        return;
       }
       writing = true;
       const added = await mergeCards(valid);
@@ -1552,7 +1561,8 @@ export function Sketchbook() {
           <div className="archive-actions">
             <button type="button" onClick={() => exportBook()} disabled={!book.length || archiveBusy}>导出画册备份</button>
             {visible.length > 0 && visible.length < book.length && <button type="button" disabled={archiveBusy} onClick={() => exportBook(visible)}>仅备份筛选的 {visible.length} 幅</button>}
-            <button type="button" disabled={archiveBusy} onClick={() => archiveFile.current?.click()}>{archiveBusy ? "正在处理…" : "导入画册备份"}</button>
+            <button type="button" disabled={archiveBusy} onClick={() => { checkOnly.current = true; archiveFile.current?.click(); }}>只检查备份</button>
+            <button type="button" disabled={archiveBusy} onClick={() => { checkOnly.current = false; archiveFile.current?.click(); }}>{archiveBusy ? "正在处理…" : "导入画册备份"}</button>
             <input
               hidden
               ref={archiveFile}

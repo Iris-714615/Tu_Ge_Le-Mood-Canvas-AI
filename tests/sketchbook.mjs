@@ -101,6 +101,32 @@ try {
   const upload = async cards => page.locator('dialog input[type=file]').setInputFiles({
     name:"backup.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(cards)),
   });
+  await page.getByLabel("使用密码保护备份").check();
+  const pass = page.getByLabel("备份密码",{exact:true});
+  const phrase = "fixture-only-2026";
+  await pass.fill(phrase);
+  await page.getByLabel("确认备份密码").fill(phrase);
+  const secure = page.waitForEvent("download");
+  await click("导出画册备份");
+  const protectedFile = await secure;
+  assert.match(protectedFile.suggestedFilename(),/\.tgle$/);
+  const path = await protectedFile.path();
+  assert.equal(readFileSync(path).includes("我想留住这一天"),false);
+  const select = async action => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(action);
+    await (await chooser).setFiles(path);
+  };
+  await pass.fill("wrong-password");
+  await select("导入画册备份");
+  await page.getByText(/请填写正确的备份密码/).waitFor();
+  await pass.fill(phrase);
+  await select("只检查备份");
+  await page.getByText(/检查通过，共 1 幅，预计新增 0 幅/).waitFor();
+  await select("导入画册备份");
+  await page.getByText(/已新增 0 幅，跳过 1 幅/).waitFor();
+  await page.getByLabel("使用密码保护备份").uncheck();
+  console.log("PASS encrypted backup / password errors / preview / verified restore");
   const original = payload.cards[0];
   const extra = {...original,id:original.id-1000,title:"春风",mood:"轻松"};
   await upload({version:1,cards:[extra,{...original,last:"data:image/png;base64,YWJj"}]});

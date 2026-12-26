@@ -325,6 +325,23 @@ export function Sketchbook() {
           letter: typeof card.letter === "string" ? card.letter.slice(0, 2000) : undefined,
           task: Number.isInteger(card.task) && card.task >= 0 && card.task < tasks.length ? card.task : undefined,
           seedChange: typeof card.seedChange === "string" ? card.seedChange.slice(0, 400) : undefined,
+          palette: Array.isArray(card.palette)
+            ? card.palette
+                .filter((item): item is { color: string; name: string; share: number } =>
+                  !!item &&
+                  typeof item === "object" &&
+                  typeof item.color === "string" &&
+                  /^#[0-9a-f]{6}$/i.test(item.color) &&
+                  typeof item.name === "string" &&
+                  Number.isFinite(item.share),
+                )
+                .slice(0, 12)
+                .map((item) => ({
+                  color: item.color,
+                  name: item.name.slice(0, 40),
+                  share: Math.max(0, Math.min(100, Math.round(item.share))),
+                }))
+            : undefined,
           aiCorrections: Array.isArray(card.aiCorrections)
             ? card.aiCorrections.filter((item): item is string => typeof item === "string").slice(0, 32).map((item) => item.slice(0, 240))
             : undefined,

@@ -3,6 +3,7 @@ export type PersonalMeaning = { subject: string; meaning: string };
 export type Card = {
   id: number;
   single?: boolean;
+  starred?: boolean;
   first: string;
   last: string;
   title: string;
@@ -91,7 +92,20 @@ export async function loadBook() {
   );
 }
 export async function saveCard(c: Card) {
-  await run("readwrite", (s) => s.put(c));
+  await run("readwrite", (s) => {
+    const current = s.get(c.id);
+    current.onsuccess = () => s.put({ ...c, starred: current.result?.starred ?? c.starred });
+    return current;
+  });
+}
+export async function starCard(id: number, starred: boolean) {
+  await run("readwrite", (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (request.result) store.put({ ...request.result, starred });
+    };
+    return request;
+  });
 }
 export async function deleteCard(id: number) {
   await run("readwrite", (s) => s.delete(id));

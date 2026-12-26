@@ -2,7 +2,7 @@ import { Letter, localPage } from "./Letter";
 import { downloadArt, download as renderCard } from "./postcard";
 import { backupVolumes, maxBytes, maxCards } from "./backup";
 import { starter } from "./starter-meta";
-import { mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
+import { starCard, mergeCards, day, loadBook, saveCard, deleteCard, type Card } from "./archive";
 import { Reflection, Week, Ink } from "./Journal";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -349,6 +349,7 @@ export function Sketchbook() {
         if (card.last.length > 16 * 1024 ** 2 || (card.first && (!isRasterDataUrl(card.first) || card.first.length > 16 * 1024 ** 2))) throw new Error("invalid card");
         return {
           id: Number(card.id),
+          starred: card.starred === true,
           single: card.single === true || !card.first,
           first: typeof card.first === "string" ? card.first : "",
           last: card.last,
@@ -463,6 +464,7 @@ export function Sketchbook() {
   const visible = album ? book.filter(
     (c) => {
       if (filter && day(c.id) !== filter) return false;
+      if (kind === "收藏" && !c.starred) return false;
       if (kind === "有回信" && !c.letter) return false;
       if (kind === "有手记" && !c.note) return false;
       if (kind === "双幅" && c.single) return false;
@@ -885,6 +887,18 @@ export function Sketchbook() {
     } finally {
       Saving(false);
     }
+  }
+  async function toggleStar(item: Card) {
+    Saving(true);
+    try {
+      await starCard(item.id, !item.starred);
+      setVolumes([]);
+      if (kind === "收藏") setDetail(null);
+      await refresh();
+    } catch {
+      setDetail(null);
+      E("收藏状态没有保存，请稍后重试。");
+    } finally { Saving(false); }
   }
   async function restoreDeleted(item: Card) {
     Saving(true);
@@ -1533,7 +1547,7 @@ export function Sketchbook() {
                 {filter && <button type="button" onClick={() => F("")}>全部日期</button>}
               </div>
               <div className="gallery-filters">
-                {["全部", "双幅", "有手记", "有回信"].map(label =>
+                {["全部", "收藏", "双幅", "有手记", "有回信"].map(label =>
                   <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
@@ -1547,7 +1561,7 @@ export function Sketchbook() {
             {visible.map(c => (
               <button key={c.id} type="button" onClick={() => setDetail(c.id)}>
                 <img loading="lazy" decoding="async" src={c.last} alt="" />
-                <strong>{c.title}</strong>
+                <strong>{c.starred && "★ "}{c.title}</strong>
                 <span>{day(c.id)} · {c.single ? "单幅" : "双幅"}</span>
               </button>
             ))}
@@ -1558,6 +1572,7 @@ export function Sketchbook() {
               onCancel={e => { e.stopPropagation(); setDetail(null); }}>
               <div className="task">
                 <strong>{c.title}</strong>
+                <button type="button" aria-label="收藏作品" disabled={saving} aria-pressed={!!c.starred} onClick={() => void toggleStar(c)}>{c.starred ? "★ 已收藏" : "☆ 收藏"}</button>
                 <button type="button" aria-label="返回画册" onClick={() => setDetail(null)}><X /></button>
               </div>
               {!c.single && c.palette && (

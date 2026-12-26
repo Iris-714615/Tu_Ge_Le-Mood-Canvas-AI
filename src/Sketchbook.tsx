@@ -1369,8 +1369,10 @@ export function Sketchbook() {
                   value={search}
                   onChange={(e) => Q(e.target.value)}
                 />
+                {search && <button type="button" onClick={() => Q("")}>清空</button>}
                 {filter && <button onClick={() => F("")}>全部日期</button>}
               </div>
+              {(search || filter) && <small className="search-count">显示 {visible.length} / {book.length} 幅作品</small>}
               {!visible.length && <p>没有找到对应的作品。</p>}
             </>
           )}

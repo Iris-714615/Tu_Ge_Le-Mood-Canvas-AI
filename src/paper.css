@@ -687,6 +687,12 @@ footer {
 .find {
   flex-wrap: nowrap;
 }
+.search-count {
+  display: block;
+  margin: 6px 0 -4px;
+  letter-spacing: 0;
+  color: #587063;
+}
 .archive-actions {
   display: flex;
   flex-wrap: wrap;

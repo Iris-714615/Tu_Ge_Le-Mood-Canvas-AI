@@ -501,11 +501,7 @@ export function Sketchbook() {
   }
   function canvasData(source: HTMLCanvasElement | null) {
     if (!source) return "";
-    try {
-      return source.toDataURL("image/webp", 0.82);
-    } catch {
-      return source.toDataURL();
-    }
+    return source.toDataURL("image/png");
   }
   function saveDraft() {
     if (booting.current || !ref.current || showDraft || (!idx && !step) || (step === 2 && (saved || reopening || !card))) return;
@@ -530,7 +526,13 @@ export function Sketchbook() {
       canvas: canvasData(ref.current),
     };
     try {
-      localStorage.setItem(draftKey, JSON.stringify(payload));
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(payload));
+      } catch {
+        payload.canvas = ref.current.toDataURL("image/webp", 0.94);
+        if (payload.first && first.current) payload.first = first.current.toDataURL("image/webp", 0.94);
+        localStorage.setItem(draftKey, JSON.stringify(payload));
+      }
 
       setLastSaved(payload.savedAt);
     } catch {
@@ -651,6 +653,7 @@ export function Sketchbook() {
     C(0);
     M("");
     H("");
+    D("");
     G("");
     K(null);
     first.current = null;
@@ -807,10 +810,7 @@ export function Sketchbook() {
           return;
         }
         first.current = copy(c);
-        originalHistory.current = [
-          history.current[0],
-          history.current[pointer.current],
-        ];
+        originalHistory.current = history.current.slice(0, pointer.current + 1);
         D(obs.description);
         G(obs.guess);
         P(1);

@@ -109,6 +109,7 @@ export function Letter({
   editCorrections,
   editMeanings,
   autoRead = false,
+  onLeave,
 }: {
   card: Card;
   book: Card[];
@@ -116,6 +117,7 @@ export function Letter({
   editCorrections: (values: string[]) => void;
   editMeanings: (values: PersonalMeaning[]) => void;
   autoRead?: boolean;
+  onLeave?: () => void;
 }) {
   const [mode, setMode] = useState<Mode>("listen"),
     [story, setStory] = useState(""),
@@ -135,6 +137,7 @@ export function Letter({
   const [meaningChoice, setMeaningChoice] = useState("");
   const [explorePrompt, setExplorePrompt] = useState<PsychologyCard | null>(null);
   const [feedback, setFeedback] = useState("");
+  const copyTimer = useRef<number | undefined>(undefined);
   const [copyNotice, setCopyNotice] = useState("");
   const [look, setLook] = useState(false);
   const [ratings, setRatings] = useState<ReplyRatings>({});
@@ -177,11 +180,11 @@ export function Letter({
     /自杀|想死|结束生命|不想活|伤害自己|割腕|轻生|了结自己|活不下去|自残|跳楼|吞药|杀了他|杀了她|去死了/.test(
       (story + " " + card.title).replace(/[\s，。！？、…,.!?]/g, ""),
     );
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => { abort.current?.abort(); window.clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
     if (!prev) return;
     responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [prev?.id]);
+  }, [prev]);
   function focusStory() {
     input.current?.focus({ preventScroll: true });
     input.current?.scrollIntoView({ block: "center" });
@@ -193,12 +196,14 @@ export function Letter({
     } catch {
       setCopyNotice("当前浏览器不允许复制，请长按回信文字选择复制");
     }
-    window.setTimeout(() => setCopyNotice(""), 2800);
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopyNotice(""), 2800);
   }
   function reset() {
     abort.current?.abort();
     pairDraft.current = "";
     setThread([]);
+    setCopyNotice("");
     setNames([]);
     setFeedback("");
     setLook(false);
@@ -346,7 +351,7 @@ export function Letter({
       setBusy(false);
     }
   }
-  // The explicit completion button is the start of the reading journey. Reopening a
+  // The explicit invitation button is the start of the reading journey. Reopening a
   // saved drawing never sends automatically. Delay one tick for React StrictMode.
   if (initialRead.current === null) initialRead.current = () => { void send(); };
   useEffect(() => {
@@ -385,13 +390,18 @@ export function Letter({
           <MessageCircle /> 本机 AI · 看画回信
         </span>
         {thread.length > 0 && <button type="button" onClick={reset}>清空对话</button>}
+        {onLeave && <button type="button" onClick={() => {
+          if ((thread.length || story || meaningSubject || meaningText) && !confirm("返回后将清空本次对话和未发送的文字。已选入的回信会保留。")) return;
+          abort.current?.abort();
+          onLeave();
+        }}>返回手记</button>}
       </div>
       {!prev && (
         <div className="first-read-preview" aria-live="polite">
           <strong>{busy ? "这幅画正在被认真阅读" : error ? "画已经完成，回信可以稍后再取" : "先看看你画下的这一刻"}</strong>
           <p>{card.desc}</p>
           {card.palette?.length ? <div className="ink-palette">{card.palette.filter((ink, i) => i === 0 || ink.share >= 5).slice(0, 4).map((ink) => <span key={ink.name}><i style={{ background: ink.color }} />{ink.name}</span>)}</div> : null}
-          <small>这是从画面像素得到的即时观察。AI 还会看具体形状、位置和细节。</small>
+          <small>以上为本机像素分析，画的含义由你决定。</small>
         </div>
       )}
       {thread.length > 1 && (
@@ -649,7 +659,7 @@ export function Letter({
         <details className="personal-meaning">
           <summary>我的绘画含义 {card.personalMeanings?.length ? `· ${card.personalMeanings.length} 条` : "· 可选"}</summary>
           <p>比如你觉得某种颜色或物件代表一段特别的记忆。只有你亲自写下并存入画册，才会保留。</p>
-          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={`${m.subject}-${i}`}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(""); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>移除</button></div>)}
+          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={JSON.stringify([m.subject, m.meaning])}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(""); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>移除</button></div>)}
           {(card.personalMeanings || []).length < 3 && <div className="meaning-fields">
             <label>颜色、图形或物件<input maxLength={24} value={meaningSubject} onChange={(e) => setMeaningSubject(e.target.value)} placeholder="例如：蓝色" /></label>
             <label>它对我意味着<textarea maxLength={100} rows={2} value={meaningText} onChange={(e) => setMeaningText(e.target.value)} placeholder="只写你愿意记下的含义" /></label>

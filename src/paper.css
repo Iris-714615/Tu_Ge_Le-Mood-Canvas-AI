@@ -1606,3 +1606,8 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 }
 
 .album::backdrop, .entry::backdrop { background: #16352ce8; }
+
+.invite { margin-top: 20px; padding: 18px; border-radius: 18px; border: 1px solid #d5decb; background: #f0f3e7; }
+.invite p { margin: 5px 0 12px; font-size: 14px; line-height: 1.6; }
+.invite button { color: white; background: #235d48; padding: 10px 16px; font-size: 15px; }
+.letter .letter-head { flex-wrap: wrap; }

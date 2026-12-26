@@ -121,6 +121,29 @@ try {
   await button("回到起初").waitFor();
   await fits();
   console.log("PASS double draft / replay / original");
+  let requests = 0;
+  let body;
+  await page.route("http://127.0.0.1:17863/read", route => {
+    requests++;
+    body = route.request().postDataJSON();
+    return route.fulfill({status:503,headers:{"Access-Control-Allow-Origin":"*"},body:"{}"});
+  });
+  await page.goto("http://localhost:5173/");
+  await button("画一幅").waitFor();
+  await stroke();
+  await click("看看我的画");
+  await page.getByLabel("私密手记").fill("仅自己可见");
+  await button("邀请本机 AI 读画").waitFor();
+  assert.equal(requests,0);
+  await click("邀请本机 AI 读画");
+  await page.getByText(/本机 AI 暂时不可用/).waitFor();
+  assert.equal(requests,1);
+  assert.ok(body.image);
+  assert.ok(!JSON.stringify(body).includes("仅自己可见"));
+  await fits();
+  await click("返回手记");
+  assert.equal(await page.getByLabel("私密手记").inputValue(),"仅自己可见");
+  console.log("PASS opt-in / no journal leakage / simulated unavailable AI");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

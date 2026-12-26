@@ -260,6 +260,7 @@ export function Sketchbook() {
   const [focused, setFocused] = useState(false);
   const [single, setSingle] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [reading, setReading] = useState(false);
   const [canRead, setCanRead] = useState(false);
   const tone = useRef("");
   const [filter, F] = useState(""),
@@ -604,6 +605,7 @@ export function Sketchbook() {
   function start(i: number) {
     if (!booting.current) clearDraft();
     setFocused(false);
+    setReading(false);
     setReopening(false);
     const p = ctx();
     p.fillStyle = "white";
@@ -852,6 +854,7 @@ export function Sketchbook() {
   function resumeCard(c: Card) {
     if (!discard()) return;
     clearDraft();
+    setReading(canRead);
     setReopening(true);
     K({ ...c });
     setSingle(!!c.single);
@@ -929,19 +932,19 @@ export function Sketchbook() {
           我的画册 {book.length || ""}
         </button>
       </header>
-      <main className={focused && step < 2 ? "focused" : step === 2 && localPage() ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      <main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
             {step === 0
-              ? canRead ? "1 分钟 · 画下此刻" : "01  /  画下此刻"
+              ? "画下此刻"
               : step === 1
-                ? "02  /  添上期待"
+                ? "添上期待"
                 : single
                   ? "完成  /  今天的画"
                   : "完成  /  今天的两格画"}
           </small>
-          {step === 2 && localPage() ? (
+          {step === 2 && reading ? (
             <h1 className="readerTitle">
               {reopening ? "又见到这幅画，" : "这幅画，"}<em>{reopening ? "听你说。" : "一起读。"}</em>
             </h1>
@@ -966,9 +969,9 @@ export function Sketchbook() {
               </em>
             </h1>
           )}
-          {step === 2 && localPage() ? null : !step ? (
+          {step === 2 && reading ? null : !step ? (
             <p>
-              {canRead ? "随手画今天的心情或一个瞬间，AI 会看你画的细节，也听你说这幅画的故事。" : "不用会画。随手涂几笔，给今天留一句手记。"}
+              {canRead ? "先画下今天的一个瞬间。画完可以写手记，也可以邀请本机 AI 一起读画。" : "不用会画。随手涂几笔，给今天留一句手记。"}
               {canRead && <span className="journey-reassure">不用会画 · 不用注册 · 画和故事留在本机</span>}
             </p>
           ) : (
@@ -997,7 +1000,7 @@ export function Sketchbook() {
             </>
           )}
           {step === 2 && card ? (
-            localPage() ? (
+            reading ? (
                 <Letter
                   key={card.id}
                   card={card}
@@ -1006,9 +1009,17 @@ export function Sketchbook() {
                   editCorrections={(values) => K((old) => old ? { ...old, aiCorrections: values } : old)}
                   editMeanings={(values) => K((old) => old ? { ...old, personalMeanings: values } : old)}
                   autoRead={!reopening}
+                  onLeave={() => setReading(false)}
                 />
               ) : (
-                <Reflection card={card} edit={K} />
+                <>
+                  <Reflection card={card} edit={K} />
+                  {canRead && <div className="invite">
+                    <strong>想听听这幅画的回信吗？</strong>
+                    <p>点击后，画作、标题、心情和愿望会发给本机读画服务。私密手记留在画册里。</p>
+                    <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>邀请本机 AI 读画 <ArrowRight /></button>
+                  </div>}
+                </>
               )
           ) : step === 1 ? (
             <div className="wishes">
@@ -1216,7 +1227,7 @@ export function Sketchbook() {
                   </button>
                 </div>
               )}
-              <p className="canvas-finish-hint">{!canRead ? "" : step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
+              <p className="canvas-finish-hint">{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
               <div className="actions">
                 {!step ? (
                   <button type="button"
@@ -1266,6 +1277,7 @@ export function Sketchbook() {
                   />
                   {!reopening && <button type="button"
                     onClick={() => {
+                      setReading(false);
                       P(single ? 0 : 1);
                       window.scrollTo(0, 0);
                     }}
@@ -1279,7 +1291,7 @@ export function Sketchbook() {
                 ) : (
                   <Compare card={card} />
                 )}
-                {localPage() ? (
+                {reading ? (
                   <>
                     <div className="artline">
                       {card.single ? card.desc : "拖动滑块，看看前后变化。"}

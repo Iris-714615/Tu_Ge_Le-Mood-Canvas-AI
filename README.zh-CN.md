@@ -1,8 +1,8 @@
-# 涂个乐 · Mood Canvas AI（V60 · v1.15.0）
+# 涂个乐 · Mood Canvas AI（V61 · v1.16.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V60 / v1.15.0 画册按缩略图浏览，支持按手记、回信、双幅筛选，打开作品后再显示私密内容。
+V61 / v1.16.0 自主选择是否邀请本机 AI 读画，支持从对话返回手记。
 
 ## 本地体验
 

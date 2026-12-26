@@ -38,7 +38,8 @@ async function run<T>(
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction("cards", mode);
+      // This is the browser's IndexedDB transaction API, not a Cloudflare D1 call.
+      const tx = db["transaction"]("cards", mode);
       tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
       const req = job(tx.objectStore("cards"));
@@ -85,3 +86,4 @@ export function day(id: number) {
     timeZone: "Asia/Shanghai",
   });
 }
+

@@ -92,6 +92,22 @@ const paths = [
 ];
 const width = 1080,
   height = 720;
+const draftKey = "tugele-drawing-draft-v1";
+type DrawingDraft = {
+  version: 1;
+  savedAt: number;
+  task: number;
+  step: 0 | 1;
+  single: boolean;
+  color: number;
+  size: number;
+  wish: number;
+  title: string;
+  desc: string;
+  seed: string;
+  first: string;
+  canvas: string;
+};
 function copy(c: HTMLCanvasElement) {
   const a = document.createElement("canvas");
   a.width = width;
@@ -231,6 +247,7 @@ function Compare({ card }: { card: Card }) {
 export function Sketchbook() {
   const ref = useRef<HTMLCanvasElement>(null),
     file = useRef<HTMLInputElement>(null),
+    archiveFile = useRef<HTMLInputElement>(null),
     first = useRef<HTMLCanvasElement | null>(null);
   const history = useRef<ImageData[]>([]),
     pointer = useRef(-1),
@@ -256,6 +273,54 @@ export function Sketchbook() {
       else M(message);
     }
   }
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+  function exportBook() {
+    try {
+      const payload = JSON.stringify({ version: 1, exportedAt: Date.now(), cards: book });
+      downloadBlob(new Blob([payload], { type: "application/json" }), `涂个乐-画册-${day(Date.now())}.json`);
+      E("");
+    } catch {
+      E("画册备份失败，请稍后重试。");
+    }
+  }
+  async function importBook(fileToImport: File) {
+    try {
+      if (fileToImport.size > 32 * 1024 ** 2) throw new Error("too large");
+      const parsed = JSON.parse(await fileToImport.text()) as { version?: number; cards?: unknown };
+      const cards = Array.isArray(parsed) ? parsed : parsed.cards;
+      const isRasterDataUrl = (value: unknown): value is string => typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value);
+      if (!Array.isArray(cards) || cards.length > 200) throw new Error("invalid archive");
+      const valid = cards.map((value) => {
+        if (!value || typeof value !== "object") throw new Error("invalid card");
+        const card = value as Partial<Card>;
+        if (!Number.isFinite(card.id) || !isRasterDataUrl(card.last)) throw new Error("invalid card");
+        if (card.first && !isRasterDataUrl(card.first)) throw new Error("invalid card");
+        return {
+          ...card,
+          id: Number(card.id),
+          first: typeof card.first === "string" ? card.first : "",
+          last: card.last,
+          title: typeof card.title === "string" ? card.title.slice(0, 80) : "未命名画作",
+          change: typeof card.change === "string" ? card.change.slice(0, 400) : "",
+          desc: typeof card.desc === "string" ? card.desc.slice(0, 400) : "",
+        } as Card;
+      });
+      for (const card of valid) await saveCard(card);
+      await refresh();
+      E("");
+    } catch {
+      E("备份文件无效或过大。请使用涂个乐导出的 JSON 文件。");
+    }
+  }
   async function refresh() {
     try {
       B(await loadBook());
@@ -279,6 +344,11 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
+  const [draft, setDraft] = useState<DrawingDraft | null>(null);
+  const [showDraft, setShowDraft] = useState(false);
+  const [lastSaved, setLastSaved] = useState(0);
+  const draftTimer = useRef<number | null>(null);
+  const booting = useRef(true);
   const visible = book.filter(
     (c) =>
       (!filter || day(c.id) === filter) &&
@@ -286,6 +356,114 @@ export function Sketchbook() {
   );
   const ctx = () =>
     ref.current!.getContext("2d", { willReadFrequently: true })!;
+  function clearDraft() {
+    if (draftTimer.current) {
+      window.clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+    }
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // Storage is optional. The drawing itself remains usable when unavailable.
+    }
+    setDraft(null);
+    setShowDraft(false);
+    setLastSaved(0);
+  }
+  function canvasData(source: HTMLCanvasElement | null) {
+    if (!source) return "";
+    try {
+      return source.toDataURL("image/webp", 0.82);
+    } catch {
+      return source.toDataURL();
+    }
+  }
+  function saveDraft() {
+    if (booting.current || !ref.current || !idx || step > 1) return;
+    const seed = document.createElement("canvas");
+    seed.width = width;
+    seed.height = height;
+    if (startInk.current) seed.getContext("2d")!.putImageData(startInk.current, 0, 0);
+    const payload: DrawingDraft = {
+      version: 1,
+      savedAt: Date.now(),
+      task,
+      step: step as 0 | 1,
+      single,
+      color: col,
+      size,
+      wish,
+      title,
+      desc,
+      seed: canvasData(seed),
+      first: canvasData(first.current),
+      canvas: canvasData(ref.current),
+    };
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(payload));
+      setDraft(payload);
+      setLastSaved(payload.savedAt);
+    } catch {
+      // A full local store should never interrupt drawing.
+    }
+  }
+  function scheduleDraft() {
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(saveDraft, 260);
+  }
+  function loadCanvasData(data: string) {
+    return new Promise<HTMLCanvasElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d")!.drawImage(image, 0, 0, width, height);
+        resolve(canvas);
+      };
+      image.onerror = () => reject(new Error("invalid draft image"));
+      image.src = data;
+    });
+  }
+  async function restoreDraft(saved: DrawingDraft) {
+    if (!ref.current) return;
+    try {
+      const [canvas, seed, firstImage] = await Promise.all([
+        loadCanvasData(saved.canvas),
+        saved.seed ? loadCanvasData(saved.seed) : Promise.resolve(null),
+        saved.first ? loadCanvasData(saved.first) : Promise.resolve(null),
+      ]);
+      const context = ctx();
+      context.clearRect(0, 0, width, height);
+      context.drawImage(canvas, 0, 0);
+      if (seed) startInk.current = seed.getContext("2d")!.getImageData(0, 0, width, height);
+      first.current = firstImage ? copy(firstImage) : null;
+      history.current = [];
+      pointer.current = -1;
+      savePoint(true);
+      if (saved.step === 1 && firstImage) {
+        originalHistory.current = [
+          firstImage.getContext("2d")!.getImageData(0, 0, width, height),
+          context.getImageData(0, 0, width, height),
+        ];
+      }
+      setSingle(saved.single);
+      T(saved.task);
+      P(saved.step);
+      C(saved.color);
+      S(saved.size);
+      W(saved.wish);
+      H(saved.title);
+      D(saved.desc);
+      M("");
+      setDraft(saved);
+      setShowDraft(false);
+      setLastSaved(saved.savedAt);
+      window.scrollTo(0, 0);
+    } catch {
+      clearDraft();
+    }
+  }
   function savePoint(reset = false) {
     const stack = reset ? [] : history.current.slice(0, pointer.current + 1);
     stack.push(ctx().getImageData(0, 0, width, height));
@@ -304,6 +482,7 @@ export function Sketchbook() {
     }
   }
   function start(i: number) {
+    if (!booting.current) clearDraft();
     setReopening(false);
     const p = ctx();
     p.fillStyle = "white";
@@ -326,11 +505,39 @@ export function Sketchbook() {
     K(null);
     first.current = null;
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialize the drawing surface once per page
   useEffect(() => {
     setCanRead(localPage());
     const variant = new URLSearchParams(location.search).get("variant");
     setSingle(variant === "single" || (localPage() && variant !== "double"));
     start(0);
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<DrawingDraft>;
+        if (
+          saved.version === 1 &&
+          (saved.step === 0 || saved.step === 1) &&
+          Number.isFinite(saved.task) &&
+          typeof saved.single === "boolean" &&
+          Number.isFinite(saved.color) &&
+          Number.isFinite(saved.size) &&
+          Number.isFinite(saved.wish) &&
+          Number.isFinite(saved.savedAt) &&
+          Date.now() - Number(saved.savedAt) < 1000 * 60 * 60 * 24 * 7 &&
+          typeof saved.canvas === "string" &&
+          saved.canvas.startsWith("data:image/")
+        ) {
+          setDraft(saved as DrawingDraft);
+          setShowDraft(true);
+          setLastSaved(Number(saved.savedAt));
+        }
+        else localStorage.removeItem(draftKey);
+      }
+    } catch {
+      localStorage.removeItem(draftKey);
+    }
+    booting.current = false;
     void refresh();
     const update = () => {
       void refresh();
@@ -338,6 +545,16 @@ export function Sketchbook() {
     window.addEventListener("focus", update);
     return () => window.removeEventListener("focus", update);
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the save callback is intentionally refreshed with drawing state
+  useEffect(() => {
+    if (idx && step < 2) scheduleDraft();
+    const persist = () => saveDraft();
+    window.addEventListener("pagehide", persist);
+    return () => {
+      if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [idx, step, task, single, col, size, wish, title, desc]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [
@@ -428,6 +645,7 @@ export function Sketchbook() {
             desc: obs.description,
             change: obs.guess ? "简笔画候选 · " + obs.guess : obs.question,
           });
+          clearDraft();
           P(2);
           M("");
           return;
@@ -470,6 +688,7 @@ export function Sketchbook() {
           first: first.current!.toDataURL(),
           last: c.toDataURL(),
         });
+        clearDraft();
         P(2);
         M("");
       }
@@ -492,6 +711,7 @@ export function Sketchbook() {
     try {
       if (remove) await deleteCard(c.id);
       else await saveCard(c);
+      if (!remove) clearDraft();
       await refresh();
       M("");
     } catch {
@@ -711,6 +931,18 @@ export function Sketchbook() {
             </div>
           )}
           {step === 0 && canRead && <div className="canvas-nudge">{idx ? "可以继续添几笔，也可以现在完成。" : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。"}</div>}
+          {draft && showDraft && step < 2 && (
+            <div className="draft-recovery" role="status">
+              <div>
+                <strong>发现一幅未完成的画</strong>
+                <span>上次自动保存在本机 · {new Date(draft.savedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+              </div>
+              <div>
+                <button type="button" onClick={() => void restoreDraft(draft)}>恢复</button>
+                <button type="button" onClick={clearDraft}>放弃</button>
+              </div>
+            </div>
+          )}
           <div hidden={step === 2} className="page">
             <canvas
               ref={ref}
@@ -823,7 +1055,7 @@ export function Sketchbook() {
                   </button>
                 </div>
               )}
-              {canRead && <p className="canvas-finish-hint">{step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}</p>}
+              {canRead && <p className="canvas-finish-hint">{step ? "完成后，AI 会自动看两幅画的变化。" : single ? "完成后直接收到 AI 的读画反馈，想说的话可以稍后再补。" : "完成第一幅后，再添一笔看看变化。"}{lastSaved > 0 && <span className="draft-saved"> · ✓ 已保存在本机</span>}</p>}
               <div className="actions">
                 {!step ? (
                   <button
@@ -1007,6 +1239,21 @@ export function Sketchbook() {
             </button>
           </div>
           <p>只保存在当前浏览器。清除网站数据前请先导出。</p>
+          <div className="archive-actions">
+            <button type="button" onClick={exportBook} disabled={!book.length}>导出画册备份</button>
+            <button type="button" onClick={() => archiveFile.current?.click()}>导入画册备份</button>
+            <input
+              hidden
+              ref={archiveFile}
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => {
+                const selectedFile = event.target.files?.[0];
+                event.target.value = "";
+                if (selectedFile) void importBook(selectedFile);
+              }}
+            />
+          </div>
           {archiveError && <output>{archiveError}</output>}
           {!!book.length && (
             <>
@@ -1093,3 +1340,4 @@ export function Sketchbook() {
     </>
   );
 }
+

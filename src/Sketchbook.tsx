@@ -267,6 +267,7 @@ export function Sketchbook() {
   const [focused, setFocused] = useState(false);
   const [single, setSingle] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [shareContext, setShareContext] = useState(false);
   const [reading, setReading] = useState(false);
   const [canRead, setCanRead] = useState(false);
   const tone = useRef("");
@@ -713,6 +714,7 @@ export function Sketchbook() {
   function start(i: number) {
     if (!booting.current) clearDraft();
     setFocused(false);
+    setShareContext(false);
     setReading(false);
     setReopening(false);
     const p = ctx();
@@ -1037,7 +1039,8 @@ export function Sketchbook() {
     if (!discard()) return;
     clearDraft();
     setFocused(false);
-    setReading(canRead);
+    setReading(false);
+    setShareContext(false);
     setReopening(true);
     K({ ...c });
     setSingle(!!c.single);
@@ -1192,7 +1195,8 @@ export function Sketchbook() {
                   edit={(value) => K((old) => old ? { ...old, letter: value } : old)}
                   editCorrections={(values) => K((old) => old ? { ...old, aiCorrections: values } : old)}
                   editMeanings={(values) => K((old) => old ? { ...old, personalMeanings: values } : old)}
-                  autoRead={!reopening}
+                  autoRead
+                  shareContext={shareContext}
                   onLeave={() => setReading(false)}
                 />
               ) : (
@@ -1200,7 +1204,8 @@ export function Sketchbook() {
                   <Reflection card={card} edit={K} />
                   {canRead && <div className="invite">
                     <strong>想听听这幅画的回信吗？</strong>
-                    <p>点击后，画作、标题、心情和愿望会发给本机读画服务。私密手记留在画册里。</p>
+                    <p>本机服务会收到画面、笔迹摘要和已保留的更正。私密手记始终留在画册里。</p>
+                    <label><input type="checkbox" checked={shareContext} onChange={e => setShareContext(e.target.checked)} /> 同时附上标题、心情和愿望</label>
                     <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>邀请本机 AI 读画 <ArrowRight /></button>
                   </div>}
                 </>
@@ -1765,7 +1770,7 @@ export function Sketchbook() {
               <div className="actions">
                 {exportsFor(c)}
                 {day(c.id)}
-                <button type="button" onClick={() => resumeCard(c)}>{canRead ? "续聊这幅画" : "编辑手记"}</button>
+                <button type="button" onClick={() => resumeCard(c)}>编辑手记</button>
                 <button type="button" disabled={busy} onClick={() => void forkDrawing(c)}>画个副本</button>
                 {c.task !== undefined && (
                   <button type="button"

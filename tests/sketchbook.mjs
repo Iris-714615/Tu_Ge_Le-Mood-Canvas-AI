@@ -230,17 +230,26 @@ try {
   await stroke();
   await click("看看我的画");
   await page.getByLabel("私密手记").fill("仅自己可见");
+  await page.getByLabel("编辑标题").fill("云和海");
+  await click("期待");
   await button("邀请本机 AI 读画").waitFor();
   assert.equal(requests,0);
   await click("邀请本机 AI 读画");
   await page.getByText(/本机 AI 暂时不可用/).waitFor();
   assert.equal(requests,1);
   assert.ok(body.image);
+  for (const key of ["title","mood","wish","note"]) assert.ok(!(key in body));
   assert.ok(!JSON.stringify(body).includes("仅自己可见"));
   await fits();
   await click("返回手记");
   assert.equal(await page.getByLabel("私密手记").inputValue(),"仅自己可见");
-  console.log("PASS opt-in / no journal leakage / simulated unavailable AI");
+  await page.getByLabel("同时附上标题、心情和愿望").check();
+  await click("邀请本机 AI 读画");
+  await page.getByText(/本机 AI 暂时不可用/).waitFor();
+  assert.equal(body.title,"云和海");
+  assert.equal(body.mood,"期待");
+  assert.ok(!JSON.stringify(body).includes("仅自己可见"));
+  console.log("PASS opt-in / optional context / no journal leakage / simulated unavailable AI");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

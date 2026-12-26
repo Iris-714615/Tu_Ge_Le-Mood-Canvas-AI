@@ -1655,3 +1655,6 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .tools button[aria-label="形状工具"][aria-pressed=true] { background: #225b47; color: white; }
 .tools > div { flex-wrap: wrap; }
+
+.invite label { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 12px; min-height: 40px; font-size: 14px; }
+.invite input { width: 18px; height: 18px; accent-color: #225b47; }

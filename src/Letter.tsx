@@ -108,6 +108,7 @@ export function Letter({
   edit,
   editCorrections,
   editMeanings,
+  shareContext = false,
   autoRead = false,
   onLeave,
 }: {
@@ -116,6 +117,7 @@ export function Letter({
   edit: (value: string) => void;
   editCorrections: (values: string[]) => void;
   editMeanings: (values: PersonalMeaning[]) => void;
+  shareContext?: boolean;
   autoRead?: boolean;
   onLeave?: () => void;
 }) {
@@ -254,9 +256,7 @@ export function Letter({
         mode: retry ? prev?.mode || mode : mode,
         story: words,
         replyDepth: words.length >= 22 && retry !== "visual" ? "full" : "brief",
-        title: card.title,
-        mood: card.mood,
-        wish: card.wish,
+        ...(shareContext ? { title: card.title.slice(0, 40), mood: card.mood?.slice(0, 20), wish: card.wish?.slice(0, 30) } : {}),
         seed: seeds[card.task ?? 3] || "",
         seedChange: card.seedChange || "",
         delta: card.single ? "" : card.change,
@@ -352,7 +352,7 @@ export function Letter({
     }
   }
   // The explicit invitation button is the start of the reading journey. Reopening a
-  // saved drawing never sends automatically. Delay one tick for React StrictMode.
+  // saved drawing requires the same invitation. Delay one tick for React StrictMode.
   if (initialRead.current === null) initialRead.current = () => { void send(); };
   useEffect(() => {
     if (!autoRead || didAutoRead.current) return;

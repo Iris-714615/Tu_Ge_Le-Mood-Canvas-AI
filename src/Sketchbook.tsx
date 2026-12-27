@@ -1286,7 +1286,7 @@ export function Sketchbook() {
               setFocused(!focused);
               window.scrollTo(0, 0);
             }}>{focused ? <Minimize2 /> : <Maximize2 />}{focused ? "退出专注" : "专注绘画"}</button>
-            <button type="button" aria-label="查看键盘快捷键" onClick={() => setShortcuts(true)}>快捷键</button>
+            <button type="button" aria-label="查看键盘快捷键" aria-keyshortcuts="?" onClick={() => setShortcuts(true)}>快捷键</button>
           </div>}
           {step < 2 && (
             <div className="task">

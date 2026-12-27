@@ -349,6 +349,7 @@ export function Sketchbook() {
   const [deleted, setDeleted] = useState<Card | null>(null);
   const [requested, setRequested] = useState<Set<number>>(new Set());
   const [storageEstimate, setStorageEstimate] = useState<{ usage: number; quota: number } | null>(null);
+  const [storagePersisted, setStoragePersisted] = useState(false);
   const [volumeLabel, setVolumeLabel] = useState("");
   const [volumes, setVolumes] = useState<Blob[]>([]);
   const [protect, setProtect] = useState(false);
@@ -541,6 +542,16 @@ export function Sketchbook() {
     });
     return () => { active = false; };
   }, [album]);
+  useEffect(() => {
+    if (!navigator.storage?.persisted) return;
+    void navigator.storage.persisted().then(setStoragePersisted);
+  }, []);
+  async function requestPersistentStorage() {
+    if (!navigator.storage?.persist) return M("当前浏览器不支持持久化存储。");
+    const granted = await navigator.storage.persist();
+    setStoragePersisted(granted);
+    M(granted ? "已请求浏览器保护本机画册。" : "浏览器暂未授予持久化存储，请定期导出备份。");
+  }
   const prior = book.find((i) => i.id === card?.id);
   const saved =
     !!prior &&
@@ -1695,6 +1706,7 @@ export function Sketchbook() {
           <label><input type="checkbox" checked={highContrast} onChange={e => setHighContrast(e.target.checked)} /> 高对比度焦点</label>
           <label><input type="checkbox" checked={darkPaper} onChange={e => setDarkPaper(e.target.checked)} /> 深色纸张</label>
           <label><input type="checkbox" checked={reduceMotion} onChange={e => setReduceMotion(e.target.checked)} /> 减少动态效果</label>
+          <button type="button" onClick={() => void requestPersistentStorage()}>{storagePersisted ? "本机画册已请求保护" : "请求保护本机画册"}</button>
           <p className="muted">偏好只保存在当前浏览器，不会进入画册备份。</p>
         </dialog>
       )}

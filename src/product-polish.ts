@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.117.0", title: "add backup integrity note" },
   { version: "2.116.0", title: "improve undo affordance" },
   { version: "2.115.0", title: "improve drawing tool labels" },
   { version: "2.114.0", title: "improve focus mode copy" },

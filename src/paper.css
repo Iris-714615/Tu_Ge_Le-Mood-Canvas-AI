@@ -1681,3 +1681,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 @media print { #root > header, #root > main, #root > footer, #root > dialog.album { display: none; } #root > dialog.entry[open] { display: block; position: static; width: 100%; max-width: none; border: 0; box-shadow: none; } dialog.entry[open]::backdrop { display: none; } dialog.entry[open] .actions, dialog.entry[open] .task button, dialog.entry[open] .browse { display: none; } }
 
 .offline-note { width: min(88%, 1160px); margin: 10px auto -20px; padding: 8px 12px; border-radius: 10px; background: #edf2e5; color: #385f4e; font-size: 13px; }
+
+@supports (padding: env(safe-area-inset-bottom)) { .actions { padding-bottom: env(safe-area-inset-bottom); } footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); } }

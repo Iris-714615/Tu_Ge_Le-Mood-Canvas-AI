@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.81.0", title: "respect mobile safe areas" },
   { version: "2.80.0", title: "describe the drawing canvas" },
   { version: "2.79.0", title: "support stylus pressure" },
   { version: "2.78.0", title: "share a drawing summary" },

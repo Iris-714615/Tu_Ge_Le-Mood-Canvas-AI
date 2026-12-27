@@ -276,6 +276,7 @@ export function Sketchbook() {
     [search, Q] = useState(""),
     [archiveError, E] = useState(""),
     [archiveNotice, setArchiveNotice] = useState(""),
+    [offline, setOffline] = useState(typeof navigator !== "undefined" && !navigator.onLine),
     [archiveBusy, setArchiveBusy] = useState(false),
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);

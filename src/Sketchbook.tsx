@@ -454,7 +454,8 @@ export function Sketchbook() {
         } as Card;
       });
       // Decode sequentially so a large archive never needs every bitmap in memory.
-      for (const card of valid) {
+      for (const [index, card] of valid.entries()) {
+        setArchiveNotice(`正在校验第 ${index + 1} / ${valid.length} 幅…`);
         for (const url of [card.first, card.last]) {
           if (!url) continue;
           const image = new Image();

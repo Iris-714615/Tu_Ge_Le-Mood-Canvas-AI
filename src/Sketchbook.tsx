@@ -1683,7 +1683,7 @@ export function Sketchbook() {
             </button>
           </div>
           <details className="backup"><summary>备份与恢复</summary>
-          <p>备份含私密手记、回信和画作。导入时跳过同编号作品。</p>
+          <p role="note">备份含私密手记、回信和画作。导入时跳过同编号作品。</p>
           <fieldset className="protection" disabled={archiveBusy}>
             <label><input type="checkbox" checked={protect} onChange={e => {
               resetSecret(); setProtect(e.target.checked); setVolumes([]); E(""); setArchiveNotice("");

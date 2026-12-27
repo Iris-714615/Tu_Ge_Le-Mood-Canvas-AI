@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.86.0", title: "clarify backup limits" },
   { version: "2.85.0", title: "improve empty gallery guidance" },
   { version: "2.84.0", title: "keep private fields non-autocomplete" },
   { version: "2.83.0", title: "announce saved note changes" },

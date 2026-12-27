@@ -343,6 +343,7 @@ export function Sketchbook() {
   }
   const [deleted, setDeleted] = useState<Card | null>(null);
   const [requested, setRequested] = useState<Set<number>>(new Set());
+  const [storageEstimate, setStorageEstimate] = useState<{ usage: number; quota: number } | null>(null);
   const [volumeLabel, setVolumeLabel] = useState("");
   const [volumes, setVolumes] = useState<Blob[]>([]);
   const [protect, setProtect] = useState(false);
@@ -526,6 +527,14 @@ export function Sketchbook() {
     return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offlineEvent); };
   }, []);
   useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); setPassword(""); setRepeat(""); setProtect(false); } }, [album]);
+  useEffect(() => {
+    if (!album || !navigator.storage?.estimate) return;
+    let active = true;
+    void navigator.storage.estimate().then(value => {
+      if (active && typeof value.usage === "number" && typeof value.quota === "number") setStorageEstimate({ usage: value.usage, quota: value.quota });
+    });
+    return () => { active = false; };
+  }, [album]);
   const prior = book.find((i) => i.id === card?.id);
   const saved =
     !!prior &&
@@ -1698,6 +1707,7 @@ export function Sketchbook() {
           </div>
           <details className="backup"><summary>备份与恢复</summary>
           <p role="note">备份含私密手记、回信和画作。导入时跳过同编号作品。</p>
+          {storageEstimate && <small role="status">本机存储约 {Math.round(storageEstimate.usage / 1024 / 1024)} MB / {Math.round(storageEstimate.quota / 1024 / 1024)} MB 已使用</small>}
           <fieldset className="protection" disabled={archiveBusy}>
             <label><input type="checkbox" checked={protect} onChange={e => {
               resetSecret(); setProtect(e.target.checked); setVolumes([]); E(""); setArchiveNotice("");

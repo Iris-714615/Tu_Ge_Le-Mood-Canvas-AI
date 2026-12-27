@@ -1360,7 +1360,7 @@ export function Sketchbook() {
                   [x, y] = point(e);
                 origin.current = [x, y];
                 p.strokeStyle = col === colors.length ? custom : colors[col] || "white";
-                p.lineWidth = col < 0 ? rubber : size;
+                p.lineWidth = col < 0 ? rubber : size * (e.pressure > 0 ? 0.7 + e.pressure * 0.6 : 1);
                 p.lineCap = "round";
                 p.lineJoin = "round";
                 p.beginPath();

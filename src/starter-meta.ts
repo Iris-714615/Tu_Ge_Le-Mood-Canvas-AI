@@ -1,6 +1,6 @@
 export const starter = {
   "generator": "a7s-builder",
-  "version": "2.134.0",
+  "version": "2.135.0",
   "name": "tugele-2cb588255c0f",
   "source": "d3cffb1f5156a3ddc5dc98b50134fbce328d7dad"
 }

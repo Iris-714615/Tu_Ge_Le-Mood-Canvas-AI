@@ -529,6 +529,7 @@ export function Sketchbook() {
       if (kind === "有回信" && !c.letter) return false;
       if (kind === "有手记" && !c.note) return false;
       if (moodFilter && c.mood !== moodFilter) return false;
+      if (paletteFilter && c.palette?.[0]?.name !== paletteFilter) return false;
       if (kind === "单幅" && !c.single) return false;
       if (kind === "双幅" && c.single) return false;
       if (!searchTerm) return true;
@@ -559,6 +560,8 @@ export function Sketchbook() {
   }
   const position = visible.findIndex(c => c.id === detail);
   const today = day(now);
+  const paletteNames = album ? [...new Set(book.flatMap(c => (c.palette || []).slice(0, 1).map(p => p.name)))] : [];
+  const [paletteFilter, setPaletteFilter] = useState("");
   const firstDay = day(now - 6 * 86400000);
   const todayCount = album ? book.filter((c) => day(c.id) === today).length : 0;
   const recentCount = album ? book.filter((c) => c.id <= now && day(c.id) >= firstDay).length : 0;
@@ -1723,6 +1726,7 @@ export function Sketchbook() {
               </div>
               <div className="by-date">
                 <input type="date" aria-label="按日期查找" value={filter} onChange={e => F(e.target.value)} />
+                <select aria-label="按主色查找" value={paletteFilter} onChange={e => setPaletteFilter(e.target.value)}><option value="">全部主色</option>{paletteNames.map(name => <option key={name} value={name}>{name}</option>)}</select>
                 <select aria-label="按心情查找" value={moodFilter} onChange={e => setMoodFilter(e.target.value)}>
                   <option value="">全部心情</option>
                   {moods.map(m => <option key={m} value={m}>{m}</option>)}
@@ -1735,9 +1739,9 @@ export function Sketchbook() {
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
                 <button type="button" aria-pressed={titleOrder} onClick={() => { setTitleOrder(value => { localStorage.setItem("tugele-gallery-title-order", value ? "0" : "1"); return !value; }); }}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
               </div>
-              {(search || filter || moodFilter || kind !== "全部") && <div className="by-date">
+              {(search || filter || moodFilter || paletteFilter || kind !== "全部") && <div className="by-date">
                 <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>
-                <button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>重置筛选</button>
+                <button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); setPaletteFilter(""); }}>重置筛选</button>
               </div>}
               {!visible.length && <div className="empty-search"><p>没有找到对应的作品。</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>查看全部作品</button></div>}
             </>

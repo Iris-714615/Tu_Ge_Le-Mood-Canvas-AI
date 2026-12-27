@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.32.0", title: "add a today filter" },
   { version: "2.31.0", title: "keep export filenames safe" },
   { version: "2.30.0", title: "show backup storage guidance" },
   { version: "2.29.0", title: "announce import progress" },

@@ -1548,6 +1548,15 @@ main.first-journey { align-items: center; }
 .shortcuts dt { font-weight: 800; color: #245b49; }
 .shortcuts dd { margin: 0; }
 .muted { color: #64786b; font-size: 14px; }
+.preferences { max-width: 430px; width: min(92vw, 430px); }
+.preferences label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.preferences input { width: 18px; height: 18px; accent-color: #245f4b; }
+:root[data-contrast="high"] button:focus-visible, :root[data-contrast="high"] input:focus-visible, :root[data-contrast="high"] textarea:focus-visible { outline-width: 4px; outline-color: #b13a14; }
+:root[data-paper="dark"] body { background: #17221e; color: #eff6eb; }
+:root[data-paper="dark"] .page, :root[data-paper="dark"] dialog { background: #27352e; color: #eff6eb; }
+:root[data-paper="dark"] .task, :root[data-paper="dark"] .tools div + div { color: #eff6eb; }
+:root[data-paper="dark"] input, :root[data-paper="dark"] textarea, :root[data-paper="dark"] select { background: #1d2b25; color: #eff6eb; border-color: #6c8777; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { scroll-behavior: auto; transition-duration: 0.001ms; animation-duration: 0.001ms; }
 .draft-saved { white-space: normal; color: #305e48; }
 .actions { flex-wrap: wrap; }
 @media (max-width: 800px) {

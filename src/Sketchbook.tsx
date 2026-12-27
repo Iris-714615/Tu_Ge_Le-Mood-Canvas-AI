@@ -8,6 +8,7 @@ import { Reflection, Week, Ink } from "./Journal";
 import { useEffect, useRef, useState } from "react";
 import {
   Shapes, Maximize2, Minimize2,
+  Settings2,
   BookOpen,
   ArrowRight,
   Undo2,
@@ -281,6 +282,18 @@ export function Sketchbook() {
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [highContrast, setHighContrast] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem("tugele-high-contrast") === "1");
+  const [darkPaper, setDarkPaper] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem("tugele-dark-paper") === "1");
+  const [reduceMotion, setReduceMotion] = useState(() => typeof localStorage !== "undefined" && localStorage.getItem("tugele-reduce-motion") === "1");
+  useEffect(() => {
+    document.documentElement.dataset.contrast = highContrast ? "high" : "normal";
+    document.documentElement.dataset.paper = darkPaper ? "dark" : "light";
+    document.documentElement.dataset.motion = reduceMotion ? "reduce" : "full";
+    localStorage.setItem("tugele-high-contrast", highContrast ? "1" : "0");
+    localStorage.setItem("tugele-dark-paper", darkPaper ? "1" : "0");
+    localStorage.setItem("tugele-reduce-motion", reduceMotion ? "1" : "0");
+  }, [highContrast, darkPaper, reduceMotion]);
   const [showTools, Tools] = useState(false);
   const startInk = useRef<ImageData | null>(null);
   const originalHistory = useRef<ImageData[]>([]);
@@ -1145,6 +1158,7 @@ export function Sketchbook() {
           <BookOpen />
           我的画册 {book.length || ""}
         </button>
+        <button type="button" aria-label="打开显示偏好" onClick={() => setPreferencesOpen(true)}><Settings2 />显示偏好</button>
       </header>
       {offline && <div className="offline-note" role="status">离线模式 · 画作和画册仍保存在本机</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
@@ -1643,6 +1657,15 @@ export function Sketchbook() {
           <div className="task"><strong>键盘快捷键</strong><button type="button" aria-label="关闭快捷键" onClick={() => setShortcuts(false)}><X /></button></div>
           <dl><dt>Ctrl / ⌘ + Z</dt><dd>撤销上一笔</dd><dt>Ctrl / ⌘ + Shift + Z</dt><dd>恢复下一笔</dd><dt>Esc</dt><dd>退出专注绘画或关闭当前提示</dd></dl>
           <p className="muted">输入标题、手记或搜索时，快捷键不会改动画面。</p>
+        </dialog>
+      )}
+      {preferencesOpen && (
+        <dialog className="preferences" aria-label="显示偏好" ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setPreferencesOpen(false)}>
+          <div className="task"><strong>显示偏好</strong><button type="button" aria-label="关闭显示偏好" onClick={() => setPreferencesOpen(false)}><X /></button></div>
+          <label><input type="checkbox" checked={highContrast} onChange={e => setHighContrast(e.target.checked)} /> 高对比度焦点</label>
+          <label><input type="checkbox" checked={darkPaper} onChange={e => setDarkPaper(e.target.checked)} /> 深色纸张</label>
+          <label><input type="checkbox" checked={reduceMotion} onChange={e => setReduceMotion(e.target.checked)} /> 减少动态效果</label>
+          <p className="muted">偏好只保存在当前浏览器，不会进入画册备份。</p>
         </dialog>
       )}
       {album && (

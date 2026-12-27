@@ -1612,6 +1612,9 @@ dialog.album { width: min(96vw, 780px); }
 .gallery img { width: 100%; aspect-ratio: 1.5; object-fit: contain; }
 .gallery strong { overflow: hidden; text-overflow: ellipsis; }
 .gallery span { font-size: 12px; color: #52695d; font-weight: 400; }
+.gallery-list { grid-template-columns: 1fr; gap: 8px; }
+.gallery-list button { grid-template-columns: 86px minmax(0, 1fr); align-items: center; column-gap: 12px; }
+.gallery-list img { grid-row: span 2; aspect-ratio: 1.5; }
 .empty-search button { margin: auto; background: #e5f0e2; }
 .empty-search { text-align: center; }
 dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywhere; }

@@ -558,6 +558,7 @@ export function Sketchbook() {
   const [ascending, setAscending] = useState(false);
   const [paletteFilter, setPaletteFilter] = useState("");
   const [titleOrder, setTitleOrder] = useState(() => (typeof localStorage !== "undefined" ? localStorage.getItem("tugele-gallery-title-order") : null) === "1");
+  const [galleryMode, setGalleryMode] = useState<"cards" | "list">(() => typeof localStorage !== "undefined" && localStorage.getItem("tugele-gallery-mode") === "list" ? "list" : "cards");
   const now = Date.now();
   const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
   const visible = album ? book.filter(
@@ -1787,6 +1788,7 @@ export function Sketchbook() {
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
                 <button type="button" aria-pressed={titleOrder} onClick={() => { setTitleOrder(value => { localStorage.setItem("tugele-gallery-title-order", value ? "0" : "1"); return !value; }); }}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
+                <button type="button" aria-pressed={galleryMode === "list"} onClick={() => setGalleryMode(value => { const next = value === "list" ? "cards" : "list"; localStorage.setItem("tugele-gallery-mode", next); return next; })}>{galleryMode === "list" ? "卡片视图" : "列表视图"}</button>
               </div>
               {(search || filter || moodFilter || paletteFilter || kind !== "全部") && <div className="by-date">
                 <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>
@@ -1796,7 +1798,7 @@ export function Sketchbook() {
             </>
           )}
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
-          <div className="gallery">
+          <div className={galleryMode === "list" ? "gallery gallery-list" : "gallery"}>
             {visible.slice(0, pageSize).map(c => (
               <button key={c.id} aria-label={c.title + "，" + day(c.id) + "，" + (c.single ? "单幅" : "双幅")} disabled={archiveBusy || saving} type="button" onClick={() => setDetail(c.id)}>
                 <img loading="lazy" decoding="async" src={c.last} alt="" />

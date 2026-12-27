@@ -514,6 +514,7 @@ export function Sketchbook() {
   const moods = album ? [...new Set(book.map(c => c.mood).filter((m): m is string => !!m))] : [];
   const [kind, setKind] = useState("全部");
   const [ascending, setAscending] = useState(false);
+  const [titleOrder, setTitleOrder] = useState(false);
   const now = Date.now();
   const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
   const visible = album ? book.filter(
@@ -543,6 +544,7 @@ export function Sketchbook() {
     },
   ) : [];
   if (ascending) visible.reverse();
+  if (titleOrder) visible.sort((a, b) => a.title.localeCompare(b.title, "zh-CN"));
   const [pageSize, showCount] = useState(24);
   const scope = JSON.stringify([filter, search, moodFilter, kind, ascending, album]);
   const [previousScope, setScope] = useState(scope);
@@ -1715,6 +1717,7 @@ export function Sketchbook() {
                   <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
+                <button type="button" aria-pressed={titleOrder} onClick={() => setTitleOrder(!titleOrder)}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
               </div>
               {(search || filter || moodFilter || kind !== "全部") && <div className="by-date">
                 <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>

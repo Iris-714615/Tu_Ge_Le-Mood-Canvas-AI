@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { exportRatingStats, clearRatingStats } from "../reply-rating";
-import { createFileRoute } from "@tanstack/react-router";\nimport { qualityLog } from "../product-polish";
+import { createFileRoute } from "@tanstack/react-router";
+import { qualityLog } from "../product-polish";
 export const Route = createFileRoute("/privacy")({ component: Info });
 function Info() {
   const [ratingStatus, setRatingStatus] = useState("");
   return (
     <div style={{ maxWidth: 680, margin: "6vh auto", padding: 24 }}>
       <a href="/">← 回画板</a>
-      <details className="quality-history"><summary>版本质量记录</summary><ul>{qualityLog.slice(0, 12).map(item => <li key={item.version}><strong>{item.version}</strong> · {item.title}</li>)}</ul></details>\n      <h2>画留在哪里？</h2>
+      <details className="quality-history"><summary>版本质量记录</summary><ul>{qualityLog.slice(0, 12).map(item => <li key={item.version}><strong>{item.version}</strong> · {item.title}</li>)}</ul></details>
+      <h2>画留在哪里？</h2>
       <p>
         当前为成人自我表达试用版。图片在浏览器内缩放、计算和导出。新画作在绘画和手记页会自动暂存最近一份草稿，包括画面、题目、标题、画笔设置、心情和手记。编辑画册旧作时需手动更新。下次打开时，超过七天的草稿会被清除。可以在恢复提示中放弃草稿。点「存入画册」才会收藏为作品。画册使用
         IndexedDB

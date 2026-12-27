@@ -1699,7 +1699,7 @@ export function Sketchbook() {
           </details>
           {!!book.length && (
             <div className="archive-summary" role="status">
-              <strong>{book.length}</strong> 张作品
+              <strong>{book.length}</strong> 张作品 <span>已筛选 {visible.length} 张</span>
               <span>今天 {todayCount} 张</span>
               <span>近 7 天 {recentCount} 张</span>
             </div>

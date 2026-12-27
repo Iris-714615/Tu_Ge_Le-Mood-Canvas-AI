@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.27.0", title: "remember the last gallery sort" },
   { version: "2.26.0", title: "paste an image from the clipboard" },
   { version: "2.25.0", title: "drop an image onto the canvas" },
   { version: "2.24.0", title: "print a gallery entry cleanly" },

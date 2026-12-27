@@ -514,7 +514,7 @@ export function Sketchbook() {
   const moods = album ? [...new Set(book.map(c => c.mood).filter((m): m is string => !!m))] : [];
   const [kind, setKind] = useState("全部");
   const [ascending, setAscending] = useState(false);
-  const [titleOrder, setTitleOrder] = useState(false);
+  const [titleOrder, setTitleOrder] = useState(() => (typeof localStorage !== "undefined" ? localStorage.getItem("tugele-gallery-title-order") : null) === "1");
   const now = Date.now();
   const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
   const visible = album ? book.filter(
@@ -1728,7 +1728,7 @@ export function Sketchbook() {
                   <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
-                <button type="button" aria-pressed={titleOrder} onClick={() => setTitleOrder(!titleOrder)}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
+                <button type="button" aria-pressed={titleOrder} onClick={() => { setTitleOrder(value => { localStorage.setItem("tugele-gallery-title-order", value ? "0" : "1"); return !value; }); }}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
               </div>
               {(search || filter || moodFilter || kind !== "全部") && <div className="by-date">
                 <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>

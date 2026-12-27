@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.156.0", title: "preference reset affordance" },
   { version: "2.155.0", title: "preference scope copy" },
   { version: "2.154.0", title: "offline backup copy" },
   { version: "2.153.0", title: "offline export copy" },

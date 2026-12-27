@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.153.0", title: "offline export copy" },
   { version: "2.152.0", title: "AI error recovery copy" },
   { version: "2.151.0", title: "AI privacy boundary" },
   { version: "2.150.0", title: "export privacy boundary" },

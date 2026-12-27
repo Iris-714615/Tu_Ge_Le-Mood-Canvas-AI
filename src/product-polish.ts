@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.187.0", title: "backup retry affordance" },
   { version: "2.186.0", title: "backup cancel affordance" },
   { version: "2.185.0", title: "持久化存储请求" },
   { version: "2.184.0", title: "作品文件分享" },

@@ -1,14 +1,14 @@
-# Mood Canvas AI · 涂个乐 (V82 · v2.20.0)
+# Mood Canvas AI · 涂个乐 (V135 · v2.73.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
-V82 / v2.20.0 is a local-first drawing journal with single and paired drawings, recoverable drafts, gallery favorites, shape tools and optionally encrypted multi-part backups. Local AI reading is optional. This app does not provide diagnosis or treatment.
+V135 / v2.73.0 is a local-first drawing journal with single and paired drawings, recoverable drafts, gallery favorites, shape tools, offline status and optionally encrypted multi-part backups. Local AI reading is optional. This app does not provide diagnosis or treatment.
 
 The active app lives in `src/` and its local AI companion in `companion/`. Install Node.js 24 LTS+ and pnpm 10.34.5, run `pnpm install --frozen-lockfile` and `pnpm dev`, then open `http://localhost:5173/`. Full AI responses require separately provisioned local vision model files and llama-server as described in the Chinese README. The original standalone demo is preserved under `legacy-demo/`. Human market validation remains outstanding.
 
 ---
 
-[V1.5.0 → V2.20.0 · 更新记录 / Changelog](CHANGELOG.md)
+[V1.5.0 → V2.73.0 · 更新记录 / Changelog](CHANGELOG.md)
 
 ## A7s Builder reference
 

@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.144.0", title: "gallery list accessibility" },
   { version: "2.143.0", title: "mobile dialog spacing" },
   { version: "2.142.0", title: "mobile title spacing" },
   { version: "2.141.0", title: "keyboard escape copy" },

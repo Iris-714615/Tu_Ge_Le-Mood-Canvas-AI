@@ -48,7 +48,10 @@ export function Reflection({
         onChange={(e) => edit({ ...card, note: e.target.value })}
         placeholder="只给自己的一句话（选填，不印在图片上）"
       />
-      <small>心情和手记不印在图片上，手记不参与 AI 回信。</small>
+      <div className="note-meta">
+        <small>心情和手记不印在图片上，手记不参与 AI 回信。</small>
+        <small aria-live="polite">{(card.note || "").length} / 160</small>
+      </div>
     </div>
   );
 }

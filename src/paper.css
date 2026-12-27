@@ -1540,6 +1540,14 @@ main.first-journey { align-items: center; }
 .swatch:nth-child(3) { color: #223c36; }
 .compare:focus-within { outline: 3px solid #ce7427; }
 .canvas-finish-hint { margin: 6px 0 10px; }
+.field-count { margin-left: auto; letter-spacing: 0; font-weight: 400; color: #698171; }
+.note-meta { display: flex; justify-content: space-between; gap: 8px; }
+.note-meta small { letter-spacing: 0; font-weight: 400; }
+.shortcuts { max-width: 430px; width: min(92vw, 430px); }
+.shortcuts dl { display: grid; grid-template-columns: minmax(150px, auto) 1fr; gap: 8px 16px; margin: 18px 0; }
+.shortcuts dt { font-weight: 800; color: #245b49; }
+.shortcuts dd { margin: 0; }
+.muted { color: #64786b; font-size: 14px; }
 .draft-saved { white-space: normal; color: #305e48; }
 .actions { flex-wrap: wrap; }
 @media (max-width: 800px) {

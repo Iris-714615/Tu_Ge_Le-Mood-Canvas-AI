@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { inspect, difference, colors, names } from "./vision";
+import { latestQualityNote } from "./product-polish";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
   ["有人陪", "给画里的主角添一个小伙伴", "给想念的人发一句“今天过得怎么样？”"],
@@ -278,6 +279,7 @@ export function Sketchbook() {
     [archiveBusy, setArchiveBusy] = useState(false),
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [showTools, Tools] = useState(false);
   const startInk = useRef<ImageData | null>(null);
   const originalHistory = useRef<ImageData[]>([]);
@@ -1249,6 +1251,7 @@ export function Sketchbook() {
               setFocused(!focused);
               window.scrollTo(0, 0);
             }}>{focused ? <Minimize2 /> : <Maximize2 />}{focused ? "退出专注" : "专注绘画"}</button>
+            <button type="button" aria-label="查看键盘快捷键" onClick={() => setShortcuts(true)}>快捷键</button>
           </div>}
           {step < 2 && (
             <div className="task">
@@ -1489,6 +1492,7 @@ export function Sketchbook() {
                       K({ ...card, title: e.target.value });
                     }}
                   />
+                  <small className="field-count" aria-live="polite">{title.length} / 22</small>
                   {!reopening && <button type="button"
                     onClick={() => {
                       setReading(false);
@@ -1545,7 +1549,7 @@ export function Sketchbook() {
       </main>
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
-        涂个乐 {starter.version} · 本机处理 · 仅供自我探索，不作心理诊断{" "}
+        涂个乐 {starter.version} · {latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断{" "}
         <a
           href={
             typeof location !== "undefined" && location.protocol === "file:"
@@ -1609,6 +1613,13 @@ export function Sketchbook() {
               </button>
             ))}
           </div>
+        </dialog>
+      )}
+      {shortcuts && (
+        <dialog className="shortcuts" aria-label="键盘快捷键" ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setShortcuts(false)}>
+          <div className="task"><strong>键盘快捷键</strong><button type="button" aria-label="关闭快捷键" onClick={() => setShortcuts(false)}><X /></button></div>
+          <dl><dt>Ctrl / ⌘ + Z</dt><dd>撤销上一笔</dd><dt>Ctrl / ⌘ + Shift + Z</dt><dd>恢复下一笔</dd><dt>Esc</dt><dd>退出专注绘画或关闭当前提示</dd></dl>
+          <p className="muted">输入标题、手记或搜索时，快捷键不会改动画面。</p>
         </dialog>
       )}
       {album && (

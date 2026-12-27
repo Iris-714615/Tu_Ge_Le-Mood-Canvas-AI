@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.149.0", title: "palette filter reset copy" },
   { version: "2.148.0", title: "mood filter reset copy" },
   { version: "2.147.0", title: "date filter reset copy" },
   { version: "2.146.0", title: "empty search recovery" },

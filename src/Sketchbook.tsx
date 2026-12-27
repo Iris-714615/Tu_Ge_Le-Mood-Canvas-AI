@@ -312,7 +312,12 @@ export function Sketchbook() {
   async function shareCard(item: Card) {
     const text = "涂个乐｜" + (item.title || "今天的心情") + "\n" + (item.single ? item.desc : item.change);
     try {
-      if (navigator.share) await navigator.share({ title: item.title || "涂个乐", text });
+      if (navigator.share) {
+        const response = await fetch(item.last);
+        const file = new File([await response.blob()], "涂个乐-" + item.id + ".png", { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ title: item.title || "涂个乐", text, files: [file] });
+        else await navigator.share({ title: item.title || "涂个乐", text });
+      }
       else {
         await navigator.clipboard.writeText(text);
         M("摘要已复制，可以分享给信任的人。");

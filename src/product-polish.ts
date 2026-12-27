@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.92.0", title: "set mobile keyboard intent" },
   { version: "2.91.0", title: "announce backup actions" },
   { version: "2.90.0", title: "improve print colors" },
   { version: "2.89.0", title: "keep touch drawing responsive" },

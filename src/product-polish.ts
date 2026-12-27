@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.58.0", title: "add share readiness feedback" },
   { version: "2.57.0", title: "separate private content visually" },
   { version: "2.56.0", title: "add artwork metadata disclosure" },
   { version: "2.55.0", title: "preserve gallery scroll position" },

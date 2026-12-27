@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.47.0", title: "show redo depth" },
   { version: "2.46.0", title: "show undo depth" },
   { version: "2.45.0", title: "add a focused canvas status" },
   { version: "2.44.0", title: "respect reduced motion in gallery" },

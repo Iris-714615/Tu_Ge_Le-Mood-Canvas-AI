@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.75.0", title: "校正版本文档与迭代统计" },
   { version: "2.74.0", title: "统一 V2.73.0 文档与交付说明" },
   { version: "2.73.0", title: "修复颜色筛选初始化顺序" },
   { version: "2.72.0", title: "补齐离线状态初始化" },

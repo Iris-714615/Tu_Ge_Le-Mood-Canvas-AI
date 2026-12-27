@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.121.0", title: "polish dialog close affordance" },
   { version: "2.120.0", title: "polish gallery empty state" },
   { version: "2.119.0", title: "polish mobile typography" },
   { version: "2.118.0", title: "improve offline notice copy" },

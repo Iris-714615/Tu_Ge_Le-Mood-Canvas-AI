@@ -814,6 +814,7 @@ export function Sketchbook() {
       window.removeEventListener("pagehide", persist);
     };
   }, [revision, showDraft, idx, step, task, single, col, custom, rubber, size, wish, title, desc, card, saved, reopening]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: upload is intentionally scoped to the current canvas session
   useEffect(() => {
     const paste = (event: ClipboardEvent) => {
       if (busy || step >= 2 || event.clipboardData?.files.length !== 1) return;
@@ -1144,7 +1145,7 @@ export function Sketchbook() {
           我的画册 {book.length || ""}
         </button>
       </header>
-      <>{offline && <div className="offline-note" role="status">离线模式 · 画作和画册仍保存在本机</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      {offline && <div className="offline-note" role="status">离线模式 · 画作和画册仍保存在本机</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
@@ -1567,7 +1568,7 @@ export function Sketchbook() {
           )}
           <output>{msg}</output>
         </article>
-      </main></>}
+      </main>
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
         涂个乐 {starter.version} · {latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断{" "}

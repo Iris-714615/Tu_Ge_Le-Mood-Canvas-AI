@@ -1348,7 +1348,7 @@ export function Sketchbook() {
               ref={ref}
               width={width}
               height={height}
-              aria-label="画板"
+              aria-label="画板" aria-describedby="canvas-help"
               onDragOver={(e) => { e.preventDefault(); }}
               onDrop={(e) => { e.preventDefault(); const dropped = e.dataTransfer.files[0]; if (dropped) void upload(dropped); }}
               onPointerDown={(e) => {
@@ -1481,7 +1481,7 @@ export function Sketchbook() {
                   </button>
                 </div>
               )}
-              <p className="canvas-finish-hint">{shape !== "手绘" && col >= 0 && <span>{shape} · 拖动画出，点形状工具切回手绘。 </span>}{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
+              <p id="canvas-help" className="canvas-finish-hint">{shape !== "手绘" && col >= 0 && <span>{shape} · 拖动画出，点形状工具切回手绘。 </span>}{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
               <div className="actions">
                 {!step ? (
                   <button type="button"

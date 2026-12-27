@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.210.0", title: "canvas eraser copy" },
   { version: "2.209.0", title: "canvas mirror copy" },
   { version: "2.208.0", title: "canvas shape copy" },
   { version: "2.207.0", title: "canvas pressure copy" },

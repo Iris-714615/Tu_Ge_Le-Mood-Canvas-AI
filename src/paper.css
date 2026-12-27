@@ -1670,3 +1670,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .clear-note { align-self: flex-start; color: #34634e; font-size: 13px; padding-inline: 0; text-decoration: underline; }
 
 @media print { body > * { display: none !important; } dialog.entry[open] { display: block; position: static; width: 100%; max-width: none; border: 0; box-shadow: none; } dialog.entry[open]::backdrop { display: none; } dialog.entry[open] .actions, dialog.entry[open] .task button, dialog.entry[open] .browse { display: none; } }
+
+.offline-note { width: min(88%, 1160px); margin: 10px auto -20px; padding: 8px 12px; border-radius: 10px; background: #edf2e5; color: #385f4e; font-size: 13px; }

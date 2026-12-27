@@ -492,6 +492,11 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
+  useEffect(() => {
+    const online = () => setOffline(false); const offlineEvent = () => setOffline(true);
+    window.addEventListener("online", online); window.addEventListener("offline", offlineEvent);
+    return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offlineEvent); };
+  }, []);
   useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); setPassword(""); setRepeat(""); setProtect(false); } }, [album]);
   const prior = book.find((i) => i.id === card?.id);
   const saved =
@@ -1136,7 +1141,7 @@ export function Sketchbook() {
           我的画册 {book.length || ""}
         </button>
       </header>
-      <main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      <>{offline && <div className="offline-note" role="status">离线模式 · 画作和画册仍保存在本机</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
@@ -1559,7 +1564,7 @@ export function Sketchbook() {
           )}
           <output>{msg}</output>
         </article>
-      </main>
+      </main></>}
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
         涂个乐 {starter.version} · {latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断{" "}

@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.95.0", title: "add keyboard shortcut metadata" },
   { version: "2.94.0", title: "improve input privacy hints" },
   { version: "2.93.0", title: "preserve IME composition" },
   { version: "2.92.0", title: "set mobile keyboard intent" },

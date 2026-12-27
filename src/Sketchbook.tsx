@@ -806,6 +806,15 @@ export function Sketchbook() {
       window.removeEventListener("pagehide", persist);
     };
   }, [revision, showDraft, idx, step, task, single, col, custom, rubber, size, wish, title, desc, card, saved, reopening]);
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => {
+      if (busy || step >= 2 || event.clipboardData?.files.length !== 1) return;
+      const pasted = event.clipboardData.files[0];
+      if (pasted.type.startsWith("image/")) { event.preventDefault(); void upload(pasted); }
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, [busy, step]);
   function point(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     return [

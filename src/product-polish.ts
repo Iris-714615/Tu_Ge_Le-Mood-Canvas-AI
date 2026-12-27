@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.97.0", title: "improve gallery card focus" },
   { version: "2.96.0", title: "explain local-only controls" },
   { version: "2.95.0", title: "add keyboard shortcut metadata" },
   { version: "2.94.0", title: "improve input privacy hints" },

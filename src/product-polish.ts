@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.55.0", title: "preserve gallery scroll position" },
   { version: "2.54.0", title: "add date input labels" },
   { version: "2.53.0", title: "keep filter reset visible" },
   { version: "2.52.0", title: "add a backup cancel state" },

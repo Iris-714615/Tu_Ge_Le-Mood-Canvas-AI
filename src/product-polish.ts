@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.111.0", title: "add export privacy copy" },
   { version: "2.110.0", title: "improve color filter affordance" },
   { version: "2.109.0", title: "keep title sort deterministic" },
   { version: "2.108.0", title: "add mood count semantics" },

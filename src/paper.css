@@ -1683,3 +1683,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .offline-note { width: min(88%, 1160px); margin: 10px auto -20px; padding: 8px 12px; border-radius: 10px; background: #edf2e5; color: #385f4e; font-size: 13px; }
 
 @supports (padding: env(safe-area-inset-bottom)) { .actions { padding-bottom: env(safe-area-inset-bottom); } footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
+
+.quality-history { margin: 20px 0; padding: 12px 16px; border: 1px solid #d6e1d4; border-radius: 14px; background: #f4f7ee; } .quality-history li { margin: 6px 0; }

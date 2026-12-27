@@ -1316,6 +1316,8 @@ export function Sketchbook() {
               width={width}
               height={height}
               aria-label="画板"
+              onDragOver={(e) => { e.preventDefault(); }}
+              onDrop={(e) => { e.preventDefault(); const dropped = e.dataTransfer.files[0]; if (dropped) void upload(dropped); }}
               onPointerDown={(e) => {
                 if (busy || drawing.current !== null || e.button !== 0) return;
                 M("");

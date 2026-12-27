@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.38.0", title: "explain color filters" },
   { version: "2.37.0", title: "filter by dominant color" },
   { version: "2.36.0", title: "remember gallery display mode" },
   { version: "2.35.0", title: "add compact gallery mode" },

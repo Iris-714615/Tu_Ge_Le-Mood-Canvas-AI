@@ -520,6 +520,7 @@ export function Sketchbook() {
   const moods = album ? [...new Set(book.map(c => c.mood).filter((m): m is string => !!m))] : [];
   const [kind, setKind] = useState("全部");
   const [ascending, setAscending] = useState(false);
+  const [paletteFilter, setPaletteFilter] = useState("");
   const [titleOrder, setTitleOrder] = useState(() => (typeof localStorage !== "undefined" ? localStorage.getItem("tugele-gallery-title-order") : null) === "1");
   const now = Date.now();
   const searchTerm = search.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
@@ -562,7 +563,6 @@ export function Sketchbook() {
   const position = visible.findIndex(c => c.id === detail);
   const today = day(now);
   const paletteNames = album ? [...new Set(book.flatMap(c => (c.palette || []).slice(0, 1).map(p => p.name)))] : [];
-  const [paletteFilter, setPaletteFilter] = useState("");
   const firstDay = day(now - 6 * 86400000);
   const todayCount = album ? book.filter((c) => day(c.id) === today).length : 0;
   const recentCount = album ? book.filter((c) => c.id <= now && day(c.id) >= firstDay).length : 0;

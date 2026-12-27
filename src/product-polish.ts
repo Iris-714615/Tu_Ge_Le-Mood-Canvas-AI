@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.22.0", title: "quickly clear a private note" },
   { version: "2.21.0", title: "title counters and keyboard shortcuts" },
   { version: "2.20.0", title: "加密备份与恢复预检" },
 ];

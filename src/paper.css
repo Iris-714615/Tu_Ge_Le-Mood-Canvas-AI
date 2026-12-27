@@ -1666,3 +1666,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .invite label { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 12px; min-height: 40px; font-size: 14px; }
 .invite input { width: 18px; height: 18px; accent-color: #225b47; }
+
+.clear-note { align-self: flex-start; color: #34634e; font-size: 13px; padding-inline: 0; text-decoration: underline; }

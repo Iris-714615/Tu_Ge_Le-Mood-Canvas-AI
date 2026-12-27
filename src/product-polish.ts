@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.134.0", title: "filter state announcements" },
   { version: "2.133.0", title: "storage percentage clarity" },
   { version: "2.132.0", title: "导入校验进度" },
   { version: "2.131.0", title: "画册列表视图" },

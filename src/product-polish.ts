@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.190.0", title: "storage browser copy" },
   { version: "2.189.0", title: "storage denial copy" },
   { version: "2.188.0", title: "backup size copy" },
   { version: "2.187.0", title: "backup retry affordance" },

@@ -1216,7 +1216,7 @@ export function Sketchbook() {
                       : "如果给这幅画起个名字，你会叫它什么？"}
                   </p>
                   <input
-                    className="title"
+                    className="title" autoComplete="off"
                     aria-label="作品标题"
                     placeholder="写下你的版本（选填）"
                     maxLength={22}
@@ -1519,7 +1519,7 @@ export function Sketchbook() {
               <>
                 <div className="task">
                   <input
-                    className="card-title"
+                    className="card-title" autoComplete="off"
                     aria-label="编辑标题"
                     maxLength={22}
                     value={card.title}

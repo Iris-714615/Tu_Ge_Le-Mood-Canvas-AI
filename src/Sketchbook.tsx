@@ -299,13 +299,27 @@ export function Sketchbook() {
   const originalHistory = useRef<ImageData[]>([]);
   function exportsFor(item: Card) {
     return <details className="art-exports">
-      <summary>下载纯画面 · PNG</summary>
+      <summary>下载或分享</summary>
+      <button type="button" onClick={() => void shareCard(item)}>分享摘要</button>
+      <small>摘要不包含私密手记。</small>
       <div>
         {!item.single && <button type="button" onClick={() => void download(item, "first")}>下载起初</button>}
         <button type="button" onClick={() => void download(item, "last")}>{item.single ? "下载原画" : "下载后来"}</button>
       </div>
       <small>仅含画面，不添加标题、日期或手记。</small>
     </details>;
+  }
+  async function shareCard(item: Card) {
+    const text = "涂个乐｜" + (item.title || "今天的心情") + "\n" + (item.single ? item.desc : item.change);
+    try {
+      if (navigator.share) await navigator.share({ title: item.title || "涂个乐", text });
+      else {
+        await navigator.clipboard.writeText(text);
+        M("摘要已复制，可以分享给信任的人。");
+      }
+    } catch {
+      // 用户取消分享时不改变画册。
+    }
   }
   async function download(item: Card, part?: "first" | "last") {
     try {

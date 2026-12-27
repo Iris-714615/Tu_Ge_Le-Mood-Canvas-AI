@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.129.0", title: "作品摘要分享" },
   { version: "2.128.0", title: "同步 README 与当前交付版本" },
   { version: "2.127.0", title: "修复质量历史换行" },
   { version: "2.126.0", title: "complete the second fifty-version pass" },

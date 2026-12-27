@@ -1703,7 +1703,7 @@ export function Sketchbook() {
               hidden
               ref={archiveFile}
               type="file"
-              accept="application/json,.json,.tgle"
+              accept="application/json,.json,.tgle" aria-label="选择画册备份文件"
               onChange={(event) => {
                 const selectedFile = event.target.files?.[0];
                 event.target.value = "";

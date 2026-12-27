@@ -1774,7 +1774,7 @@ export function Sketchbook() {
           {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
           <div className="gallery">
             {visible.slice(0, pageSize).map(c => (
-              <button key={c.id} disabled={archiveBusy || saving} type="button" onClick={() => setDetail(c.id)}>
+              <button key={c.id} aria-label={c.title + "，" + day(c.id) + "，" + (c.single ? "单幅" : "双幅")} disabled={archiveBusy || saving} type="button" onClick={() => setDetail(c.id)}>
                 <img loading="lazy" decoding="async" src={c.last} alt="" />
                 <strong>{c.starred && "★ "}{c.title}</strong>
                 <span>{day(c.id)} · {c.single ? "单幅" : "双幅"}</span>

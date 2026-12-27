@@ -1668,3 +1668,5 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .invite input { width: 18px; height: 18px; accent-color: #225b47; }
 
 .clear-note { align-self: flex-start; color: #34634e; font-size: 13px; padding-inline: 0; text-decoration: underline; }
+
+@media print { body > * { display: none !important; } dialog.entry[open] { display: block; position: static; width: 100%; max-width: none; border: 0; box-shadow: none; } dialog.entry[open]::backdrop { display: none; } dialog.entry[open] .actions, dialog.entry[open] .task button, dialog.entry[open] .browse { display: none; } }

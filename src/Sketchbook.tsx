@@ -1805,6 +1805,7 @@ export function Sketchbook() {
                     同题再画
                   </button>
                 )}
+                <button type="button" onClick={() => window.print()}>打印</button>
                 <button type="button" aria-label="导出明信片" onClick={() => download(c)}>
                   <Download />
                   导出

@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.171.0", title: "gallery view copy" },
   { version: "2.170.0", title: "gallery sorting copy" },
   { version: "2.169.0", title: "share summary copy" },
   { version: "2.168.0", title: "print entry copy" },

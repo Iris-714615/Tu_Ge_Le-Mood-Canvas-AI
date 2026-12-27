@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.158.0", title: "dark paper border polish" },
   { version: "2.157.0", title: "high contrast focus polish" },
   { version: "2.156.0", title: "preference reset affordance" },
   { version: "2.155.0", title: "preference scope copy" },

@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.100.0", title: "polish compact gallery spacing" },
   { version: "2.99.0", title: "keep export feedback visible" },
   { version: "2.98.0", title: "add backup file type hints" },
   { version: "2.97.0", title: "improve gallery card focus" },

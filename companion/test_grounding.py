@@ -381,7 +381,7 @@ class ReplyAngleContracts(TestCase):
         self.assertIn('拐杖', out['letter'])
         self.assertIn('更正', out['letter'])
 
-if __name__=='__main__':main(verbosity=2)
+
 
 
 class V307V320Contracts(TestCase):
@@ -437,3 +437,5 @@ class QualitySignalContracts(TestCase):
         self.assertGreaterEqual(result['factCoverage'], 0)
         self.assertLessEqual(result['factCoverage'], 1)
         self.assertEqual(result['angle'], 'feeling')
+
+if __name__=='__main__':main(verbosity=2)

@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -265,4 +265,25 @@ class GroundingContracts(TestCase):
         self.assertTrue(out['confirmation']);self.assertIn('我想安静一会',out['letter']);self.assertEqual(out['next'],'')
         q.avoid=[out['letter']]
         self.assertIsNone(confirmation(q,{'seen':'有绿色笔迹'},lambda _:False))
+class ReplyAngleContracts(TestCase):
+    def test_angle_starts_with_the_most_specific_current_signal(self):
+        q=request(story='今天交完报告，松了一口气，也担心明天的反馈。')
+        angle=choose_reply_angle(q)
+        self.assertIn(angle, {'event','feeling','future'})
+        self.assertIn(angle, REPLY_ANGLE_LABELS)
+
+    def test_angle_rotates_after_a_previous_angle(self):
+        q=request(story='朋友拿到录取通知，我替她开心，也有点失落。', earlier=[N(angle='feeling', reply='', corrected=False, question='', answer='')])
+        angle=choose_reply_angle(q)
+        self.assertNotEqual(angle, 'feeling')
+        self.assertIn(angle, {'relation','event','choice','future'})
+
+    def test_correction_gets_a_distinct_explainable_angle(self):
+        q=request(story='我不是难过，我是生气。', correction=True)
+        self.assertEqual(choose_reply_angle(q), 'correction')
+
+    def test_marked_visual_focus_can_take_the_art_lane(self):
+        q=request(story='我想让你看看右边这一笔。', focus=(.8,.5))
+        self.assertEqual(choose_reply_angle(q, {'seen':'橙色笔迹在右侧'}), 'art')
+
 if __name__=='__main__':main(verbosity=2)

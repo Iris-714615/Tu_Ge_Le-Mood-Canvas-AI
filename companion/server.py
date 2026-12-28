@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import END_TURN,NO_READING,compose_conversation,corrections,avoid,object_name,effective_mode
+from grounding import END_TURN,NO_READING,compose_conversation,corrections,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -97,6 +97,7 @@ class Turn(BaseModel):
  corrected:bool=False
  question:str=Field(max_length=200)
  answer:str=Field(max_length=220)
+ angle:str=Field(default='',max_length=16)
 class PersonalMeaning(BaseModel):
  model_config=ConfigDict(extra='forbid')
  subject:str=Field(min_length=1,max_length=24)
@@ -176,6 +177,7 @@ async def read(req:Request):
  except ValidationError:raise HTTPException(400,'invalid input')
  q.mode=effective_mode(q)
  restricted=bool(END_TURN.search(q.story) or NO_READING.search(q.story))
+ reply_angle=choose_reply_angle(q)
  if restricted:
   q.personalMeaning=None; q.explorationId=''; q.priorPsychology=[]
  if danger.search(re.sub(r'[\s，。！？、…,.!?]+','',q.story+' '+q.title+' '+' '.join(t.answer for t in q.earlier))):return {'support':True}
@@ -266,6 +268,8 @@ async def read(req:Request):
    chosen=None if restricted else selected_exploration(q,view,palette)
    if chosen:cards=[chosen]+[c for c in cards if c['category']!=chosen['category']][:1]
    view['selectedExploration']=chosen
+   # Re-score after pixel evidence and the user's marked focus are available.
+   reply_angle=choose_reply_angle(q,view)
    # Historical meanings are explicit, optional user inputs; never become visual evidence.
    meaning=q.personalMeaning if q.story and q.personalMeaning and not q.correction and not STOP.search(q.story) and not danger.search(q.personalMeaning.meaning+q.personalMeaning.subject) else None
    view['psychology']=cards
@@ -276,11 +280,11 @@ async def read(req:Request):
    direct=continuity_acknowledgment(q,view,{'letter':'','next':'','confirmation':True},screen)
    if direct.get('contextualAcknowledgment'):voice=direct
    else:
-    voice=await compose_conversation(q,{**view,'psychologyGuidance':guidance(cards),'像素提示':hints,'authored':authored,'palette':palette},generate,screen,modes)
+    voice=await compose_conversation(q,{**view,'psychologyGuidance':guidance(cards),'像素提示':hints,'authored':authored,'palette':palette,'replyAngle':reply_angle},generate,screen,modes)
     voice=continuity_acknowledgment(q,view,voice,screen)
    if voice is None:
-    return {**view,'authored':authored,'region':region,'effectiveMode':q.mode,'clarify':True,'letter':'','next':''}
-   return {**view,**voice,'authored':authored,'region':region,'effectiveMode':q.mode}
+    return {**view,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'clarify':True,'letter':'','next':''}
+   return {**view,**voice,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
 if __name__=='__main__':uvicorn.run(app,host='127.0.0.1',port=17863,access_log=False,log_level='warning')
 

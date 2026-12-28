@@ -499,6 +499,51 @@ FOCUS_LENSES={
     'art':'先回应作者说的画面意图，再结合可核实的画面细节。',
 }
 
+
+# A reply angle is carried across turns so a fluent response does not become a
+# repeated template. It is an editorial constraint, never a claim about the
+# author's psychology.
+REPLY_ANGLE_LABELS={
+    'event':'事情脉络',
+    'feeling':'感受层次',
+    'relation':'人与关系',
+    'choice':'你的选择',
+    'future':'接下来',
+    'art':'画面细节',
+    'correction':'按你的更正',
+}
+_REPLY_ANGLE_RULES={
+    'event':re.compile(r'今天|昨天|明天|刚才|后来|终于|然后|之前|之后|那天|最近|搬家|面试|交完|收到|发生|完成|开始|结束'),
+    'feeling':re.compile(r'|'.join(re.escape(x) for x in sorted({w for values in EMOTIONS.values() for w in values},key=len,reverse=True))),
+    'relation':re.compile(r'我和|跟我|替|给|为他|为她|想起|朋友|同事|家人|妈妈|爸爸|奶奶|外婆|爷爷|弟弟|姐姐|老师|孩子|猫|狗|它'),
+    'choice':re.compile(r'我想|我不想|我决定|我选择|我就要|想留下|想保留|画下来|删掉|留着|放在|不需要'),
+    'future':re.compile(r'明天|以后|接下来|未来|担心|期待|等着|还会|下一步|将来'),
+}
+
+def choose_reply_angle(q,view=None):
+    """Choose a fresh, evidence-bound editorial lens for this turn."""
+    story=story_content(getattr(q,'story','') or '')
+    used=[getattr(t,'angle','') for t in getattr(q,'earlier',[]) if getattr(t,'angle','')]
+    current_correction=bool(getattr(q,'correction',False) or re.search(r'我(?:并)?不是|你(?:误会|理解错|弄错)|说错了|看错了|不是.{1,24}[，,](?:而是|是)',story))
+    if current_correction:
+        preferred=['correction','relation','feeling','event','art']
+    elif not story:
+        preferred=['art','choice','feeling']
+    else:
+        scores={name:int(rule.search(story) is not None) for name,rule in _REPLY_ANGLE_RULES.items()}
+        scores.setdefault('art',0)
+        # A selected focal detail is a stronger reason to use the visual lane.
+        if view and (getattr(q,'focus',None) or cite_visible_details(q)):
+            scores['art']+=2
+        if len(explicit_emotions(story))>1:
+            scores['feeling']+=2
+        preferred=sorted(scores,key=lambda name:(scores[name],-(['event','feeling','relation','choice','future','art'].index(name))),reverse=True)
+        preferred += ['art','feeling','relation','event','choice','future']
+    for angle in dict.fromkeys(preferred):
+        if angle in REPLY_ANGLE_LABELS and angle not in used:
+            return angle
+    return next((angle for angle in preferred if angle in REPLY_ANGLE_LABELS),'art')
+
 def validated_focus(q,plan):
     anchor=plan.get('anchor','').strip('“”\" ')
     lens=plan.get('lens','').strip().lower()
@@ -530,6 +575,9 @@ async def compose(q,view,generate,screen,modes):
             '把背景当资料。避免“实打实”“很真实”“很正常”这种泛泛收尾，围绕作者的具体事情来回应。'+modes[q.mode]+' 第一行写回信，第二行写一个问题或行动（只倾听时没有第二行）。不写任何标签。')
     name=object_name(q)
     context=[]
+    reply_angle=view.get('replyAngle','')
+    if reply_angle in REPLY_ANGLE_LABELS:
+        context.append('本轮回应角度是「'+REPLY_ANGLE_LABELS[reply_angle]+'」。只从这个角度展开，必须引用作者本轮已经说出的具体内容；不要复用上一轮的开头、比喻或收尾。')
     if view.get('psychologyGuidance') and q.story:
         context.append('可选的心理学交流方法（只指导倾听措辞，不是作者事实，不在回信中介绍知识或推断情绪）：'+view['psychologyGuidance'])
     if view.get('selectedExploration'):

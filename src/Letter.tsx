@@ -26,6 +26,15 @@ const modeLabels: Record<Mode, string> = {
   ask: "问我一句",
   act: "给个小行动",
 };
+const replyAngleLabels: Record<string, string> = {
+  event: "事情脉络",
+  feeling: "感受层次",
+  relation: "人与关系",
+  choice: "你的选择",
+  future: "接下来",
+  art: "画面细节",
+  correction: "按你的更正",
+};
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type Reply = {
   paused?: boolean;
@@ -53,6 +62,8 @@ type Reply = {
   followupFallback?: boolean;
   followupUnavailable?: boolean;
   candidateSource?: "model" | "sketch" | "";
+  replyAngle?: string;
+  replyAngleLabel?: string;
   confirmedCandidate?: string;
   observationReceipt?: string;
   observationReused?: boolean;
@@ -67,7 +78,7 @@ function validResponse(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
   if (typeof r.seen !== "string" || !r.seen.trim() || (!r.letter && r.clarify !== true)) return false;
-  const textFields = ["letter", "next", "shift", "composition", "authored", "pixelFacts", "candidate", "observationReceipt", "confirmedCandidate"];
+  const textFields = ["letter", "next", "shift", "composition", "authored", "pixelFacts", "candidate", "observationReceipt", "replyAngle", "replyAngleLabel", "confirmedCandidate"];
   if (textFields.some(key => r[key] != null && typeof r[key] !== "string")) return false;
   if (r.region != null && (!Array.isArray(r.region) || r.region.length !== 2 ||
     !r.region.every(n => Number.isFinite(n) && n >= 0 && n <= 1))) return false;
@@ -299,6 +310,7 @@ export function Letter({
           question: t.next || "",
           reply: t.letter,
           corrected: t.corrected,
+          angle: t.replyAngle || "",
           answer: t.story,
         })),
       };
@@ -446,7 +458,7 @@ export function Letter({
         <div className="letter-body" aria-live="polite">
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
-            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}</small></div>
+            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}{prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""] ? ` · ${prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""]}` : ""}</small></div>
             {prev.authorOnly && <small>只回应你说的感受和选择</small>}
             {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}
             {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}

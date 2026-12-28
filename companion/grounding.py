@@ -276,6 +276,35 @@ def semantic_overlap_issue(text, earlier):
     """Reject near-duplicate replies even when punctuation differs."""
     return '回复与上一轮过于相似，需要保留新信息' if any(similar(text, old) for old in earlier if old) else ''
 
+def _reply_shell_tokens(text):
+    """Identify reusable acknowledgement shells while ignoring the author's facts."""
+    text=str(text or '')
+    tokens=[]
+    if re.search(r'你(?:说的|提到的|刚才说的).{0,12}我(?:听到了|听见了|听到)', text):
+        tokens.append('author-heard')
+    if re.search(r'我(?:先)?(?:记住|记下|把).{0,14}(?:留在这里|按你的话|放在这里)', text):
+        tokens.append('hold-in-place')
+    if re.search(r'(?:不替你|不把它|不把这件事).{0,12}(?:解释|改成|补成|说成)', text):
+        tokens.append('no-interpretation')
+    if re.search(r'按你的(?:话|说法|更正)', text):
+        tokens.append('follow-author')
+    return tokens
+
+
+def repeated_reply_shell_issue(q, text):
+    """Reject a canned acknowledgement shell repeated across multiple turns."""
+    current=set(_reply_shell_tokens(text))
+    if not current:
+        return ''
+    earlier=[getattr(turn, 'reply', '') for turn in getattr(q, 'earlier', []) if getattr(turn, 'reply', '')]
+    for token in current:
+        if token == 'follow-author' and (getattr(q, 'correction', False) or getattr(q, 'corrections', None)):
+            continue
+        count=sum(token in _reply_shell_tokens(previous) for previous in earlier)
+        if count >= 2:
+            return '固定回应短语已经重复，需要换成直接对应本轮事实的说法'
+    return ''
+
 def overcomfort_issue(text):
     """Warmth must not become praise or emotional scoring."""
     if re.search(r'你很勇敢|你很棒|值得肯定|太不容易了|你已经做得很好', text or ''):
@@ -641,7 +670,7 @@ def faults(out,q,screen,view=None):
     if q.mode=='ask' and (not out['next'] or text.count('？')+text.count('?')!=1 or re.search(r'对吗|是不是|不觉得吗|还是[^？]+吗',out['next'])):errors.append('末尾只给一个开放问题')
     if q.mode=='act' and (not out['next'] or re.search('[?？]',text) or re.search(r'闭上眼|动了位置|把.{1,8}挪|去找|擦掉|删掉|涂掉|撕掉',out['next'])):errors.append('给出一个很小的画者自己能做的动作')
     if q.mode=='act' and re.search(r'画|笔迹|小点|窗外',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',out['next']):errors.append('作品中的位置不是现实中的地点，小行动应在画纸上完成')
-    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
+    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), repeated_reply_shell_issue(q,out['letter']), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
         if issue: errors.append(issue)
     return list(dict.fromkeys(errors))
 

@@ -1510,18 +1510,10 @@ def grounded_fallback(q,view,screen):
     elif view.get('shift') and (getattr(q,'first','') or getattr(q,'previous','') or re.search(r'换个角度|发生了什么变化|画前画后|哪里变了', story)):
         shift=str(view.get('shift','')).rstrip('。')[:60]
         if feelings:
-            feeling=next(
-                (
-                    term
-                    for value in feelings
-                    for term in (EMOTIONS.get(value, (value,)))
-                    if term in story
-                ),
-                feelings[0],
-            )
+            joined='、'.join(feelings[:3])
             options=[
-                f'画前画后能确认的变化是「{shift}」。你说的「{feeling}」我也记下了，但不把这笔直接解释成它的原因。',
-                f'先把画面说清楚：新增的是「{shift}」。再把你亲口说的「{feeling}」留在旁边，两件事我不替你硬连成因果。',
+                f'画前画后能确认的变化是「{shift}」。你说的「{joined}」我也都记下了，但不把这笔直接解释成它的原因。',
+                f'先把画面说清楚：新增的是「{shift}」。再把你亲口说的「{joined}」留在旁边，两件事我不替你硬连成因果。',
             ]
         else:
             options=[
@@ -1742,10 +1734,19 @@ def reply_quality_signals(q, out, view=None):
     facts=sum(any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
     story=getattr(q,'story','') or ''
     feelings=explicit_emotions(story)
-    emotion_echo=[]
+    ordered_terms=explicit_emotion_terms(story, limit=max(3, len(feelings)))
+    term_to_name={}
     for name in feelings:
-        source=next((term for term in EMOTIONS[name] if term in story),name)
-        mentioned=any(term in text for term in EMOTIONS[name])
+        source=next((term for term in sorted(EMOTIONS[name], key=len, reverse=True) if term in story), name)
+        term_to_name[source]=name
+    emotion_echo=[]
+    for source in ordered_terms:
+        name=term_to_name.get(source)
+        if not name:
+            continue
+        # Quality is grounded in the author’s own words. A category synonym such as
+        # “自在” must not count as having echoed the author’s “轻松”.
+        mentioned=source in text
         emotion_echo.append({'text':source,'mentioned':mentioned})
     emotion_hits=sum(1 for item in emotion_echo if item['mentioned'])
     visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition','shift')))

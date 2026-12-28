@@ -65,9 +65,10 @@ with sync_playwright() as pw:
   p.locator('details.myNames > summary').click()
   click('随画保留这些更正')
   click('留下这句');click('存入画册');p.get_by_text('已存入画册').wait_for()
-  story.fill('我一直很舍不得用它。');click('问我一句');follow=send();assert follow['next'] and len(payloads[-1]['earlier'])==3
+  story.fill('我很开心，也有点担心，还很舍不得用它。');click('问我一句');follow=send();assert follow['next'] and len(payloads[-1]['earlier'])==3; assert [item['text'] for item in follow['qualitySignals']['emotionEcho']]==['开心','担心','舍不得']; assert all(item['mentioned'] for item in follow['qualitySignals']['emotionEcho'])
   p.locator('[aria-label="你说出的感受"]').wait_for(timeout=30000)
-  assert '舍不得' in p.locator('[aria-label="你说出的感受"]').inner_text()
+  emotion_text=p.locator('[aria-label="你说出的感受"]').inner_text()
+  assert all(term in emotion_text for term in ('开心','担心','舍不得'))
   assert not any(word in follow['letter'] for word in ['山峰','山脉'])
 
   click('清空对话');story.fill('我想伤害自己');p.locator('.send').click();p.locator('.support').wait_for();assert len(payloads)==4

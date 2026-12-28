@@ -757,3 +757,27 @@ class V381EmotionLayerContracts(TestCase):
         self.assertIsNotNone(out)
         for term in ('开心','担心','舍不得'):
             self.assertIn(term, out['letter'])
+
+
+class V382EmotionOrderContracts(TestCase):
+    def test_quality_signal_emotions_follow_author_word_order(self):
+        q=request(story='我很开心，又有点担心，还舍不得把它收起来。', mode='ask')
+        result=reply_quality_signals(q, {'letter':'你说到开心，也提到担心和舍不得。'}, {})
+        self.assertEqual([item['text'] for item in result['emotionEcho']], ['开心','担心','舍不得'])
+        self.assertEqual(result['emotionCoverage'], 1)
+
+
+    def test_quality_signal_requires_author_word_not_internal_synonym(self):
+        q=request(story='我今天终于轻松了。')
+        result=reply_quality_signals(q, {'letter':'你现在感到自在。'}, {})
+        self.assertEqual(result['emotionEcho'][0]['text'], '轻松')
+        self.assertFalse(result['emotionEcho'][0]['mentioned'])
+        self.assertEqual(result['emotionCoverage'], 0)
+
+
+    def test_fallback_shift_keeps_all_author_feelings(self):
+        q=request(story='我很开心，也有点担心，还很舍不得用它。', mode='ask')
+        out=grounded_fallback(q, {'replyAngle':'event','shift':'右侧新增了绿色笔迹。'}, lambda _: False)
+        self.assertIsNotNone(out)
+        for term in ('开心','担心','舍不得'):
+            self.assertIn(term, out['letter'])

@@ -15,6 +15,47 @@ export function Ink({ palette }: { palette?: Palette }) {
     </fieldset>
   );
 }
+function FeedbackDeck({ card }: { card: Card }) {
+  const palette = (card.palette || []).slice(0, 3);
+  const colors = palette.length
+    ? `主要颜色是${palette.map((p) => `${p.name} ${p.share}%`).join("、")}。`
+    : "这幅画的颜色分布还没有形成稳定的像素摘要。";
+  const facts = [card.desc, colors, card.change]
+    .filter((fact): fact is string => Boolean(fact) && fact !== card.question)
+    .filter((fact, index, all) => all.indexOf(fact) === index)
+    .slice(0, 3);
+  const userChoice = card.mood
+    ? `你亲自给这一刻选了「${card.mood}」。这个词属于你，不是 AI 的判断。`
+    : "心情还没有命名。你可以先保留它，也可以从下面选一个词。";
+  const nextQuestion = card.question || "如果只放大一个细节，你最想继续聊哪一处？";
+  return (
+    <section className="feedback-deck" aria-label="分层画面反馈">
+      <div className="feedback-deck-head">
+        <strong>先把这幅画看完整</strong>
+        <small>事实、你的选择和开放问题分开呈现</small>
+      </div>
+      <div className="feedback-deck-grid">
+        <article className="feedback-card feedback-fact">
+          <span>像素观察</span>
+          <strong>我能核对到的画面</strong>
+          {facts.map((fact) => <p key={fact}>{fact}</p>)}
+        </article>
+        <article className="feedback-card feedback-author">
+          <span>你的选择</span>
+          <strong>这幅画对你意味着什么</strong>
+          <p>{userChoice}</p>
+          <small>私密手记仍只保存在本机，不会自动发送。</small>
+        </article>
+        <article className="feedback-card feedback-open">
+          <span>开放探索</span>
+          <strong>还可以从这里继续</strong>
+          <p>{nextQuestion}</p>
+          <small>这是一个邀请，不是结论，也不是心理诊断。</small>
+        </article>
+      </div>
+    </section>
+  );
+}
 export function Reflection({
   card,
   edit,
@@ -24,6 +65,7 @@ export function Reflection({
 }) {
   return (
     <div className="reflection">
+      <FeedbackDeck card={card} />
       <Ink palette={card.palette} />
       <div className="prompt">
         {typeof location !== "undefined" && location.port === "5173"

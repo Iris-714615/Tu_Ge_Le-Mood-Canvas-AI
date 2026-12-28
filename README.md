@@ -1,4 +1,4 @@
-# Mood Canvas AI · 涂个乐 (V298 · v2.235.0)
+# Mood Canvas AI · 涂个乐 (V299 · v2.236.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 

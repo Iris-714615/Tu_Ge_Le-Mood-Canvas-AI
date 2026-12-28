@@ -21,6 +21,11 @@ const options = [
   ["act", "给个小行动"],
 ] as const;
 type Mode = (typeof options)[number][0];
+const modeLabels: Record<Mode, string> = {
+  listen: "听我说",
+  ask: "问我一句",
+  act: "给个小行动",
+};
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type Reply = {
   paused?: boolean;
@@ -441,7 +446,7 @@ export function Letter({
         <div className="letter-body" aria-live="polite">
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
-            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}</div>
+            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}</small></div>
             {prev.authorOnly && <small>只回应你说的感受和选择</small>}
             {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}
             {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}

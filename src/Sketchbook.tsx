@@ -181,7 +181,7 @@ function Friend() {
     </svg>
   );
 }
-function FirstJourney() {
+function FirstJourney({ onStart }: { onStart?: () => void }) {
   return (
     <div className="first-journey-guide">
       <div className="journey-steps">
@@ -206,6 +206,7 @@ function FirstJourney() {
           <p className="journey-sample-reply">回信 · “忙完了，终于能把时间留给自己。你说的轻松，我听到了。”</p>
           <p>探索 · 对你而言，蓝色有什么特别的意思？</p>
           <small>参考绘画与情绪心理学，由你决定画的含义。实际反馈随画生成。</small>
+          <button type="button" className="journey-start" onClick={onStart}>现在画一笔 <ArrowRight /></button>
         </div>
       </div>
     </div>
@@ -1319,7 +1320,13 @@ export function Sketchbook() {
           ) : (
             <>
               <Friend />
-              {canRead && <details className="sample"><summary>画完会收到什么？</summary><FirstJourney /></details>}
+              {canRead && <div className="first-value-card">
+                <FirstJourney onStart={() => {
+                  const canvas = document.getElementById("drawing-canvas");
+                  canvas?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  (canvas as HTMLCanvasElement | null)?.focus();
+                }} />
+              </div>}
               <button type="button" className="inspiration" onClick={() => Inspire(true)}>
                 没灵感？挑一张起笔卡 <ArrowRight />
               </button>
@@ -1396,6 +1403,8 @@ export function Sketchbook() {
           <div hidden={step === 2} className="page">
             <canvas
               ref={ref}
+              id="drawing-canvas"
+              tabIndex={0}
               width={width}
               height={height}
               aria-label="画板" aria-describedby="canvas-help"

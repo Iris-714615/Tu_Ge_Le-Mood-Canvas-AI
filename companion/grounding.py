@@ -719,7 +719,11 @@ def visual_depth_issues(out, view):
     unique=list(dict.fromkeys(known_parts))
     if len(unique)<2: return []
     text=out.get('letter','')
-    hits=sum(1 for part in unique[:4] if any(clean(token) in clean(text) for token in re.findall(r'[一-龥a-zA-Z]{2,}',part)))
+    def part_seen(part):
+        compact=clean(part)
+        if compact and compact in clean(text): return True
+        return any(clean(part[i:i+4]) in clean(text) for i in range(max(0,len(part)-3)))
+    hits=sum(1 for part in unique[:4] if part_seen(part))
     if hits<2 and not out.get('clarify'):
         return ['画面证据足够时，回信需要接住两处互不重复的可见细节']
     return []

@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -382,3 +382,49 @@ class ReplyAngleContracts(TestCase):
         self.assertIn('更正', out['letter'])
 
 if __name__=='__main__':main(verbosity=2)
+
+
+class V307V320Contracts(TestCase):
+    def test_v307_correction_history_is_newest_first(self):
+        q=request(story='这不是树，是拐杖。', corrections=['之前不是花，是窗台。'], correction=True)
+        self.assertEqual(correction_history(q)[0], q.story)
+
+    def test_v308_rejected_label_never_revives(self):
+        q=request(story='我不是在画树，是拐杖。', correction=True)
+        self.assertIn('旧称呼', repeated_correction_issue(q, '那棵树还在你的画里。'))
+
+    def test_v309_negation_is_not_confirmation(self):
+        self.assertIn('否定', negation_preservation_issue('这不是树，是拐杖。', '你画的树很高。'))
+
+    def test_v310_action_keeps_original_owner(self):
+        self.assertIn('归属', subject_action_issue('奶奶以前用过这根拐杖。', '你用它走过很多路。'))
+
+    def test_v311_future_is_not_past(self):
+        self.assertIn('愿望', time_order_issue('我以后想把它留在角落。', '你已经把它留在那里了。'))
+
+    def test_v312_visual_without_story_cannot_diagnose(self):
+        self.assertIn('心理', visual_author_split_issue(request(story=''), '这说明你潜意识里很孤独。'))
+
+    def test_v313_empty_evidence_abstains(self):
+        self.assertIn('证据不足', abstention_issue({}, '这一定是一个人。'))
+
+    def test_v315_coexisting_feelings_are_both_kept(self):
+        self.assertIn('并存', emotion_pair_issue('我舍不得，但也很期待。', '你很期待。'))
+
+    def test_v319_long_reply_is_trimmed(self):
+        self.assertIn('过长', reply_length_issue('你说得很具体。' * 30))
+
+    def test_v320_template_surface_is_checked(self):
+        self.assertIn('骨架', template_surface_issue('你说到这里，我先记住。', ['你说到那里，我先记住。']))
+
+    def test_v322_semantic_overlap(self):
+        self.assertIn('相似', semantic_overlap_issue('你今天很累。', ['你今天很累。']))
+
+    def test_v323_overcomfort_is_removed(self):
+        self.assertIn('夸奖', overcomfort_issue('你已经做得很好了。'))
+
+    def test_v324_psychology_is_optional(self):
+        self.assertIn('诊断', psychology_overreach_issue('这说明你的人格就是回避型。'))
+
+    def test_v325_concrete_ack_is_required(self):
+        self.assertIn('具体', concrete_ack_issue('我今天画了一只小船。', '听起来你需要被理解。'))

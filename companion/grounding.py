@@ -149,6 +149,131 @@ def correction_lock_issue(q,text):
     return ''
 
 
+
+def correction_history(q):
+    """Return a stable, newest-first view of corrections across the whole conversation."""
+    values=[]
+    for turn in getattr(q, 'earlier', []):
+        if getattr(turn, 'corrected', False) or str(getattr(turn, 'question', '')).startswith('已更正'):
+            if getattr(turn, 'answer', ''): values.append(turn.answer)
+    values.extend(getattr(q, 'corrections', []) or [])
+    if getattr(q, 'correction', False) and getattr(q, 'story', ''): values.append(q.story)
+    return list(dict.fromkeys(reversed([x for x in values if x])))
+
+def repeated_correction_issue(q, text):
+    """Reject a response that revives a label rejected in any previous correction."""
+    terms=stale_correction_terms(q)
+    if not terms: return ''
+    revived=[term for term in terms if term and term in text]
+    return '不能重新启用已经被作者否定的旧称呼：'+ '、'.join(revived[:2]) if revived else ''
+
+def negation_preservation_issue(story, text):
+    """A negated label is evidence about what to avoid, never a confirmed object."""
+    for match in re.finditer(r'(?:不是|并不是|不叫)([^，,。！？!?；;]{1,12})', story or ''):
+        term=match.group(1).strip()
+        if term and term not in ('难过','生气','伤心','开心','害怕','焦虑') and term in text:
+            return '不要把作者否定的称呼当成确认对象：'+term
+    return ''
+
+def subject_action_issue(story, text):
+    """Keep actions attached to the person who performed them in the author's words."""
+    if not re.search(r'(?:爷爷|奶奶|外公|外婆|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|朋友|同学|同事|他|她).{0,12}(?:用过|拿过|戴过|穿过|拄过|留下)', story or ''):
+        return ''
+    if re.search(r'你.{0,10}(?:用|拿|戴|穿|拄着|带着)', text):
+        return '动作归属不清，不能把他人的经历写成画者做过的事'
+    return ''
+
+def time_order_issue(story, text):
+    """Do not turn a wish or future plan into a completed past action."""
+    if re.search(r'(?:想|希望|打算|准备|以后|将来).{0,16}(?:留|放|带|画|去|搬|见)', story or '') and re.search(r'(?:已经|一直|曾经|那天|后来).{0,12}(?:留|放|带|画|去|搬|见)', text):
+        return '不能把作者的愿望或计划改写成已经发生的事情'
+    return ''
+
+def visual_author_split_issue(q, text):
+    """Visual facts can describe marks, while meaning must remain author-owned."""
+    if not getattr(q, 'story', '') and re.search(r'(?:说明你|代表你|证明你|你的潜意识|你内心)', text):
+        return '没有作者自述时，只能描述可见画面，不能替作者解释心理'
+    return ''
+
+def abstention_issue(view, text):
+    """When evidence is empty, require a transparent uncertainty statement."""
+    if not view or any(str(view.get(key, '')).strip() for key in ('seen','pixelFacts','composition')):
+        return ''
+    if re.search(r'(?:就是|一定是|明显是|说明你|代表你)', text):
+        return '证据不足时应明确说暂时无法确认，不要给出确定判断'
+    return ''
+
+def change_scope_issue(q, text, view):
+    """A detected change must stay inside the measured region or color."""
+    if not view or not view.get('shift'): return ''
+    if re.search(r'(?:整幅|全部|其他地方|都没有变|一直没变)', text) and not re.search(r'(?:整幅|全部|其他地方|都没有变|一直没变)', getattr(q,'story','')):
+        return '只确认检测到的变化，不要声称未检查区域全部保持不变'
+    return ''
+
+def emotion_pair_issue(story, text):
+    """Preserve coexisting feelings instead of flattening them into one mood."""
+    feelings=explicit_emotions(story or '')
+    if len(feelings) >= 2 and sum(any(term in text for term in EMOTIONS[name]) for name in feelings) < 2:
+        return '并存的感受需要同时被接住：'+'、'.join(feelings)
+    return ''
+
+def relation_emotion_issue(story, text):
+    """Keep another person's emotion separate from the author's emotion."""
+    if _OTHER_SUBJECT.search(story or ''):
+        feelings=set(explicit_emotions(story))
+        for emotion, terms in EMOTIONS.items():
+            if emotion not in feelings and any(term in text for term in terms) and re.search(r'你(?:现在|也|真的|确实|感到|觉得|有点|很|心里|如今|特别|这么|非常|正在|正|只|其实|会|的|有|感受到)', text):
+                return '不要把其他人的情绪归到作者身上'
+    return ''
+    return ''
+
+def reply_length_issue(text):
+    """Keep a grounded reply useful without becoming a long generic paragraph."""
+    length=len(clean(text or ''))
+    if length > 125: return '回信过长，删掉泛泛评价，保留与作者有关的两三处内容'
+    if 0 < length < 9: return '回信太短，需要至少回应一处具体信息'
+    return ''
+
+def template_surface_issue(text, earlier):
+    """Catch surface variation that still repeats the same rhetorical shell."""
+    return '回复骨架重复，需要换切入角度' if repeated_reply_shape(text, earlier) else ''
+
+def angle_rotation_issue(q, angle):
+    """Avoid using the same reply angle in consecutive turns when alternatives exist."""
+    previous=[getattr(turn, 'angle', '') for turn in getattr(q, 'earlier', []) if getattr(turn, 'angle', '')]
+    if previous and angle and previous[-1] == angle and len(set(previous[-3:])) == 1:
+        return '连续多轮使用同一回应角度，应该换一个仍有事实依据的角度'
+    return ''
+
+def semantic_overlap_issue(text, earlier):
+    """Reject near-duplicate replies even when punctuation differs."""
+    return '回复与上一轮过于相似，需要保留新信息' if any(similar(text, old) for old in earlier if old) else ''
+
+def overcomfort_issue(text):
+    """Warmth must not become praise or emotional scoring."""
+    if re.search(r'你很勇敢|你很棒|值得肯定|太不容易了|你已经做得很好', text or ''):
+        return '删掉未经请求的夸奖，把温度放在具体回应里'
+    return ''
+
+def psychology_overreach_issue(text):
+    """Psychology cards are optional context, never a diagnosis or hidden motive."""
+    if re.search(r'潜意识|人格|创伤|说明你就是|你一定是|心理问题|诊断', text or ''):
+        return '绘画心理学只能作为可选探索，不能把画面当成诊断或确定动机'
+    return ''
+
+def concrete_ack_issue(story, text):
+    """A response should echo at least one stable author phrase when there is one."""
+    content=story_content(story or '')
+    if len(clean(content)) < 6: return ''
+    compact_story=clean(content)
+    compact_text=clean(text or '')
+    if object_name(type('Q', (), {'correction':False,'corrections':[story],'earlier':[],'story':story})()) and object_name(type('Q', (), {'correction':False,'corrections':[story],'earlier':[],'story':story})()) in text:
+        return ''
+    chunks=[compact_story[i:i+2] for i in range(max(0,len(compact_story)-1))]
+    if not any(chunk in compact_text for chunk in chunks):
+        return '回信没有接住作者最新一句里的具体内容'
+    return ''
+
 PROMISE=re.compile(r'我(?:明天|现在|一会儿|马上|回头|等会儿)?(?:去帮|帮你(?:拿|找|搬|收|送|画|做|放|裱|框|整理|带)|替你(?:拿|找|搬|收|送|画|做|放))|我会一直|我永远|我去找你|我过来陪')
 # Hard checks are reserved for role confusion, unsupported psychology, and fabricated companionship.
 CLICHE=re.compile(r'潜意识|内心深处|画中藏着|画里藏着|我不听建议|我不想听建议|我一点都|我终于搬|它一定|你一定|你肯定|我陪你一起数|我愿意一直|我去找你|让我想起|我想起|我的记忆|我都看在眼里|我猜.{0,12}你的心理|是你的心理')
@@ -487,7 +612,9 @@ def faults(out,q,screen):
     if q.mode=='ask' and (not out['next'] or text.count('？')+text.count('?')!=1 or re.search(r'对吗|是不是|不觉得吗|还是[^？]+吗',out['next'])):errors.append('末尾只给一个开放问题')
     if q.mode=='act' and (not out['next'] or re.search('[?？]',text) or re.search(r'闭上眼|动了位置|把.{1,8}挪|去找|擦掉|删掉|涂掉|撕掉',out['next'])):errors.append('给出一个很小的画者自己能做的动作')
     if q.mode=='act' and re.search(r'画|笔迹|小点|窗外',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',out['next']):errors.append('作品中的位置不是现实中的地点，小行动应在画纸上完成')
-    return errors
+    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
+        if issue: errors.append(issue)
+    return list(dict.fromkeys(errors))
 
 
 # Match explicit conversation boundaries, never a bare word such as “不想继续工作”.

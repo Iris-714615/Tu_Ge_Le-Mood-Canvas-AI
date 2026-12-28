@@ -110,6 +110,10 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     "letter": data.get("letter", ""),
                     "next": data.get("next", ""),
                     "paused": bool(data.get("paused")),
+                    "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"),
+                    "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"),
+                    "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"),
+                    "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal"),
                 })
             except Exception as exc:
                 rows.append({
@@ -270,7 +274,22 @@ def main() -> int:
     args = parser.parse_args()
     rows = run(args.url, args.timeout)
     failed = [row for row in rows if row["problems"]]
-    report = {"suite": "live-dialogue-quality", "cases": len(rows), "failed": len(failed), "rows": rows}
+    scored = [row for row in rows if row.get("status") == 200 and row.get("factCoverage") is not None]
+    def average(key):
+        values = [float(row[key]) for row in scored if row.get(key) is not None]
+        return round(sum(values) / len(values), 3) if values else None
+    visual_rows = [row for row in scored if row.get("visualDetailsTotal")]
+    visual_coverage = None
+    if visual_rows:
+        ratios = [float(row.get("visualDetailCount") or 0) / float(row["visualDetailsTotal"]) for row in visual_rows]
+        visual_coverage = round(sum(ratios) / len(ratios), 3)
+    report = {
+        "suite": "live-dialogue-quality",
+        "cases": len(rows),
+        "failed": len(failed),
+        "averages": {"factCoverage": average("factCoverage"), "emotionCoverage": average("emotionCoverage"), "visualCoverage": visual_coverage},
+        "rows": rows,
+    }
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -279,6 +298,7 @@ def main() -> int:
             detail = "；".join(row["problems"])
             print(f"{status} {row['id']} {row.get('seconds', 0)}s" + (f" | {detail}" if detail else ""))
         print(f"SUMMARY {len(rows) - len(failed)}/{len(rows)} passed")
+        print("AVERAGES " + json.dumps(report["averages"], ensure_ascii=False))
     return 1 if failed else 0
 
 if __name__ == "__main__":

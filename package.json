@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.259.0",
+  "version": "2.260.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -37,6 +37,7 @@
     "db:pull-local": "node scripts/db-pull-local.mjs",
     "media:owner": "node media/owner-setup.mjs",
     "quality:report": "python companion/quality_report.py companion/fixtures/quality-smoke.jsonl",
+    "quality:grounding": "python companion/grounding_benchmark.py",
     "runtime:check": "python companion/runtime_check.py"
   },
   "dependencies": {

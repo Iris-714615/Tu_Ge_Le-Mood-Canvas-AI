@@ -767,6 +767,13 @@ def _visual_detail_mentioned(text,detail):
     text_features=_visual_features(text)
     return len(detail_features & text_features)>=2
 
+def visual_rotation_details(view, prior_observation):
+    """Return current details that were not present in the previous observation."""
+    current=visual_detail_inventory(view)
+    previous=visual_detail_inventory({'seen':prior_observation})
+    if not previous:return current
+    return [item for item in current if not any(_visual_detail_mergeable(item,old) for old in previous)]
+
 def visual_depth_issues(out, view):
     """Require two independent visible observations when the evidence contains them."""
     if not out or not view or not out.get('letter'): return []
@@ -844,6 +851,10 @@ def reply_angle_issues(q, view, out, angle):
     story = story_content(getattr(q, 'story', '') or '')
     letter = out.get('letter', '')
     if not story:
+        if getattr(q, 'priorObservation', ''):
+            fresh=visual_rotation_details(view, q.priorObservation)
+            if fresh and not any(_visual_detail_mentioned(letter,item['text']) for item in fresh):
+                return ['换个角度需要写进至少一处本轮新核实的画面细节']
         if angle == 'art' and not _contains_angle_term(letter, (view.get('seen', ''), view.get('pixelFacts', ''), view.get('composition', ''))):
             return ['画面细节角度必须落在已核实的可见信息上']
         return []
@@ -1483,7 +1494,10 @@ def reply_quality_signals(q, out, view=None):
     emotion_hits=sum(1 for item in emotion_echo if item['mentioned'])
     visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition','shift')))
     details=visual_detail_inventory(view)
-    mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text'])} for item in details]
+    prior_observation=str(getattr(q,'priorObservation','') or '')
+    fresh=visual_rotation_details(view, prior_observation) if prior_observation else []
+    fresh_keys={clean(item['text']) for item in fresh}
+    mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text']),'new':clean(item['text']) in fresh_keys} for item in details]
     visual_hits=sum(1 for item in mapped if item['mentioned'])
     return {
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
@@ -1492,6 +1506,8 @@ def reply_quality_signals(q, out, view=None):
         'visualGrounded':visual,
         'visualDetailCount':visual_hits,
         'visualDetailsTotal':len(mapped),
+        'visualRotationRequested':bool(prior_observation),
+        'visualRotationCount':len(fresh),
         'visualDetails':mapped,
         'specific':bool(text and len(clean(text))>=9),
         'angle':str(out.get('replyAngle',''))

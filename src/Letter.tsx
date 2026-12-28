@@ -68,7 +68,7 @@ type Reply = {
   correctionAcknowledgment?: boolean;
   correctionCount?: number;
   correctionSummary?: string;
-  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualDetails?: { text: string; source?: string; mentioned?: boolean }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
+  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
   followupFallback?: boolean;
   followupUnavailable?: boolean;
   fallbackReply?: boolean;
@@ -475,6 +475,9 @@ export function Letter({
                 <small>{prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · {prev.qualitySignals.visualGrounded && prev.qualitySignals.visualDetailsTotal ? `回信接住 ${prev.qualitySignals.visualDetailCount || 0}/${prev.qualitySignals.visualDetailsTotal} 处细节` : prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}</small>
                 {!!prev.qualitySignals.emotionEcho?.length && (
                   <small className="emotion-echo">{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "保留了你说出的感受" : `接住了 ${prev.qualitySignals.emotionEcho.filter((item) => item.mentioned).length}/${prev.qualitySignals.emotionEcho.length} 个感受词`}</small>
+                )}
+                {prev.qualitySignals.visualRotationRequested && (
+                  <small className="rotation-echo">{prev.qualitySignals.visualRotationCount ? `换角度新增 ${prev.qualitySignals.visualRotationCount} 处画面依据` : "这次没有找到新的画面依据"}</small>
                 )}
                 {!!prev.qualitySignals.visualDetails?.length && (
                   <details className="visual-detail-map">

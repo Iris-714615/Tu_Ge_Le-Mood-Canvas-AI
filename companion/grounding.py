@@ -1034,9 +1034,40 @@ def grounded_fallback(q,view,screen):
     if not story:return None
     clauses=[part.strip() for part in re.split(r'[，,。！？；;]',story) if len(clean(part))>=2]
     if not clauses:return None
+    angle=getattr(view,'get',lambda *_: '')('replyAngle','')
     anchor=clauses[0][:34]
     feelings=explicit_emotions(story)[:2]
-    if feelings:
+    options=[]
+    if angle=='correction' and corrections(q):
+        correction=corrections(q)[-1][:48]
+        options=[
+            f'按你刚才更正的「{correction}」，我先以这部分为准，不再沿用前面的误读。',
+            f'你已经把「{correction}」说清楚了。我记住这次更正，后面按你的说法听。',
+        ]
+    elif angle=='event' and len(clauses)>=2:
+        options=[
+            f'你先说到「{clauses[0][:30]}」，后面那件事也连着发生了。我先把这段事情本身接住，不替你补原因。',
+            f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，我先按你说出的过程来听，不把它改写成别的故事。',
+        ]
+    elif angle=='relation' and _angle_story_terms(story,'relation'):
+        relation=_angle_story_terms(story,'relation')[0]
+        options=[
+            f'你提到{relation}时，我先分清这是谁的事情，也把你自己的那部分留在原话里。',
+            f'「{anchor}」里有{relation}，我先按你说的归属来听，不替任何人增加没有说过的感受。',
+        ]
+    elif angle=='choice' and _angle_story_terms(story,'choice'):
+        choice=_angle_story_terms(story,'choice')[0]
+        options=[
+            f'你说的是「{choice}」这份选择。我先保留你想要或拒绝的方向，不把愿望写成已经发生。',
+            f'「{anchor}」里那份取舍我先照原话记着，接下来不替你决定它应该变成什么。',
+        ]
+    elif angle=='art' and view.get('seen'):
+        detail=str(view.get('seen','')).rstrip('。')[:44]
+        options=[
+            f'你先让我看「{anchor}」，画面里目前能核实的是「{detail}」。我把画面和你未说出的含义分开留着。',
+            f'你点名的「{anchor}」我先记下，画面观察只停在「{detail}」，不替它加上心理解释。',
+        ]
+    elif feelings:
         joined='、'.join(feelings)
         options=[
             f'你先说到「{anchor}」，也明确说了{joined}。我先按你的话接住，不替你补上没有说的原因。',

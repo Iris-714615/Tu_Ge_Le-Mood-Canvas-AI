@@ -283,7 +283,7 @@ async def read(req:Request):
     voice=await compose_conversation(q,{**view,'psychologyGuidance':guidance(cards),'像素提示':hints,'authored':authored,'palette':palette,'replyAngle':reply_angle},generate,screen,modes)
     voice=continuity_acknowledgment(q,view,voice,screen)
    if voice is None:
-    fallback=grounded_fallback(q,view,screen)
+    fallback=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
     if fallback:
      return {**view,**fallback,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'clarify':False}
     return {**view,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'clarify':True,'letter':'','next':''}

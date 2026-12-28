@@ -324,4 +324,19 @@ class ReplyAngleContracts(TestCase):
         issues=reply_angle_issues(q, {'seen':'橙色笔迹在右侧'}, {'letter':'你点名让我看的右边，有一笔橙色笔迹。','next':''}, 'art')
         self.assertFalse(issues)
 
+
+    def test_grounded_fallback_uses_the_selected_event_angle(self):
+        q=request(story='今天把他的杯子收起来了，也不想听建议。')
+        out=grounded_fallback(q, {'replyAngle':'event','seen':'橙色笔迹'}, lambda _:False)
+        self.assertTrue(out['fallbackReply'])
+        self.assertIn('杯子', out['letter'])
+        self.assertNotIn('你一定', out['letter'])
+
+    def test_grounded_fallback_acknowledges_correction(self):
+        q=request(story='左边不是树，是爷爷以前用的拐杖。', correction=True)
+        out=grounded_fallback(q, {'replyAngle':'correction','seen':'紫色笔迹在左侧'}, lambda _:False)
+        self.assertTrue(out['fallbackReply'])
+        self.assertIn('拐杖', out['letter'])
+        self.assertIn('更正', out['letter'])
+
 if __name__=='__main__':main(verbosity=2)

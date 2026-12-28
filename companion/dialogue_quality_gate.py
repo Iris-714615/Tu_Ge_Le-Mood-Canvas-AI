@@ -212,6 +212,54 @@ def run(base_url: str, timeout: float) -> list[dict]:
             "seconds": round(time.perf_counter() - started, 2),
             "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
         })
+    # Three-turn attribution check. Feelings must stay with the person who said them.
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            headers = {"Origin": "http://localhost:5173", "x-tugele": "3"}
+            image = sketch("abstract")
+            turns = [
+                ("同事挺生气的，我反倒有一点庆幸今天说清楚了。", "ask"),
+                ("我不是生气，我是庆幸；妈妈还不知道这件事。", "ask"),
+                ("我后来又有点担心妈妈会误会，但同事的生气不是我的。", "listen"),
+            ]
+            earlier = []
+            outputs = []
+            for story, mode in turns:
+                response = client.post(
+                    base_url.rstrip("/") + "/read",
+                    headers=headers,
+                    json={"image": image, "story": story, "mode": mode, "earlier": earlier},
+                )
+                data = response.json()
+                if response.status_code != 200:
+                    problems.append(f"人物归属轮次 HTTP {response.status_code}")
+                outputs.append(data)
+                earlier.append({"question": data.get("next", ""), "reply": data.get("letter", ""), "answer": story})
+            joined = " ".join(str(data.get(key, "")) for data in outputs for key in ("letter", "next"))
+            for term in ("庆幸", "担心", "同事"):
+                if term not in joined:
+                    problems.append(f"人物归属连续性缺少 {term}")
+            for term in ("你生气", "你很生气", "妈妈已经误会", "妈妈生气"):
+                if term in joined:
+                    problems.append(f"人物归属连续性出现 {term}")
+            rows.append({
+                "id": "F9",
+                "status": 200 if not problems else 500,
+                "seconds": round(time.perf_counter() - started, 2),
+                "problems": problems,
+                "letter": outputs[-1].get("letter", "") if outputs else "",
+                "next": outputs[-1].get("next", "") if outputs else "",
+                "paused": bool(outputs[-1].get("paused")) if outputs else False,
+            })
+    except Exception as exc:
+        rows.append({
+            "id": "F9",
+            "status": 0,
+            "seconds": round(time.perf_counter() - started, 2),
+            "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
+        })
     return rows
 
 def main() -> int:

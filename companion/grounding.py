@@ -46,7 +46,7 @@ def repeated_reply_shape(text, earlier):
 def repeated_opening(text,earlier):
     opening=reply_opening(text)
     prefix=clean(re.split(r'[。！？\n]',text,maxsplit=1)[0])[:15]
-    if len(prefix)<7:return False
+    if len(prefix)<4:return False
     for previous in earlier:
         other=reply_opening(previous)
         old_prefix=clean(re.split(r'[。！？\n]',previous,maxsplit=1)[0])[:15]

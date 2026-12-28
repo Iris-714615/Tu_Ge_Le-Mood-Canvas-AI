@@ -68,7 +68,7 @@ type Reply = {
   correctionAcknowledgment?: boolean;
   correctionCount?: number;
   correctionSummary?: string;
-  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
+  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean; attributes?: { color?: string; mark?: string; position?: string; composition?: string } }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
   followupFallback?: boolean;
   followupUnavailable?: boolean;
   fallbackReply?: boolean;
@@ -485,11 +485,16 @@ export function Letter({
                   <details className="visual-detail-map">
                     <summary>查看画面依据</summary>
                     <ul>
-                      {prev.qualitySignals.visualDetails.map((detail) => (
-                        <li key={`${detail.text}-${detail.source || "visual"}`} className={detail.mentioned ? "mentioned" : "unmentioned"}>
-                          <span aria-hidden="true">{detail.mentioned ? "✓" : "·"}</span> {detail.text}{!detail.mentioned && "（已核实，回信未展开）"}
-                        </li>
-                      ))}
+                      {prev.qualitySignals.visualDetails.map((detail) => {
+                        const attributes = detail.attributes
+                          ? [detail.attributes.color, detail.attributes.mark, detail.attributes.position, detail.attributes.composition].filter(Boolean).join(" · ")
+                          : "";
+                        return (
+                          <li key={`${detail.text}-${detail.source || "visual"}`} className={detail.mentioned ? "mentioned" : "unmentioned"}>
+                            <span aria-hidden="true">{detail.mentioned ? "✓" : "·"}</span> {detail.text}{attributes ? `（${attributes}）` : ""}{!detail.mentioned && "（已核实，回信未展开）"}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </details>
                 )}

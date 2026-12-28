@@ -248,10 +248,27 @@ def template_surface_issue(text, earlier):
     """Catch surface variation that still repeats the same rhetorical shell."""
     return '回复骨架重复，需要换切入角度' if (repeated_reply_shape(text, earlier) or repeated_opening(text, earlier)) else ''
 
-def angle_rotation_issue(q, angle):
-    """Avoid using the same reply angle in consecutive turns when alternatives exist."""
+def _angle_has_evidence(q, view, angle):
+    """Return whether an angle has enough current material to be used naturally."""
+    story=story_content(getattr(q, 'story', '') or '')
+    if angle == 'art':
+        return bool(getattr(q, 'focus', None) or (view and visual_detail_inventory(view)))
+    if angle == 'correction':
+        return bool(getattr(q, 'correction', False) or getattr(q, 'corrections', None))
+    if not story:
+        return False
+    if angle == 'feeling':
+        return bool(explicit_emotions(story))
+    return bool(_angle_story_terms(story, angle))
+
+
+def angle_rotation_issue(q, angle, view=None):
+    """Avoid the same angle only when another grounded angle is actually available."""
     previous=[getattr(turn, 'angle', '') for turn in getattr(q, 'earlier', []) if getattr(turn, 'angle', '')]
-    if previous and angle and previous[-1] == angle and len(set(previous[-3:])) == 1:
+    if not previous or not angle or previous[-1] != angle or len(set(previous[-3:])) != 1:
+        return ''
+    alternatives=[candidate for candidate in REPLY_ANGLE_LABELS if candidate != angle and _angle_has_evidence(q, view, candidate)]
+    if alternatives:
         return '连续多轮使用同一回应角度，应该换一个仍有事实依据的角度'
     return ''
 
@@ -740,6 +757,25 @@ def _visual_features(value):
     text=str(value or '')
     return {name for name,*terms in VISUAL_FEATURE_GROUPS if any(term in text for term in terms)}
 
+
+_VISUAL_ATTRIBUTE_CLASS={
+    'black':'color','white':'color','gray':'color','red':'color','orange':'color','yellow':'color',
+    'green':'color','blue':'color','purple':'color','pink':'color','brown':'color',
+    'curve':'mark','line':'mark','dot':'mark','circle':'mark','triangle':'mark','square':'mark',
+    'space':'composition','center':'position','left':'position','right':'position','top':'position','bottom':'position',
+}
+_VISUAL_CANONICAL={name: terms[0] for name,*terms in VISUAL_FEATURE_GROUPS}
+
+
+def _visual_attributes(value):
+    """Extract auditable attributes so a reply cannot combine facts from separate details."""
+    attributes={}
+    for feature in _visual_features(value):
+        category=_VISUAL_ATTRIBUTE_CLASS.get(feature)
+        if category and category not in attributes:
+            attributes[category]=_VISUAL_CANONICAL[feature]
+    return attributes
+
 def _visual_detail_mergeable(a,b):
     ca,cb=clean(a['text']),clean(b['text'])
     if not ca or not cb:return False
@@ -750,6 +786,10 @@ def _visual_detail_mergeable(a,b):
     location_a=fa & locations
     location_b=fb & locations
     if location_a and location_b and location_a.isdisjoint(location_b):return False
+    aa,ab=_visual_attributes(a['text']),_visual_attributes(b['text'])
+    for category in ('color','position','composition'):
+        if aa.get(category) and ab.get(category) and aa[category] != ab[category]:
+            return False
     if len(shared)>=2:return True
     return SequenceMatcher(None,ca,cb,autojunk=False).ratio()>=.72
 
@@ -759,7 +799,7 @@ def visual_detail_inventory(view,limit=4):
     details=[]
     for key in ('pixelFacts','composition','seen','shift'):
         for text in _visual_sentences(view.get(key,'')):
-            candidate={'text':text,'source':key}
+            candidate={'text':text,'source':key,'attributes':_visual_attributes(text)}
             match=next((item for item in details if _visual_detail_mergeable(item,candidate)),None)
             if match:
                 if key not in match['source'].split('+'):match['source'] += '+'+key
@@ -768,14 +808,28 @@ def visual_detail_inventory(view,limit=4):
     return details[:limit]
 
 def _visual_detail_mentioned(text,detail):
+    """Match one visual detail inside one reply clause, keeping attributes together."""
     compact=clean(text)
     if not compact:return False
     phrase=clean(detail)
     if phrase and phrase in compact:return True
     detail_features=_visual_features(detail)
     if not detail_features:return False
-    text_features=_visual_features(text)
-    return len(detail_features & text_features)>=2
+    detail_attributes=_visual_attributes(detail)
+    clauses=[part for sentence in re.split(r'[。！？；\n]',str(text or '')) for part in re.split(r'[，、,]',sentence) if clean(part)]
+    if not clauses: clauses=[str(text or '')]
+    for clause in clauses:
+        clause_features=_visual_features(clause)
+        shared=detail_features & clause_features
+        if len(detail_features)==1 and shared:
+            return True
+        clause_attributes=_visual_attributes(clause)
+        exact_categories=[category for category,value in detail_attributes.items() if clause_attributes.get(category)==value]
+        if len(exact_categories)>=2:
+            return True
+        if len(shared)>=2 and not detail_attributes:
+            return True
+    return False
 
 def visual_rotation_details(view, prior_observation):
     """Return current details that were not present in the previous observation."""
@@ -917,9 +971,14 @@ def choose_reply_angle(q,view=None):
             scores['feeling']+=2
         preferred=sorted(scores,key=lambda name:(scores[name],-(['event','feeling','relation','choice','future','art'].index(name))),reverse=True)
         preferred += ['art','feeling','relation','event','choice','future']
-    for angle in dict.fromkeys(preferred):
-        if angle in REPLY_ANGLE_LABELS and angle not in used:
+    supported=[angle for angle in dict.fromkeys(preferred) if angle in REPLY_ANGLE_LABELS and _angle_has_evidence(q,view,angle)]
+    for angle in supported:
+        if angle not in used:
             return angle
+    # When all grounded lanes were used, keep the current lane instead of inventing
+    # a feeling, relationship, or future that the author never supplied.
+    if supported:
+        return supported[0]
     return next((angle for angle in preferred if angle in REPLY_ANGLE_LABELS),'art')
 
 def validated_focus(q,plan):
@@ -1084,7 +1143,7 @@ async def compose(q,view,generate,screen,modes):
             continue
         def examine(out,short_ok=False):
             issues=faults(out,q,screen,view)
-            rotation_issue=angle_rotation_issue(q,reply_angle)
+            rotation_issue=angle_rotation_issue(q,reply_angle,view)
             if rotation_issue:issues.append(rotation_issue)
             issues.extend(reply_angle_issues(q,view,out,reply_angle))
             crossing=author_and_view_issue(q,out['letter'],view)

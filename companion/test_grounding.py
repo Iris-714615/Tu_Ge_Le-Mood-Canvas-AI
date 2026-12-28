@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -521,8 +521,22 @@ class VisualDepthContracts(TestCase):
         result=reply_quality_signals(q, {'letter':'你说的轻松我听到了。','replyAngle':'event'}, {'seen':'黑色曲线在中央。'})
         self.assertTrue(result['angleChanged'])
 
-    def test_v352_repeated_angle_is_rejected_by_candidate_audit(self):
+    def test_v352_repeated_angle_is_not_forced_when_event_is_the_only_evidence(self):
         q=request(story='今天画完了。',earlier=[N(angle='event',reply='一'),N(angle='event',reply='二'),N(angle='event',reply='三')])
-        self.assertIn('连续多轮', angle_rotation_issue(q,'event'))
+        self.assertEqual(angle_rotation_issue(q,'event'),'')
+        self.assertEqual(choose_reply_angle(q,{}),'event')
+
+    def test_v353_repeated_angle_is_rejected_when_a_grounded_alternative_exists(self):
+        q=request(story='今天画完了，也有点期待。',earlier=[N(angle='event',reply='一'),N(angle='event',reply='二'),N(angle='event',reply='三')])
+        self.assertIn('连续多轮', angle_rotation_issue(q,'event',{}))
+        self.assertEqual(choose_reply_angle(q,{}),'feeling')
+
+    def test_v354_visual_detail_match_keeps_attributes_in_one_clause(self):
+        view={'seen':'黑色曲线在中央。右侧有橙色小点。'}
+        details=visual_detail_inventory(view)
+        self.assertEqual(len(details),2)
+        self.assertTrue(_visual_detail_mentioned('中央有黑色弧线，右侧还有橙色小点。',details[0]['text']))
+        self.assertTrue(_visual_detail_mentioned('中央有黑色弧线，右侧还有橙色小点。',details[1]['text']))
+        self.assertFalse(_visual_detail_mentioned('中央有橙色内容，右侧出现黑色形状。',details[0]['text']))
 
 if __name__=='__main__':main(verbosity=2)

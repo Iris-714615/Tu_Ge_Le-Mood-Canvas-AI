@@ -469,7 +469,7 @@ export function Letter({
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
             <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}{prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""] ? ` · ${prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""]}` : ""}</small></div>
-            {prev.qualitySignals && <small className="quality-signals" aria-label="本次回信质量信号">{prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · {prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}</small>}
+            {prev.qualitySignals && <small className="quality-signals">{prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · {prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}</small>}
             {prev.authorOnly && <small>只回应你说的感受和选择</small>}
             {prev.fallbackReply && <small>先按你的原话接住，不替你补写没有说的含义</small>}
             {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}

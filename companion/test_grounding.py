@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -428,3 +428,12 @@ class V307V320Contracts(TestCase):
 
     def test_v325_concrete_ack_is_required(self):
         self.assertIn('具体', concrete_ack_issue('我今天画了一只小船。', '听起来你需要被理解。'))
+
+
+class QualitySignalContracts(TestCase):
+    def test_v311_quality_signals_are_bounded(self):
+        q=request(story='今天画了小船，也有点期待。', replyDepth='full')
+        result=reply_quality_signals(q, {'letter':'今天画的小船接住了你的期待。','replyAngle':'feeling'}, {'seen':'黑线'})
+        self.assertGreaterEqual(result['factCoverage'], 0)
+        self.assertLessEqual(result['factCoverage'], 1)
+        self.assertEqual(result['angle'], 'feeling')

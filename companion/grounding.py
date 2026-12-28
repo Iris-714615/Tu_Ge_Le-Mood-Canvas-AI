@@ -1394,3 +1394,14 @@ async def compose_conversation(q,view,generate,screen,modes):
     text=next((t for t in choices if not follow_issues(q,t,view,screen)),'')
     if not text:return {**first,'next':'','followupFallback':True,'followupUnavailable':True}
     return {**first,'next':text,'followupFallback':True}
+
+
+def reply_quality_signals(q, out, view=None):
+    """Return explainable, bounded signals for product telemetry and UI review."""
+    text=str(out.get('letter',''))
+    clauses=_coverage_clauses(getattr(q,'story','') or '')
+    facts=sum(any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
+    feelings=explicit_emotions(getattr(q,'story','') or '')
+    emotion_hits=sum(any(term in text for term in EMOTIONS[name]) for name in feelings)
+    visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition')))
+    return {'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))), 'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))), 'visualGrounded':visual, 'specific':bool(text and len(clean(text))>=9), 'angle':str(out.get('replyAngle',''))}

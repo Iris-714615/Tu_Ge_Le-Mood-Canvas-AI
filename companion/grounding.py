@@ -50,7 +50,7 @@ def repeated_opening(text,earlier):
     for previous in earlier:
         other=reply_opening(previous)
         old_prefix=clean(re.split(r'[。！？\n]',previous,maxsplit=1)[0])[:15]
-        if len(prefix)>=10 and prefix==old_prefix:return True
+        if len(prefix)>=4 and prefix==old_prefix:return True
         if len(opening)>=7 and len(other)>=7 and (other==opening or similar(opening,other)):return True
         if len(old_prefix)>=12 and len(prefix)>=12 and SequenceMatcher(None,prefix,old_prefix,autojunk=False).ratio()>=.86:return True
     return False

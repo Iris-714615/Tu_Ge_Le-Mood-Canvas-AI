@@ -569,7 +569,7 @@ export function Letter({
             <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? "AI 初读 · 可纠正" : prev.observationBasis === "author" ? "沿用你的命名" : "像素核对"}</small>}{prev.seen}</span>
             <span>{look ? "收起" : "看原画"}</span>
           </button>
-          {prev.story && !!prev.qualitySignals?.visualDetails?.length && (
+          {!!prev.qualitySignals?.visualDetails?.length && (
             <section className="visual-evidence" aria-label="画面里的可核对细节">
               <div className="visual-evidence-head">
                 <span>画面里的可核对细节</span>

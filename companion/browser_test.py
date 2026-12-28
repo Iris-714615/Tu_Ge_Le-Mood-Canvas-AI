@@ -50,7 +50,11 @@ with sync_playwright() as pw:
   with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as first:
    click('邀请本机 AI 读画')
   assert first.value.status==200,first.value.status
+  first_result=first.value.json()
+  assert first_result.get('qualitySignals',{}).get('visualDetailCount',0)>=2
   p.locator('.letter-body').wait_for(timeout=120000)
+  p.locator('[aria-label="画面里的可核对细节"]').wait_for(timeout=30000)
+  assert p.locator('[aria-label="画面里的可核对细节"] li').count()>=2
   p.locator('.waiting').wait_for(state='hidden', timeout=120000)
   p.get_by_label('私密手记').fill('今天只想安静地待一会儿。')
   story=p.get_by_label('告诉 AI 这幅画的故事')

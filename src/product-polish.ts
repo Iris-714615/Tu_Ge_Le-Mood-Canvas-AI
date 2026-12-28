@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.287.0", title: "show first-read visual evidence" },
   { version: "2.286.0", title: "echo exact author feelings" },
   { version: "2.285.0", title: "preserve author emotion order" },
   { version: "2.284.0", title: "show explicit emotion layers" },

@@ -76,7 +76,7 @@ def _clause_coverage_terms(clause):
     for group in EMOTIONS.values():
         terms.extend(word for word in group if word in clause)
     terms.extend(re.findall(r'(?:爷爷|奶奶|外公|外婆|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|朋友|同学|同事|今天|昨天|明天|后来|现在|刚才)',clause))
-    terms=[x for x in terms if len(clean(x))>=2]
+    terms=[x for x in terms if len(clean(x))>=1]
     if terms:return list(dict.fromkeys(terms))
     compact=clean(clause)
     return [compact[i:i+3] for i in range(0,max(0,len(compact)-2),3) if len(compact[i:i+3])==3][:2]
@@ -124,6 +124,28 @@ def object_name(q):
     for note in reversed(corrections(q)):
         name=named_object(note)
         if name:return name
+    return ''
+
+
+def stale_correction_terms(q):
+    """Collect old labels explicitly rejected by the author across turns."""
+    terms=list(avoid(q))
+    notes=[t.answer for t in getattr(q,'earlier',[]) if getattr(t,'corrected',False)]
+    notes+=getattr(q,'corrections',[])
+    if getattr(q,'correction',False):notes.append(getattr(q,'story',''))
+    for note in notes:
+        for pattern in (r'(?:把|将)[^，,。；！？!?]{1,12}?(?:看成|认成|当成)([^，,。；！？!?]{1,12})', r'(?:看成|认成|当成|误以为是|以为是)([^，,。；！？!?]{1,12})'):
+            for match in re.finditer(pattern,note):
+                term=match.group(1).strip().rstrip('了的')
+                if term and not re.search(r'难过|生气|伤心|快乐|害怕|开心|孤单|高兴|焦虑|疲惫|失落|委屈',term):terms.append(term)
+    return list(dict.fromkeys(x for x in terms if len(clean(x))>=1))[-8:]
+
+
+def correction_lock_issue(q,text):
+    """Reject a candidate that resurrects a label the author has corrected away."""
+    if not getattr(q,'correction',False) and not getattr(q,'corrections',[]):return ''
+    for term in stale_correction_terms(q):
+        if term in text:return '不要恢复作者已经纠正掉的旧称呼：'+term
     return ''
 
 
@@ -435,6 +457,8 @@ def faults(out,q,screen):
     if repeated_reply_shape(out['letter'],[t.reply for t in q.earlier]):errors.append('不要只替换同义词，换掉上一轮相同的回应结构')
     if any(similar(out['letter'],t.reply) or similar(out['letter'],t.question) or similar(out['next'],t.question) for t in q.earlier) or any(similar(out['letter'],s) for s in q.avoid):errors.append('换一个尚未回应的角度和句式')
     if any(x in text for x in avoid(q)):errors.append('沿用作者确认的名字')
+    correction_lock=correction_lock_issue(q,text)
+    if correction_lock:errors.append(correction_lock)
     if role_claim_error(q,text):errors.append('物件属于另一位人物的经历，不能把使用行为归给画者')
     if emotion_owner_error(q,text):errors.append('不得把其他人物表达的情绪归给作者')
     relation=relation_issue(q.story,text)

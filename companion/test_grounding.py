@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -276,6 +276,18 @@ class GroundingContracts(TestCase):
         self.assertTrue(out['confirmation']);self.assertIn('我想安静一会',out['letter']);self.assertEqual(out['next'],'')
         q.avoid=[out['letter']]
         self.assertIsNone(confirmation(q,{'seen':'有绿色笔迹'},lambda _:False))
+class CorrectionLockContracts(TestCase):
+    def test_stale_label_from_looked_like_correction_is_locked(self):
+        q=request(story='左边是爷爷以前用的拐杖。', correction=True, corrections=['我刚才把左边看成树了，实际是爷爷的拐杖。'])
+        self.assertIn('树', stale_correction_terms(q))
+        self.assertTrue(correction_lock_issue(q, '左边的树又回到了画里。'))
+        self.assertFalse(correction_lock_issue(q, '按你的说法，左边是爷爷以前用的拐杖。'))
+
+    def test_emotion_word_is_not_locked_as_an_old_object(self):
+        q=request(story='我不是难过，我是生气。', correction=True)
+        self.assertFalse(correction_lock_issue(q, '你说的是生气，不是难过。'))
+
+
 class ReplyCoverageContracts(TestCase):
     def test_full_reply_must_cover_two_independent_signals(self):
         q=request(replyDepth='full', story='朋友拿到录取通知，我替她开心，也有点失落。')

@@ -446,6 +446,12 @@ class FeedbackDepthContracts(TestCase):
 
 
 class VisualDepthContracts(TestCase):
+
+    def test_v339_faults_runs_visual_depth_contract(self):
+        q=request(story='')
+        out={'letter':'中央有黑色曲线。','next':'','seen':'黑色曲线在中央。右侧有橙色小点。','composition':'周围留白明显。','pixelFacts':'中央黑线','shift':''}
+        self.assertTrue(any('两处' in issue for issue in faults(out,q,lambda _:False)))
+
     def test_v337_requires_two_observations_when_available(self):
         view={'seen':'黑色曲线在中央。右侧有橙色小点。','composition':'周围留白明显。','pixelFacts':'中央黑线'}
         issues=visual_depth_issues({'letter':'中央有黑色曲线。','clarify':False},view)

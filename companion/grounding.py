@@ -575,7 +575,7 @@ def faults(out,q,screen):
     if q.story and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',q.story) and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',out['letter']):errors.append('把作者原话中的我转为你，不能代替作者说话')
     if q.story and any(x in text and x not in q.story for x in ('没打扰','没有打扰','不打扰','忍着没','默默地','悄悄地','偷偷地','压下去','不敢说出口')):errors.append('愿望不能改写成已经发生的行动')
     if not q.story:
-        errors.extend(visual_depth_issues(out, {'seen':getattr(q,'seen',''),'composition':getattr(q,'composition',''),'pixelFacts':getattr(q,'pixelFacts',''),'shift':getattr(q,'shift','')}))
+        errors.extend(visual_depth_issues(out, out))
     if q.story and re.search(r'画成|画作|画了|画在|画里|画下',q.story) and any(x in text and x not in q.story for x in ('告别','影子','痕迹','投射','遗物','句号','缩影','终点','暗示','隐喻','压在','埋在','余温','寄托','象征','定格','仪式','重量','折痕')):errors.append('删掉画者没说的意象与象征')
     if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')

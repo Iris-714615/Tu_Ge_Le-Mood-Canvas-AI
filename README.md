@@ -1,4 +1,4 @@
-# Mood Canvas AI · 涂个乐 (V371 · v2.274.0)
+# Mood Canvas AI · 涂个乐 (V372 · v2.275.0)
 
 [简体中文与本地启动说明](README.zh-CN.md) · [V33 psychology architecture](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
@@ -8,7 +8,7 @@ The active app lives in `src/` and its local AI companion in `companion/`. Insta
 
 ---
 
-[V1.5.0 → V2.274.0 · 更新记录 / Changelog](CHANGELOG.md)
+[V1.5.0 → V2.275.0 · 更新记录 / Changelog](CHANGELOG.md)
 
 ## A7s Builder reference
 

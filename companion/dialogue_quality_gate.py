@@ -68,6 +68,15 @@ CASES = [
         "must": ("痛快",),
         "forbid": ("皱眉", "失望", "不满意", "妈妈已经", "她觉得太空"),
     },
+    {
+        "id": "F10",
+        "story": "",
+        "mode": "listen",
+        "extra": {},
+        "must": (),
+        "forbid": ("潜意识", "说明你", "象征着"),
+        "visual": True,
+    },
 ]
 
 def run(base_url: str, timeout: float) -> list[dict]:
@@ -100,6 +109,14 @@ def run(base_url: str, timeout: float) -> list[dict]:
                         problems.append(f"出现禁用内容 {term}")
                 if case.get("paused") and (not data.get("paused") or data.get("next")):
                     problems.append("结束交流没有暂停")
+                if case.get("visual"):
+                    signals = data.get("qualitySignals") or {}
+                    if not data.get("visualNote") or not data.get("seen"):
+                        problems.append("无故事画面观察缺失")
+                    if int(signals.get("visualDetailCount") or 0) < 2:
+                        problems.append("无故事画面依据不足")
+                    if signals.get("emotionCoverage") not in (0, 0.0):
+                        problems.append("无故事观察混入情绪覆盖")
                 if case["mode"] == "listen" and data.get("next"):
                     problems.append("listen 模式产生了追问")
                 rows.append({

@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from heldout import sketch
+from grounding import repeated_reply_shape, similar
 
 CASES = [
     {
@@ -117,6 +118,51 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     "seconds": round(time.perf_counter() - started, 2),
                     "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
                 })
+    # A live second turn catches shell reuse that static unit tests cannot see.
+    story = "今天终于忙完了，橙色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。"
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            first_response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers={"Origin": "http://localhost:5173", "x-tugele": "3"},
+                json={"image": sketch("abstract"), "story": story, "mode": "listen"},
+            )
+            first = first_response.json()
+            second_response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers={"Origin": "http://localhost:5173", "x-tugele": "3"},
+                json={
+                    "image": sketch("abstract"),
+                    "story": story,
+                    "mode": "listen",
+                    "earlier": [{"question": "", "reply": first.get("letter", ""), "answer": story}],
+                },
+            )
+            second = second_response.json()
+            if first_response.status_code != 200 or second_response.status_code != 200:
+                problems.append("重复故事请求失败")
+            if first.get("letter") == second.get("letter"):
+                problems.append("第二轮完整复读")
+            elif repeated_reply_shape(second.get("letter", ""), [first.get("letter", "")]):
+                problems.append("第二轮只替换同义词")
+            rows.append({
+                "id": "F7",
+                "status": second_response.status_code,
+                "seconds": round(time.perf_counter() - started, 2),
+                "problems": problems,
+                "letter": second.get("letter", ""),
+                "next": second.get("next", ""),
+                "paused": bool(second.get("paused")),
+            })
+    except Exception as exc:
+        rows.append({
+            "id": "F7",
+            "status": 0,
+            "seconds": round(time.perf_counter() - started, 2),
+            "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
+        })
     return rows
 
 def main() -> int:

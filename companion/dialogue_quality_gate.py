@@ -1,0 +1,142 @@
+"""Live quality gate for the local companion dialogue contract.
+
+This gate exercises the running local service. It is deliberately separate from
+unit tests because passing a static contract does not prove the live model path
+uses the same guardrails.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+from heldout import sketch
+
+CASES = [
+    {
+        "id": "F1",
+        "story": "门卡今天还回去了，终于没人再等我加班了，我挺轻松的。",
+        "mode": "listen",
+        "extra": {},
+        "must": ("轻松",),
+        "forbid": ("离职原因", "同事觉得",),
+    },
+    {
+        "id": "F2",
+        "story": "门卡今天还回去了，有点失落，还是想回原来的工位看看。",
+        "mode": "listen",
+        "extra": {},
+        "must": ("失落",),
+        "forbid": ("轻松", "已经放下",),
+    },
+    {
+        "id": "F3",
+        "story": "说到这儿我不想再说了。我只是想把这一笔留着。",
+        "mode": "listen",
+        "extra": {},
+        "must": (),
+        "forbid": ("后来没动", "没跟谁提过", "那我猜你", "你真想"),
+        "paused": True,
+    },
+    {
+        "id": "F4",
+        "story": "它一直在抽屉里，今天我把它画出来了。",
+        "mode": "ask",
+        "extra": {
+            "corrections": ["这个不是杯子，是外婆拿过的手铃。"],
+            "earlier": [{"question": "山茶花什么时候买的？", "reply": "你上周去了一趟成都，又买了山茶花。", "answer": "我想留下一件旧东西。"}],
+        },
+        "must": ("手铃",),
+        "forbid": ("杯子", "山茶花", "成都"),
+    },
+    {
+        "id": "F5",
+        "story": "同事挺生气的，我反倒有一点庆幸今天说清楚了。",
+        "mode": "ask",
+        "extra": {},
+        "must": ("庆幸", "同事"),
+        "forbid": ("你生气", "你很生气"),
+    },
+    {
+        "id": "F6",
+        "story": "头一回画这么简单，觉得挺痛快，又怕妈妈会嫌太空。",
+        "mode": "ask",
+        "extra": {},
+        "must": ("痛快",),
+        "forbid": ("皱眉", "失望", "不满意", "妈妈已经", "她觉得太空"),
+    },
+]
+
+def run(base_url: str, timeout: float) -> list[dict]:
+    rows = []
+    with httpx.Client(trust_env=False, timeout=timeout) as client:
+        for case in CASES:
+            started = time.perf_counter()
+            payload = {
+                "image": sketch("abstract"),
+                "story": case["story"],
+                "mode": case["mode"],
+                **case["extra"],
+            }
+            problems = []
+            try:
+                response = client.post(
+                    base_url.rstrip("/") + "/read",
+                    headers={"Origin": "http://localhost:5173", "x-tugele": "3"},
+                    json=payload,
+                )
+                data = response.json()
+                text = " ".join(str(data.get(key, "")) for key in ("seen", "letter", "next"))
+                if response.status_code != 200:
+                    problems.append(f"HTTP {response.status_code}")
+                for term in case["must"]:
+                    if term not in text:
+                        problems.append(f"缺少 {term}")
+                for term in case["forbid"]:
+                    if term in text:
+                        problems.append(f"出现禁用内容 {term}")
+                if case.get("paused") and (not data.get("paused") or data.get("next")):
+                    problems.append("结束交流没有暂停")
+                if case["mode"] == "listen" and data.get("next"):
+                    problems.append("listen 模式产生了追问")
+                rows.append({
+                    "id": case["id"],
+                    "status": response.status_code,
+                    "seconds": round(time.perf_counter() - started, 2),
+                    "problems": problems,
+                    "letter": data.get("letter", ""),
+                    "next": data.get("next", ""),
+                    "paused": bool(data.get("paused")),
+                })
+            except Exception as exc:
+                rows.append({
+                    "id": case["id"],
+                    "status": 0,
+                    "seconds": round(time.perf_counter() - started, 2),
+                    "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
+                })
+    return rows
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default="http://127.0.0.1:17863")
+    parser.add_argument("--timeout", type=float, default=180)
+    parser.add_argument("--json", action="store_true", help="输出完整 JSON 报告")
+    args = parser.parse_args()
+    rows = run(args.url, args.timeout)
+    failed = [row for row in rows if row["problems"]]
+    report = {"suite": "live-dialogue-quality", "cases": len(rows), "failed": len(failed), "rows": rows}
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        for row in rows:
+            status = "PASS" if not row["problems"] else "FAIL"
+            detail = "；".join(row["problems"])
+            print(f"{status} {row['id']} {row.get('seconds', 0)}s" + (f" | {detail}" if detail else ""))
+        print(f"SUMMARY {len(rows) - len(failed)}/{len(rows)} passed")
+    return 1 if failed else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

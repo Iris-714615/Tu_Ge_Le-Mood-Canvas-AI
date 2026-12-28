@@ -629,6 +629,18 @@ def invented_detail(story,letter):
     return any(re.search(pattern,letter) and not re.search(pattern,story) for pattern in UNSAID_DETAILS)
 
 
+# An author's worry about another person's possible response does not establish
+# that the response happened. Keep the uncertainty instead of rendering a
+# concrete facial expression, verdict, or action as fact.
+OTHER_REACTION = re.compile(r'皱眉|失望|不满意|嫌弃|沉默|点头|摇头|哭了|笑了|生气|满意')
+def other_reaction_issue(story, text):
+    if not re.search(r'(?:怕|担心|担忧|顾虑).{0,24}(?:会|可能|也许).{0,24}(?:妈妈|爸爸|家人|同事|朋友|他|她|对方)?', story or ''):
+        return ''
+    if any(match.group(0) not in story for match in OTHER_REACTION.finditer(text or '')):
+        return '把作者对他人反应的担心保留为担心，不能写成对方已经做出的表情或判断'
+    return ''
+
+
 def story_anchors(story):
     """Names and explicitly marked degree/intent survive even a shortened repair."""
     if re.search(r'如果|假如|不要|并非|没那么|不是|不想|说过|他说|她说|也许|？|[?]',story):return []
@@ -656,6 +668,8 @@ def faults(out,q,screen,view=None):
         errors.extend(visual_depth_issues(out, view or out))
     if q.story and re.search(r'画成|画作|画了|画在|画里|画下',q.story) and any(x in text and x not in q.story for x in ('告别','影子','痕迹','投射','遗物','句号','缩影','终点','暗示','隐喻','压在','埋在','余温','寄托','象征','定格','仪式','重量','折痕')):errors.append('删掉画者没说的意象与象征')
     if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
+    other_reaction=other_reaction_issue(q.story,text)
+    if other_reaction:errors.append(other_reaction)
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
     if q.story and sum(bool(clean(x)) for x in re.split(r'[。！？]',out['letter']))>1 and len(clean(out['letter']))>95:errors.append('多句回信需控制在95字内，每句都对应作者明确的信息')
     if q.story and repeated_opening(out['letter'],[*q.avoid,*[t.reply for t in q.earlier if clean(t.answer)==clean(q.story)]]):errors.append('前一句与之前回复使用同样的开头；换一种自然切入')
@@ -698,7 +712,9 @@ def faults(out,q,screen,view=None):
 
 
 # Match explicit conversation boundaries, never a bare word such as “不想继续工作”.
-END_TURN=re.compile(r'(?:我)?(?:今天|现在|这次|暂时)?(?:就到这[里儿]吧?|到此为止|先到这[里儿]吧?|不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*|别再说了|先不聊了)(?:[。！.!?\s]|$)')
+_STOP_CORE=r'(?:就到这[里儿]吧?|到此为止|先到这[里儿]吧?|别再说了|先不聊了)'
+_STOP_SELF=r'(?:我(?:今天|现在|这次|暂时)?|(?:今天|现在|这次|暂时)[^。！？!?]{0,12})[，,\s]*不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*'
+END_TURN=re.compile(r'(?:'+_STOP_CORE+r'|'+_STOP_SELF+r')(?:[。！.!?？]|$)')
 NO_READING=re.compile(r'(?:不要|不用|别|不想被)(?:再)?(?:分析|解读|猜测|揣测)(?:我|这幅画|画面|心情|了)?(?:[，。！？,;；\s]|$)')
 
 

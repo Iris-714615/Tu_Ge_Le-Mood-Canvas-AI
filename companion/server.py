@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,listening_shortcut
+from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,listening_shortcut
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -32,6 +32,7 @@ def unavailable_message(missing):
  return '本机 AI 未就绪，网页仍可使用。请补齐：'+'、'.join(missing)+'。画作和故事仍会保留。'
 
 key=secrets.token_hex(32)
+engine_key_path:Path|None=None
 receipt_key=secrets.token_bytes(32)
 engine='http://127.0.0.1:17864'
 origins=['http://localhost:5173','http://127.0.0.1:5173']
@@ -39,12 +40,18 @@ limit=asyncio.Lock()
 def spawn_engine(path):
  return subprocess.Popen([str(runner),'-m',str(model),'--mmproj',str(projector),'--host','127.0.0.1','--port','17864','--api-key-file',str(path),'--offline','--no-warmup','--no-webui','--log-disable','-ngl',os.getenv('TUGELE_LAYERS','99'),'-np','1','-c','6144','--jinja'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 
+def auth_key():
+ if engine_key_path and engine_key_path.is_file():
+  value=engine_key_path.read_text(encoding='utf-8').strip()
+  if value:return value
+ return key
+
 async def await_engine(proc):
  async with httpx.AsyncClient(trust_env=False,timeout=2) as c:
   for _ in range(90):
    if proc.poll() is not None:raise RuntimeError('llama-server exited '+str(proc.returncode))
    try:
-    r=await c.get(engine+'/v1/models',headers={'Authorization':'Bearer '+key})
+    r=await c.get(engine+'/v1/models',headers={'Authorization':'Bearer '+auth_key()})
     if r.is_success:return
    except httpx.HTTPError:pass
    await asyncio.sleep(1)
@@ -90,6 +97,7 @@ async def lifetime(app):
     watcher=asyncio.create_task(supervise_engine(app,path))
    yield
   finally:
+   engine_key_path=None
    if watcher:
     watcher.cancel()
     try:await watcher
@@ -175,7 +183,7 @@ async def generate(system,content,fields,temp=.15):
  payload={'messages':messages,'max_tokens':380,'temperature':temp,'repeat_penalty':1.06,'response_format':{'type':'json_object','schema':schema},'cache_prompt':False}
  if plain:payload.pop('response_format',None)
  async with httpx.AsyncClient(timeout=70,trust_env=False) as c:
-  resp=await c.post(engine+'/v1/chat/completions',json=payload,headers={'Authorization':'Bearer '+key})
+  resp=await c.post(engine+'/v1/chat/completions',json=payload,headers={'Authorization':'Bearer '+auth_key()})
   resp.raise_for_status()
   result=resp.json()['choices'][0]['message']['content'].strip()
   if plain:

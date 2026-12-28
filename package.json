@@ -35,7 +35,9 @@
     "design:use": "node scripts/design.mjs use",
     "design:compile": "node scripts/design.mjs compile",
     "db:pull-local": "node scripts/db-pull-local.mjs",
-    "media:owner": "node media/owner-setup.mjs"
+    "media:owner": "node media/owner-setup.mjs",
+    "quality:report": "python companion/quality_report.py companion/fixtures/quality-smoke.jsonl",
+    "runtime:check": "python companion/runtime_check.py"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

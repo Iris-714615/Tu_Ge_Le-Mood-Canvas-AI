@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -332,6 +332,11 @@ class ReplyAngleContracts(TestCase):
         q=request(story='今天交完报告，我松了一口气，也担心明天的反馈。')
         out=grounded_fallback(q, {'seen':'橙色笔迹'}, lambda _:False)
         self.assertTrue(out['fallbackReply'])
+
+    def test_invented_staying_phrase_is_rejected(self):
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想赖着不走，但又真舍不得这会儿结束。'))
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想躺平，但又舍不得这会儿结束。'))
+        self.assertFalse(invented_detail('我想留下来多坐一会。', '你说想留下来多坐一会。'))
         self.assertIn('自在', out['letter'])
         self.assertNotIn('你一定', out['letter'])
 
@@ -371,6 +376,7 @@ class ReplyAngleContracts(TestCase):
         q=request(story='今天把他的杯子收起来了，也不想听建议。')
         out=grounded_fallback(q, {'replyAngle':'event','seen':'橙色笔迹'}, lambda _:False)
         self.assertTrue(out['fallbackReply'])
+
         self.assertIn('杯子', out['letter'])
         self.assertNotIn('你一定', out['letter'])
 
@@ -378,8 +384,14 @@ class ReplyAngleContracts(TestCase):
         q=request(story='左边不是树，是爷爷以前用的拐杖。', correction=True)
         out=grounded_fallback(q, {'replyAngle':'correction','seen':'紫色笔迹在左侧'}, lambda _:False)
         self.assertTrue(out['fallbackReply'])
+
         self.assertIn('拐杖', out['letter'])
         self.assertIn('更正', out['letter'])
+
+    def test_invented_staying_phrase_is_rejected(self):
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想赖着不走，但又真舍不得这会儿结束。'))
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想躺平，但又舍不得这会儿结束。'))
+        self.assertFalse(invented_detail('我想留下来多坐一会。', '你说想留下来多坐一会。'))
 
 
 
@@ -568,3 +580,8 @@ class V359FallbackContracts(TestCase):
         self.assertIn('轻松', out['letter'])
         self.assertIn('舍不得', out['letter'])
         self.assertTrue(out['fallbackReply'])
+
+    def test_invented_staying_phrase_is_rejected(self):
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想赖着不走，但又真舍不得这会儿结束。'))
+        self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想躺平，但又舍不得这会儿结束。'))
+        self.assertFalse(invented_detail('我想留下来多坐一会。', '你说想留下来多坐一会。'))

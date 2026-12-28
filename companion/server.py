@@ -286,9 +286,9 @@ async def read(req:Request):
    if voice is None:
     fallback=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
     if fallback:
-     return {**view,**fallback,'qualitySignals':reply_quality_signals(q,fallback,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS,reply_quality_signals.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionAcknowledgment':bool(correction_chain),'clarify':False}
-    return {**view,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS,reply_quality_signals.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionAcknowledgment':bool(correction_chain),'clarify':True,'letter':'','next':''}
-   return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS,reply_quality_signals.get(reply_angle,'')}
+     return {**view,**fallback,'qualitySignals':reply_quality_signals(q,fallback,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionAcknowledgment':bool(correction_chain),'clarify':False}
+    return {**view,'qualitySignals':reply_quality_signals(q,{'letter':'','replyAngle':reply_angle},view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionAcknowledgment':bool(correction_chain),'clarify':True,'letter':'','next':''}
+   return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
 if __name__=='__main__':uvicorn.run(app,host='127.0.0.1',port=17863,access_log=False,log_level='warning')
 

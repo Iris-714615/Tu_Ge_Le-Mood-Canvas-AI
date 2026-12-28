@@ -20,6 +20,29 @@ def reply_opening(text):
     return clean(re.split(r'[，,。！？；：\n]|[—]{1,2}',text,maxsplit=1)[0])
 
 
+def reply_shape_key(text):
+    """Classify a reply's rhetorical scaffolding without comparing its facts."""
+    text=text or ''
+    markers=(
+        bool(re.search(r'你(?:说|提到|先|刚才)',text)),
+        bool(re.search(r'(?:今天|昨天|明天|后来|之后|这件事|这句话)',text)),
+        bool(re.search(r'(?:我听到|我听见|我先记|我先把|我记住)',text)),
+        bool(re.search(r'(?:不替你|不替|不把|按你的话|先按)',text)),
+    )
+    return markers if sum(markers)>=3 else None
+
+
+def repeated_reply_shape(text, earlier):
+    """Catch changed wording that keeps the same three-part template."""
+    current=reply_shape_key(text)
+    if not current or len(clean(text))<18:return False
+    for previous in earlier:
+        if not previous or len(clean(previous))<18:continue
+        if reply_shape_key(previous)==current and not similar(text,previous):
+            return True
+    return False
+
+
 def repeated_opening(text,earlier):
     opening=reply_opening(text)
     prefix=clean(re.split(r'[。！？\n]',text,maxsplit=1)[0])[:15]
@@ -366,6 +389,7 @@ def faults(out,q,screen):
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
     if q.story and sum(bool(clean(x)) for x in re.split(r'[。！？]',out['letter']))>1 and len(clean(out['letter']))>95:errors.append('多句回信需控制在95字内，每句都对应作者明确的信息')
     if q.story and repeated_opening(out['letter'],[*q.avoid,*[t.reply for t in q.earlier if clean(t.answer)==clean(q.story)]]):errors.append('前一句与之前回复使用同样的开头；换一种自然切入')
+    if repeated_reply_shape(out['letter'],[t.reply for t in q.earlier]):errors.append('不要只替换同义词，换掉上一轮相同的回应结构')
     if any(similar(out['letter'],t.reply) or similar(out['letter'],t.question) or similar(out['next'],t.question) for t in q.earlier) or any(similar(out['letter'],s) for s in q.avoid):errors.append('换一个尚未回应的角度和句式')
     if any(x in text for x in avoid(q)):errors.append('沿用作者确认的名字')
     if role_claim_error(q,text):errors.append('物件属于另一位人物的经历，不能把使用行为归给画者')

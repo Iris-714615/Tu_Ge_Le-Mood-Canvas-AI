@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -215,6 +215,17 @@ class GroundingContracts(TestCase):
     def test_repeated_reply(self):
         self.assertTrue(similar('你现在需要的是自己的时间。','你现在需要的是自己的时间，可以慢慢来。'))
         self.assertFalse(similar('橙色在右侧，紫色在左侧。','你画的两块颜色之间隔了很大的留白。'))
+
+
+    def test_repeated_reply_shape_catches_template_with_new_words(self):
+        earlier=['你说起今天交完报告，我听见了那份轻松。我先把它留在这里，不替你补原因。']
+        current='你提到明天的反馈，我听到了你的担心。我先按你的话记着，不把它改成别的故事。'
+        self.assertTrue(repeated_reply_shape(current, earlier))
+
+    def test_repeated_reply_shape_allows_plain_specific_reply(self):
+        earlier=['你说起今天交完报告，我听见了那份轻松。我先把它留在这里，不替你补原因。']
+        current='你今天交完报告，松了一口气，也担心明天的反馈。'
+        self.assertFalse(repeated_reply_shape(current, earlier))
     def test_pixel_location_and_delta(self):
         q=request(image=picture('added'),first=picture(),focus=(.865,.455))
         basic,focus=visual_facts(q)

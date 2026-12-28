@@ -1427,7 +1427,13 @@ def reply_quality_signals(q, out, view=None):
     feelings=explicit_emotions(getattr(q,'story','') or '')
     emotion_hits=sum(any(term in text for term in EMOTIONS[name]) for name in feelings)
     visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition')))
-    return {'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))), 'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))), 'visualGrounded':visual, 'specific':bool(text and len(clean(text))>=9), 'angle':str(out.get('replyAngle',''))}
+    visual_parts=[]
+    if view:
+        for key in ('seen','composition','pixelFacts','shift'):
+            value=str(view.get(key,'' )).strip()
+            if value: visual_parts.extend(part.strip() for part in re.split(r'[。！？；]',value) if len(clean(part))>=3)
+    visual_hits=sum(1 for part in dict.fromkeys(visual_parts[:4]) if clean(part) and clean(part) in clean(text))
+    return {'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))), 'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))), 'visualGrounded':visual, 'visualDetailCount':visual_hits, 'specific':bool(text and len(clean(text))>=9), 'angle':str(out.get('replyAngle',''))}
 
 
 def feedback_depth_hint(q, view=None):

@@ -437,6 +437,7 @@ class QualitySignalContracts(TestCase):
         self.assertGreaterEqual(result['factCoverage'], 0)
         self.assertLessEqual(result['factCoverage'], 1)
         self.assertEqual(result['angle'], 'feeling')
+        self.assertIn('visualDetailCount', result)
 
 
 class FeedbackDepthContracts(TestCase):

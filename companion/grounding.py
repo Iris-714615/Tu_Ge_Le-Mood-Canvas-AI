@@ -925,6 +925,10 @@ def reply_angle_issues(q, view, out, angle):
 
     terms = _angle_story_terms(story, angle)
     issues = []
+    if angle != 'correction':
+        focal=focal_issue(story, letter)
+        if focal:
+            issues.append(focal)
     if angle == 'event' and terms and not _contains_angle_term(letter, terms):
         issues.append('事情脉络角度必须回应作者明确说出的事件、动作或时间')
     elif angle == 'feeling' and terms:
@@ -967,6 +971,9 @@ def choose_reply_angle(q,view=None):
         # A selected focal detail is a stronger reason to use the visual lane.
         if view and (getattr(q,'focus',None) or cite_visible_details(q)):
             scores['art']+=2
+        if author_focus(story):
+            # An explicit author priority outranks visual prominence and generic mood.
+            scores['art']+=4
         if len(explicit_emotions(story))>1:
             scores['feeling']+=2
         preferred=sorted(scores,key=lambda name:(scores[name],-(['event','feeling','relation','choice','future','art'].index(name))),reverse=True)

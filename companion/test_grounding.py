@@ -539,4 +539,13 @@ class VisualDepthContracts(TestCase):
         self.assertTrue(_visual_detail_mentioned('中央有黑色弧线，右侧还有橙色小点。',details[1]['text']))
         self.assertFalse(_visual_detail_mentioned('中央有橙色内容，右侧出现黑色形状。',details[0]['text']))
 
+    def test_v355_author_priority_selects_art_lane_before_generic_event(self):
+        q=request(story='橙色小点才是这张画的主角，今天终于画完了。')
+        self.assertEqual(choose_reply_angle(q, {'seen':'黑色曲线在中央，右侧有橙色小点。'}), 'art')
+
+    def test_v355_non_art_lane_still_has_to_acknowledge_author_priority(self):
+        q=request(story='橙色小点才是这张画的主角，今天终于画完了。')
+        issues=reply_angle_issues(q, {'seen':'黑色曲线在中央，右侧有橙色小点。'}, {'letter':'今天终于画完了。'}, 'event')
+        self.assertTrue(any('主角' in issue for issue in issues))
+
 if __name__=='__main__':main(verbosity=2)

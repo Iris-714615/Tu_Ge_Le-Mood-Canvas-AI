@@ -67,6 +67,7 @@ type Reply = {
   expandedReply?: boolean;
   correctionAcknowledgment?: boolean;
   correctionCount?: number;
+  correctionSummary?: string;
   qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; visualDetailCount?: number; specific?: boolean; angle?: string };
   followupFallback?: boolean;
   followupUnavailable?: boolean;
@@ -551,7 +552,7 @@ export function Letter({
             <>
               {prev.visualNote && <div className="certainty">先看画面 · 这里只说能复核的细节</div>}
               {prev.confirmation && (
-                <div className="certainty">{prev.correctionAcknowledgment ? <>已接收你的更正{prev.correctionCount ? ` · 已连续记住 ${prev.correctionCount} 条` : ""} · 接下来沿用</> : prev.contextualAcknowledgment ? "已核对你之前和今天的自述" : "先确认我听到了什么 · 这次暂不推断"}</div>
+                <div className="certainty">{prev.correctionAcknowledgment ? <>已接收你的更正{prev.correctionCount ? ` · 已连续记住 ${prev.correctionCount} 条` : ""}{prev.correctionSummary ? ` · 当前按「${prev.correctionSummary}」继续` : ""} · 接下来沿用</> : prev.contextualAcknowledgment ? "已核对你之前和今天的自述" : "先确认我听到了什么 · 这次暂不推断"}</div>
               )}
               {!prev.story && (!prev.confirmation || prev.letter !== prev.seen) && !(prev.visualNote && prev.letter === prev.seen) && <p>{prev.letter}</p>}
             </>

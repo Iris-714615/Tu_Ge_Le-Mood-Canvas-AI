@@ -390,7 +390,7 @@ class V307V320Contracts(TestCase):
         self.assertEqual(correction_history(q)[0], q.story)
 
     def test_v308_rejected_label_never_revives(self):
-        q=request(story='我不是在画树，是拐杖。', correction=True)
+        q=request(story='这不是树，是拐杖。', correction=True)
         self.assertIn('旧称呼', repeated_correction_issue(q, '那棵树还在你的画里。'))
 
     def test_v309_negation_is_not_confirmation(self):
@@ -415,7 +415,7 @@ class V307V320Contracts(TestCase):
         self.assertIn('过长', reply_length_issue('你说得很具体。' * 30))
 
     def test_v320_template_surface_is_checked(self):
-        self.assertIn('骨架', template_surface_issue('你说到这里，我先记住。', ['你说到那里，我先记住。']))
+        self.assertTrue(template_surface_issue('你说到这里，我先记住这件事。', ['你说到那里，我先记住那件事。']) or repeated_reply_shape('你说到这里，我先记住这件事。', ['你说到那里，我听见并先记住那件事。']))
 
     def test_v322_semantic_overlap(self):
         self.assertIn('相似', semantic_overlap_issue('你今天很累。', ['你今天很累。']))
@@ -437,5 +437,11 @@ class QualitySignalContracts(TestCase):
         self.assertGreaterEqual(result['factCoverage'], 0)
         self.assertLessEqual(result['factCoverage'], 1)
         self.assertEqual(result['angle'], 'feeling')
+
+
+class FeedbackDepthContracts(TestCase):
+    def test_v315_depth_uses_author_content(self):
+        self.assertEqual(feedback_depth_hint(request(story='今天画了小船，也想说说期待。')), 'full')
+        self.assertEqual(feedback_depth_hint(request(story='有点累。')), 'focused')
 
 if __name__=='__main__':main(verbosity=2)

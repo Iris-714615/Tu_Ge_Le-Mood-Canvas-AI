@@ -197,7 +197,7 @@ def visual_author_split_issue(q, text):
 
 def abstention_issue(view, text):
     """When evidence is empty, require a transparent uncertainty statement."""
-    if not view or any(str(view.get(key, '')).strip() for key in ('seen','pixelFacts','composition')):
+    if view and any(str(view.get(key, '')).strip() for key in ('seen','pixelFacts','composition')):
         return ''
     if re.search(r'(?:就是|一定是|明显是|说明你|代表你)', text):
         return '证据不足时应明确说暂时无法确认，不要给出确定判断'

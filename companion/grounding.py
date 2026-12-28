@@ -574,6 +574,8 @@ def faults(out,q,screen):
     if q.story and any(w in text and w not in q.story for w in ('所以','导致','才有的','心疼','让人更觉','真松的','挺真实','挺正常','也是真','很真实','很正常','是实话','值得肯定','确实很','这种反差','说明了','这意味着')):errors.append('不要给感受打分，不添加因果、先后或旁人的心情')
     if q.story and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',q.story) and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',out['letter']):errors.append('把作者原话中的我转为你，不能代替作者说话')
     if q.story and any(x in text and x not in q.story for x in ('没打扰','没有打扰','不打扰','忍着没','默默地','悄悄地','偷偷地','压下去','不敢说出口')):errors.append('愿望不能改写成已经发生的行动')
+    if not q.story:
+        errors.extend(visual_depth_issues(out, {'seen':getattr(q,'seen',''),'composition':getattr(q,'composition',''),'pixelFacts':getattr(q,'pixelFacts',''),'shift':getattr(q,'shift','')}))
     if q.story and re.search(r'画成|画作|画了|画在|画里|画下',q.story) and any(x in text and x not in q.story for x in ('告别','影子','痕迹','投射','遗物','句号','缩影','终点','暗示','隐喻','压在','埋在','余温','寄托','象征','定格','仪式','重量','折痕')):errors.append('删掉画者没说的意象与象征')
     if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
@@ -704,6 +706,23 @@ def visual_reply_issues(out,view):
     if re.search(r'我(?:盯着|数了|看了两秒|看了一会儿)|没别的了|没漏掉',text):return ['直接说具体观察，避免表演观看过程']
     return []
 
+
+
+def visual_depth_issues(out, view):
+    """Require two independent visible observations when the evidence contains them."""
+    if not out or not view or not out.get('letter'): return []
+    known_parts=[]
+    for key in ('seen','composition','pixelFacts','shift'):
+        value=str(view.get(key,'')).strip()
+        if value:
+            known_parts.extend(part.strip() for part in re.split(r'[。！？；]',value) if len(clean(part))>=3)
+    unique=list(dict.fromkeys(known_parts))
+    if len(unique)<2: return []
+    text=out.get('letter','')
+    hits=sum(1 for part in unique[:4] if any(clean(token) in clean(text) for token in re.findall(r'[一-龥a-zA-Z]{2,}',part)))
+    if hits<2 and not out.get('clarify'):
+        return ['画面证据足够时，回信需要接住两处互不重复的可见细节']
+    return []
 
 def pack(obj):
     return json.dumps({k:v for k,v in obj.items() if v},ensure_ascii=False)

@@ -236,7 +236,7 @@ def reply_length_issue(text):
 
 def template_surface_issue(text, earlier):
     """Catch surface variation that still repeats the same rhetorical shell."""
-    return '回复骨架重复，需要换切入角度' if repeated_reply_shape(text, earlier) else ''
+    return '回复骨架重复，需要换切入角度' if (repeated_reply_shape(text, earlier) or repeated_opening(text, earlier)) else ''
 
 def angle_rotation_issue(q, angle):
     """Avoid using the same reply angle in consecutive turns when alternatives exist."""

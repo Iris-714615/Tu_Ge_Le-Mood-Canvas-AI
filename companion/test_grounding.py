@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -292,5 +292,36 @@ class ReplyAngleContracts(TestCase):
         self.assertTrue(out['fallbackReply'])
         self.assertIn('自在', out['letter'])
         self.assertNotIn('你一定', out['letter'])
+
+    def test_angle_audit_rejects_event_label_with_generic_comfort(self):
+        q=request(story='今天把他的杯子收起来了。')
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹'}, {'letter':'这会儿我先陪你把这份心情放在这里。','next':''}, 'event')
+        self.assertTrue(issues)
+
+    def test_angle_audit_keeps_both_explicit_feelings(self):
+        q=request(story='今天交完报告，我松了一口气，也担心明天的反馈。')
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹'}, {'letter':'你今天交完报告，松了一口气，也担心明天的反馈。','next':''}, 'feeling')
+        self.assertFalse(issues)
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹'}, {'letter':'你今天交完报告，松了一口气。','next':''}, 'feeling')
+        self.assertTrue(issues)
+
+    def test_angle_audit_keeps_relation_owner(self):
+        q=request(story='朋友拿到录取通知，我替她开心，也有点失落。')
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹'}, {'letter':'你和朋友的这件事里，她拿到录取通知，你替她开心，也有点失落。','next':''}, 'relation')
+        self.assertFalse(issues)
+
+    def test_angle_audit_requires_correction_acknowledgement(self):
+        q=request(story='左边不是树，是爷爷以前用的拐杖。', correction=True)
+        issues=reply_angle_issues(q, {'seen':'紫色笔迹在左侧'}, {'letter':'左边的东西让人想起很多过去。','next':''}, 'correction')
+        self.assertTrue(issues)
+        issues=reply_angle_issues(q, {'seen':'紫色笔迹在左侧'}, {'letter':'按你更正的说法，左边是爷爷以前用的拐杖。','next':''}, 'correction')
+        self.assertFalse(issues)
+
+    def test_angle_audit_requires_confirmed_art_detail(self):
+        q=request(story='我想让你看看右边这一笔。', focus=(.8,.5))
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹在右侧'}, {'letter':'你现在一定很需要被理解。','next':''}, 'art')
+        self.assertTrue(issues)
+        issues=reply_angle_issues(q, {'seen':'橙色笔迹在右侧'}, {'letter':'你点名让我看的右边，有一笔橙色笔迹。','next':''}, 'art')
+        self.assertFalse(issues)
 
 if __name__=='__main__':main(verbosity=2)

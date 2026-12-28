@@ -520,6 +520,73 @@ _REPLY_ANGLE_RULES={
     'future':re.compile(r'明天|以后|接下来|未来|担心|期待|等着|还会|下一步|将来'),
 }
 
+
+def _angle_story_terms(story, angle):
+    """Return author-owned terms that make an angle auditable."""
+    story = story_content(story or '')
+    if angle == 'event':
+        return re.findall(r'(?:今天|昨天|明天|刚才|后来|终于|然后|之前|之后|那天|最近|搬家|面试|交完|收到|发生|完成|开始|结束|收起|画下|画了|添了|删掉|留下|离开|搬走)', story)
+    if angle == 'feeling':
+        terms=[]
+        for canonical, variants in EMOTIONS.items():
+            if any(v in story for v in variants) and canonical not in terms:
+                terms.append(canonical)
+                terms.extend(v for v in variants if v in story)
+        return terms
+    if angle == 'relation':
+        return re.findall(r'(?:朋友|同事|家人|妈妈|爸爸|奶奶|外婆|爷爷|外公|弟弟|妹妹|姐姐|哥哥|老师|孩子|猫|狗|它|他的|她的|我和|跟我|给他|给她|为他|为她)', story)
+    if angle == 'choice':
+        return re.findall(r'(?:我想|我不想|我决定|我选择|我就要|想留下|想保留|画下来|删掉|留着|放在|不需要|只希望|只想)', story)
+    if angle == 'future':
+        return re.findall(r'(?:明天|以后|接下来|未来|担心|期待|等着|还会|下一步|将来|之后|回头)', story)
+    return []
+
+
+def _contains_angle_term(text, terms):
+    normalized = clean(text or '')
+    return any(clean(term) and clean(term) in normalized for term in terms)
+
+
+def reply_angle_issues(q, view, out, angle):
+    """Check that the selected reply angle changes the substance of the reply."""
+    if angle not in REPLY_ANGLE_LABELS or not out or not out.get('letter'):
+        return []
+    story = story_content(getattr(q, 'story', '') or '')
+    letter = out.get('letter', '')
+    if not story:
+        if angle == 'art' and not _contains_angle_term(letter, (view.get('seen', ''), view.get('pixelFacts', ''), view.get('composition', ''))):
+            return ['画面细节角度必须落在已核实的可见信息上']
+        return []
+
+    terms = _angle_story_terms(story, angle)
+    issues = []
+    if angle == 'event' and terms and not _contains_angle_term(letter, terms):
+        issues.append('事情脉络角度必须回应作者明确说出的事件、动作或时间')
+    elif angle == 'feeling' and terms:
+        explicit = explicit_emotions(story)
+        missing = [m for m in explicit if m not in letter and not any(v in letter for v in EMOTIONS.get(m, ())) ]
+        if missing:
+            issues.append('感受层次角度必须保留作者明确表达的感受：' + '、'.join(missing))
+    elif angle == 'relation' and terms and not _contains_angle_term(letter, terms):
+        issues.append('人与关系角度必须保留作者提到的人、物或关系归属')
+    elif angle == 'choice' and terms and not _contains_angle_term(letter, terms):
+        issues.append('你的选择角度必须保留作者明确的想要、拒绝、保留或取舍')
+    elif angle == 'future' and terms and not _contains_angle_term(letter, terms):
+        issues.append('接下来角度必须回应作者明确提到的担心、期待或之后')
+    elif angle == 'art':
+        visual = ' '.join(str(view.get(key, '')) for key in ('seen', 'pixelFacts', 'composition', 'authored', 'shift'))
+        author_visual = re.findall(r'(?:左|右|上|下|中央|中间|边缘|角落|颜色|线|点|圆|形|笔迹|留白|窗|门|杯子|花|树|小点|那一笔)', story)
+        candidates = author_visual or re.findall(r'(?:左|右|上|下|中央|中间|边缘|角落|橙色|蓝色|绿色|紫色|红色|黄色|圆形|圆点|折线|方框|留白|笔迹)', visual)
+        if candidates and not _contains_angle_term(letter, candidates):
+            issues.append('画面细节角度必须落在作者点名或像素核实的画面细节上')
+    elif angle == 'correction':
+        corrected = ' '.join(corrections(q))
+        acknowledgement = re.search(r'你说的|你更正|按你说|我记住|原来不是|现在按|这不是|不是.{0,8}而是|谢谢你纠正', letter)
+        anchors = re.findall(r'(?:拐杖|杯子|小点|圆点|朋友|同事|家人|奶奶|爷爷|妈妈|爸爸|窗|门|猫|狗|植物|树)', corrected + story)
+        if not acknowledgement or (anchors and not _contains_angle_term(letter, anchors)):
+            issues.append('按你的更正角度必须明确承认修正，并使用修正后的对象或关系')
+    return issues
+
 def choose_reply_angle(q,view=None):
     """Choose a fresh, evidence-bound editorial lens for this turn."""
     story=story_content(getattr(q,'story','') or '')
@@ -578,6 +645,7 @@ async def compose(q,view,generate,screen,modes):
     reply_angle=view.get('replyAngle','')
     if reply_angle in REPLY_ANGLE_LABELS:
         context.append('本轮回应角度是「'+REPLY_ANGLE_LABELS[reply_angle]+'」。只从这个角度展开，必须引用作者本轮已经说出的具体内容；不要复用上一轮的开头、比喻或收尾。')
+        context.append('这不是展示标签。正文第一句必须真正落实这个角度：事情脉络要说出事件或动作，感受层次要保留作者明确的感受词，人与关系要说清谁和谁，你的选择要保留想要或拒绝，接下来要回应作者明确提到的之后或担心，画面细节要写已核实的位置、形状或颜色，按你的更正要承认修正后的对象。缺少依据时宁可写短句，也不要补猜。')
     if view.get('psychologyGuidance') and q.story:
         context.append('可选的心理学交流方法（只指导倾听措辞，不是作者事实，不在回信中介绍知识或推断情绪）：'+view['psychologyGuidance'])
     if view.get('selectedExploration'):
@@ -683,7 +751,16 @@ async def compose(q,view,generate,screen,modes):
             if guide and attempt==0:
                 direction='把已有的核对笔记改写成一封真诚简短的回信。直接对画者说话，保留具体人物、事件、物品、程度与情绪，换一个切入点。保留作者用词，但不要照搬整段笔记。尽量用作者的具体物件或事情回应感受。只写一到两句，不提问，不用比喻，不作评价，不猜原因，不增添动作或意象。'
                 context_notes+='\n供改写的核对笔记（不是作者补充的事实）：'+guide['letter']
-            prompt_system=direction+'\n'+angles[attempt]+'\n只返回 JSON 对象，letter 是你的回信。'
+            angle_directives={
+                'event':'第一句必须落到作者明确说过的事件、动作或时间，不要只写安慰。',
+                'feeling':'第一句必须保留作者明确说出的感受和程度。若有两种感受，不能只留下其中一种。',
+                'relation':'第一句必须保留作者提到的人、物或归属，分别说清谁在经历什么。',
+                'choice':'第一句必须保留作者的想要、拒绝、保留或取舍，不把愿望写成已经发生。',
+                'future':'第一句必须回应作者明确提到的担心、期待或之后，不新增未来结论。',
+                'art':'第一句必须写一个作者点名或像素核实的画面细节，不把颜色、位置或形状解释成心理。',
+                'correction':'第一句必须承认作者的更正，并按更正后的对象或关系回应。',
+            }
+            prompt_system=direction+'\n'+angles[attempt]+'\n'+angle_directives.get(reply_angle,'')+'\n只返回 JSON 对象，letter 是你的回信。'
             messages=[{'role':'user','content':pack({'作者最新原话':story_content(q.story) or q.story,'已知背景及交流偏好':context_notes})}]
         else:
             prompt_system=system+' 只有当前画面的观察资料可用。只写已核实的细节。返回JSON。'
@@ -696,6 +773,7 @@ async def compose(q,view,generate,screen,modes):
             continue
         def examine(out,short_ok=False):
             issues=faults(out,q,screen)
+            issues.extend(reply_angle_issues(q,view,out,reply_angle))
             crossing=author_and_view_issue(q,out['letter'],view)
             if crossing:issues.append(crossing)
             changed=changed_palette_issue(q,out['letter'],view)

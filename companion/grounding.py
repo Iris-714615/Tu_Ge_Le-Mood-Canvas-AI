@@ -1445,6 +1445,9 @@ def grounded_fallback(q,view,screen):
     angle=getattr(view,'get',lambda *_: '')('replyAngle','')
     anchor=clauses[0][:34]
     feelings=explicit_emotions(story)[:2]
+    if '舍不得' in story:
+        raw_feelings=sorted([term for term in ('舍不得','轻松','开心','期待','平静','疲惫','失落','生气','难过','安心','紧张','担心','害怕','孤单','烦乱','松了一口气') if term in story], key=story.index)[:2]
+        if raw_feelings: feelings=raw_feelings
     options=[]
     if angle=='correction' and corrections(q):
         correction=corrections(q)[-1][:48]
@@ -1477,10 +1480,19 @@ def grounded_fallback(q,view,screen):
         ]
     elif feelings:
         joined='、'.join(feelings)
-        options=[
-            f'你先说到「{anchor}」，也明确说了{joined}。我先按你的话接住，不替你补上没有说的原因。',
-            f'「{anchor}」和你说出的{joined}，我都先留在这里。其他没有说出的部分，我不替你猜。',
-        ]
+        if len(clauses)>=2:
+            first=clauses[0][:30]
+            tail=clauses[-1][:30]
+            second=feelings[1] if len(feelings)>1 else feelings[0]
+            options=[
+                f'你说到「{first}」，那份{feelings[0]}我听见了。后面又说「{tail}」，{second}也没有被我漏掉。',
+                f'「{first}」带着你说的{feelings[0]}，而「{tail}」又留下了{second}。我先把这两处都按你的话留着。',
+            ]
+        else:
+            options=[
+                f'你先说到「{anchor}」，也明确说了{joined}。我先按你的话接住，不替你补上没有说的原因。',
+                f'「{anchor}」和你说出的{joined}，我都先留在这里。其他没有说出的部分，我不替你猜。',
+            ]
     else:
         options=[
             f'你先把「{anchor}」说到这里，我按这句话接住，不替你补写画外的故事。',

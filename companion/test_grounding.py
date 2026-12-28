@@ -558,3 +558,13 @@ class VisualDepthContracts(TestCase):
         self.assertEqual(repeated_reply_shell_issue(q, '按你的更正，现在是拐杖。'), '')
 
 if __name__=='__main__':main(verbosity=2)
+
+class V359FallbackContracts(TestCase):
+    def test_rich_fallback_keeps_event_and_coexisting_feelings(self):
+        q=request(story='忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。')
+        out=grounded_fallback(q, {'replyAngle':'feeling','seen':'中央有橙色和墨绿色笔迹。'}, lambda _: False)
+        self.assertIsNotNone(out)
+        self.assertIn('忙完了', out['letter'])
+        self.assertIn('轻松', out['letter'])
+        self.assertIn('舍不得', out['letter'])
+        self.assertTrue(out['fallbackReply'])

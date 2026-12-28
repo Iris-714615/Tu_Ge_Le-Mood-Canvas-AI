@@ -7,12 +7,28 @@ def check(url,kind):
   with opener.open(url,timeout=3) as r:
    data=r.read()
    if kind=='web':return '涂个乐' in data.decode('utf-8')
-   info=json.loads(data);return info.get('ready') and info.get('version')==47
+   info=json.loads(data);return info.get('version')==47
  except Exception:return False
 def ai_state(url):
  try:
   with opener.open(url,timeout=3) as r:return json.load(r)
  except Exception:return None
+
+
+def missing_ai_assets():
+ root=Path(__file__).resolve().parents[2]
+ required={
+  '视觉模型':root/'本地视觉模型'/'Qwen3VL-8B-Instruct-Q4_K_M.gguf',
+  '视觉投影文件':root/'本地视觉模型'/'mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf',
+  '本地推理程序':Path(os.getenv('TUGELE_LLAMA',str(Path.home()/'Documents/ChatGPT/sub-agent/gpu/llama-server.exe'))),
+ }
+ return [label for label,path in required.items() if not path.is_file()]
+
+
+def ai_startup_message(missing):
+ if not missing:return ''
+ return '本机 AI 未启动，网页仍可使用。请补齐：'+'、'.join(missing)+'。画作和故事仍会保留。'
+
 
 def main():
  web='http://localhost:5173/'
@@ -34,6 +50,10 @@ def main():
    if check(url,kind):break
    if child and child.poll() not in (None,0):raise SystemExit(kind+' 启动失败，请查看 companion 目录下的启动日志。')
   else:raise SystemExit(kind+' 未就绪，请检查端口和可用显存。')
- print('涂个乐和本机 AI 均已就绪。')
+ state=ai_state(ai)
+ if state and state.get('missing'):
+  print(ai_startup_message(state['missing']))
+ else:
+  print('涂个乐和本机 AI 均已就绪。')
  if '--check' not in sys.argv:webbrowser.open(web+'?variant=single')
 if __name__=='__main__':main()

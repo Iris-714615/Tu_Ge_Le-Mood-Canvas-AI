@@ -18,6 +18,19 @@ models=Path(__file__).resolve().parents[2]/'本地视觉模型'
 runner=Path(os.getenv('TUGELE_LLAMA',str(Path.home()/'Documents/ChatGPT/sub-agent/gpu/llama-server.exe')))
 model=models/'Qwen3VL-8B-Instruct-Q4_K_M.gguf'
 projector=models/'mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf'
+
+def missing_ai_assets():
+ required={
+  '视觉模型':model,
+  '视觉投影文件':projector,
+  '本地推理程序':runner,
+ }
+ return [label for label,path in required.items() if not path.is_file()]
+
+def unavailable_message(missing):
+ if not missing:return ''
+ return '本机 AI 未就绪，网页仍可使用。请补齐：'+'、'.join(missing)+'。画作和故事仍会保留。'
+
 key=secrets.token_hex(32)
 receipt_key=secrets.token_bytes(32)
 engine='http://127.0.0.1:17864'
@@ -43,8 +56,11 @@ async def supervise_engine(app,path):
  while True:
   await asyncio.sleep(3)
   proc=app.state.proc
+  if proc is None:
+   continue
   if proc.poll() is None:continue
   app.state.ready=False
+  app.state.missing=missing_ai_assets()
   now=asyncio.get_running_loop().time()
   if now-last_attempt<600:continue
   last_attempt=now;app.state.recovering=True
@@ -56,7 +72,7 @@ async def supervise_engine(app,path):
    app.state.ready=True
    print('Local visual engine is ready again.',flush=True)
   except (RuntimeError,OSError):
-   if app.state.proc.poll() is None:app.state.proc.terminate()
+   if app.state.proc and app.state.proc.poll() is None:app.state.proc.terminate()
    print('Local visual engine recovery failed; drawings remain available.',flush=True)
   finally:app.state.recovering=False
 
@@ -64,12 +80,14 @@ async def supervise_engine(app,path):
 async def lifetime(app):
  with tempfile.TemporaryDirectory() as d:
   path=Path(d)/'key';path.write_text(key)
-  app.state.proc=spawn_engine(path);app.state.ready=False;app.state.recovering=False
+  app.state.proc=None;app.state.ready=False;app.state.recovering=False;app.state.missing=missing_ai_assets()
   watcher=None
   try:
-   await await_engine(app.state.proc)
-   app.state.ready=True
-   watcher=asyncio.create_task(supervise_engine(app,path))
+   if not app.state.missing:
+    app.state.proc=spawn_engine(path)
+    await await_engine(app.state.proc)
+    app.state.ready=True
+    watcher=asyncio.create_task(supervise_engine(app,path))
    yield
   finally:
    if watcher:
@@ -77,7 +95,7 @@ async def lifetime(app):
     try:await watcher
     except asyncio.CancelledError:pass
    proc=app.state.proc
-   if proc.poll() is None:proc.terminate();proc.wait(timeout=10)
+   if proc and proc.poll() is None:proc.terminate();proc.wait(timeout=10)
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifetime)
 app.add_middleware(CORSMiddleware,allow_origins=origins,allow_methods=['GET','POST'],allow_headers=['content-type','x-tugele'])
 @app.middleware('http')
@@ -91,7 +109,11 @@ async def boundary(req:Request,call_next):
  res.headers['Cache-Control']='no-store'
  return res
 @app.get('/health')
-def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':47}
+def health():
+ proc=app.state.proc
+ ready=bool(app.state.ready and proc and proc.poll() is None)
+ missing=list(getattr(app.state,'missing',[]))
+ return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':47}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False
@@ -182,7 +204,7 @@ async def read(req:Request):
  if restricted:
   q.personalMeaning=None; q.explorationId=''; q.priorPsychology=[]
  if danger.search(re.sub(r'[\s，。！？、…,.!?]+','',q.story+' '+q.title+' '+' '.join(t.answer for t in q.earlier))):return {'support':True}
- if not app.state.ready or app.state.proc.poll() is not None:raise HTTPException(503,'engine recovering')
+ if not app.state.ready or not app.state.proc or app.state.proc.poll() is not None:raise HTTPException(503,'engine unavailable')
  if limit.locked():raise HTTPException(429,'busy')
  async with limit:
   parts=[]
@@ -283,6 +305,13 @@ async def read(req:Request):
    else:
     voice=await compose_conversation(q,{**view,'psychologyGuidance':guidance(cards),'像素提示':hints,'authored':authored,'palette':palette,'replyAngle':reply_angle},generate,screen,modes)
     voice=continuity_acknowledgment(q,view,voice,screen)
+    if voice and q.story and not q.correction and not voice.get('correctionAcknowledgment'):
+     signals=reply_quality_signals(q,voice,view)
+     weak=bool(voice.get('confirmation')) or (signals.get('factCoverage',0)<=0 and signals.get('emotionCoverage',0)<=0)
+     if weak:
+      recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
+      if recovered and len(recovered.get('letter','')) >= len(voice.get('letter','')):
+       voice={**recovered,'fallbackReply':True}
    if voice is None:
     fallback=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
     if fallback:

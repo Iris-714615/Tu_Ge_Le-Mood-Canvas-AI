@@ -36,6 +36,7 @@ const replyAngleLabels: Record<string, string> = {
   correction: "按你的更正",
 };
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
+type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; message?: string; version?: number };
 function shouldUseFullReply(text: string, retry: false | "visual" | "voice") {
   if (retry === "visual") return false;
   const compact = text.replace(/\s/g, "");
@@ -187,6 +188,7 @@ export function Letter({
   const [look, setLook] = useState(false);
   const [ratings, setRatings] = useState<ReplyRatings>({});
   const [ratingNotice, setRatingNotice] = useState("");
+  const [aiHealth, setAiHealth] = useState<AiHealth | null>(null);
   function rate(axis: RatingAxis, value: RatingValue) {
     try {
       recordRating(axis, value, ratings[axis]);
@@ -221,11 +223,38 @@ export function Letter({
     ? composition.replace("主要笔迹周围都有明显留白。", "")
     : composition;
   const retryError = error && !story.trim() && !correct ? lastRetry : false;
+  const aiStatus = !aiHealth ? "checking" : aiHealth.ready ? "ready" : aiHealth.recovering ? "recovering" : aiHealth.missing?.length ? "missing" : "offline";
+  const aiStatusLabel = aiStatus === "ready"
+    ? "本机 AI 已就绪"
+    : aiStatus === "recovering"
+      ? "本机 AI 正在恢复"
+      : aiStatus === "missing"
+        ? "本机 AI 需要补齐文件"
+        : aiStatus === "checking"
+          ? "正在检查本机 AI"
+          : "本机 AI 暂未连接";
+  const aiStatusDetail = aiHealth?.message || (aiStatus === "offline" ? "网页仍可使用，画作和故事会保留。" : "");
   const blocked = () =>
     /自杀|想死|结束生命|不想活|伤害自己|割腕|轻生|了结自己|活不下去|自残|跳楼|吞药|杀了他|杀了她|去死了/.test(
       (story + " " + card.title).replace(/[\s，。！？、…,.!?]/g, ""),
     );
   useEffect(() => () => { abort.current?.abort(); window.clearTimeout(copyTimer.current); }, []);
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    const checkHealth = async () => {
+      try {
+        const res = await fetch(endpoint + "/health", { credentials: "omit", cache: "no-store" });
+        const value = await res.json().catch(() => null) as AiHealth | null;
+        if (active) setAiHealth(res.ok && value ? value : { ready: false });
+      } catch {
+        if (active) setAiHealth({ ready: false });
+      }
+    };
+    void checkHealth();
+    timer = window.setInterval(() => { void checkHealth(); }, 8000);
+    return () => { active = false; if (timer) window.clearInterval(timer); };
+  }, []);
   useEffect(() => {
     if (!prev) return;
     responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -340,7 +369,7 @@ export function Letter({
         return;
       }
       if (res.status === 503) {
-        setError("本机 AI 暂时不可用，画作和你写的话都已保留。稍等片刻再试。");
+        setError(aiHealth?.message || "本机 AI 暂时不可用，画作和你写的话都已保留。稍等片刻再试。");
         return;
       }
       if (!res.ok) {
@@ -437,6 +466,9 @@ export function Letter({
         <span>
           <MessageCircle /> 本机 AI · 看画回信
         </span>
+        <small className={`ai-health ai-health-${aiStatus}`} role="status" title={aiStatusDetail || undefined}>
+          <i aria-hidden="true" /> {aiStatusLabel}
+        </small>
         {thread.length > 0 && <button type="button" onClick={reset}>清空对话</button>}
         {onLeave && <button type="button" onClick={() => {
           if ((thread.length || story || meaningSubject || meaningText) && !confirm("返回后将清空本次对话和未发送的文字。已选入的回信会保留。")) return;

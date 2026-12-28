@@ -205,7 +205,7 @@ function FirstJourney({ onStart }: { onStart?: () => void }) {
           <div className="journey-sample-story">你说 · 忙完了，终于有自己的时间，很轻松。</div>
           <p className="journey-sample-reply">回信 · “忙完了，终于能把时间留给自己。你说的轻松，我听到了。”</p>
           <p>探索 · 对你而言，蓝色有什么特别的意思？</p>
-          <small>参考绘画与情绪心理学，由你决定画的含义。实际反馈随画生成。</small>
+          <small>不需要会画。随手留下几笔，先看见画面，再决定要不要聊心情。实际反馈随画生成。</small>
           <button type="button" className="journey-start" onClick={onStart}>现在画一笔 <ArrowRight /></button>
         </div>
       </div>

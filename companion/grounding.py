@@ -1405,3 +1405,15 @@ def reply_quality_signals(q, out, view=None):
     emotion_hits=sum(any(term in text for term in EMOTIONS[name]) for name in feelings)
     visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition')))
     return {'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))), 'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))), 'visualGrounded':visual, 'specific':bool(text and len(clean(text))>=9), 'angle':str(out.get('replyAngle',''))}
+
+
+def feedback_depth_hint(q, view=None):
+    """Choose a bounded feedback depth from author input and available evidence."""
+    story=story_content(getattr(q,'story','') or '')
+    if not story:
+        return 'visual' if view and any(str(view.get(k,'')) for k in ('seen','pixelFacts','composition')) else 'clarify'
+    if len(clean(story)) >= 18 or len(_coverage_clauses(story)) >= 2:
+        return 'full'
+    if explicit_emotions(story) or any(word in story for word in OBJECTS):
+        return 'focused'
+    return 'brief'

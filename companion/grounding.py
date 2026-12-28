@@ -98,6 +98,27 @@ def reply_coverage_issues(q,out):
     return []
 
 
+def reply_depth_issues(q,out):
+    """Require a rich story reply to cover more than the final feeling alone."""
+    if not getattr(q,'story','') or getattr(q,'replyDepth','brief')!='full' or getattr(q,'correction',False):
+        return []
+    story=story_content(q.story or '')
+    clauses=_coverage_clauses(story)
+    if len(clauses)<2 or len(clean(story))<22:
+        return []
+    letter=str(out.get('letter',''))
+    if not clean(letter):
+        return []
+    covered=sum(any(clean(term) in clean(letter) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
+    sentence_count=len([part for part in re.split(r"[。！？]",letter) if clean(part)])
+    issues=[]
+    if sentence_count<2:
+        issues.append('完整故事回信需要至少两句具体回应，不能只停在最后一个感受')
+    if covered<2:
+        issues.append('完整故事回信需要同时回应至少两处作者明确说出的信息')
+    return issues
+
+
 def corrections(q):
     notes=[t.answer for t in q.earlier if t.corrected or t.question.startswith('已更正')]
     notes+=q.corrections
@@ -627,6 +648,7 @@ def faults(out,q,screen,view=None):
         missing=[w for w in story_anchors(q.story) if w not in out['letter']]
         if missing and len(story_anchors(q.story))<=5:errors.append('留住具体人物及感受的原词：'+'、'.join(missing))
     errors.extend(reply_coverage_issues(q,out))
+    errors.extend(reply_depth_issues(q,out))
     if q.story and any(w in text and w not in q.story for w in ('所以','导致','才有的','心疼','让人更觉','真松的','挺真实','挺正常','也是真','很真实','很正常','是实话','值得肯定','确实很','这种反差','说明了','这意味着')):errors.append('不要给感受打分，不添加因果、先后或旁人的心情')
     if q.story and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',q.story) and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',out['letter']):errors.append('把作者原话中的我转为你，不能代替作者说话')
     if q.story and any(x in text and x not in q.story for x in ('没打扰','没有打扰','不打扰','忍着没','默默地','悄悄地','偷偷地','压下去','不敢说出口')):errors.append('愿望不能改写成已经发生的行动')
@@ -1240,13 +1262,14 @@ async def compose(q,view,generate,screen,modes):
             fuller=.9 if len(clean(q.story))>=22 and sentence_count>=2 and len(letter)>=38 else 0
             rank=min(detail,6)*.4 + fuller + min(len(letter),40)*.025-max(0,len(letter)-75)*.045 - max(0,overlap-.45)*5 - novelty*4+min(2,visual_specificity)*.8-generic_tail*1.8-(1.8 if STYLE_FLAGS.search(out['letter']) else 0)-(1.2 if getattr(q,'replyDepth','brief')=='full' and re.search(r'也正常|是真(?:的|实|放松)|这两种心情|两种感受同时|我懂那种',out['letter']) else 0)
             accepted.append((rank,out))
-            if q.story and getattr(q,'replyDepth','brief')=='full' and story_anchors(q.story) and not generic_tail and not STYLE_FLAGS.search(out['letter']) and len(letter)>=18:break
+            if q.story and getattr(q,'replyDepth','brief')=='full' and story_anchors(q.story) and not generic_tail and not STYLE_FLAGS.search(out['letter']) and len(letter)>=18 and sentence_count>=2:break
             # A full reply already gets a separate two-clause draft and an independent audit.
             # Avoid generating a second backup when the first one covers both verified anchors.
             if (getattr(q,'replyDepth','brief')=='full' and len(focus_quotes)==2 and not generic_tail
                     and sentence_count>=2 and all(clean(part) in letter for part in focus_quotes)
                     and not STYLE_FLAGS.search(out['letter'])):break
-            if getattr(q,'replyDepth','brief')=='full' and len(clean(q.story))>=22 and not generic_tail and not STYLE_FLAGS.search(out['letter']):break
+            if (getattr(q,'replyDepth','brief')=='full' and len(clean(q.story))>=22 and sentence_count>=2 and len(letter)>=38
+                    and not generic_tail and not STYLE_FLAGS.search(out['letter'])):break
             if len(accepted)>=2 and not all(STYLE_FLAGS.search(item['letter']) or _STYLE_TAIL.search(item['letter']) for _,item in accepted):break
             context.append('另写一个不同的角度，请直接回应作者具体说的事，不要套用上一种句式。')
         else:

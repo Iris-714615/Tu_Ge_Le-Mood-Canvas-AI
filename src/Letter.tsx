@@ -392,7 +392,7 @@ export function Letter({
         return;
       }
       if (correct && words)
-        setNames((old) => [...old.filter((n) => n !== words), words].slice(-3));
+        setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
       if (r.letter) recent.current = [...recent.current, r.letter].slice(-5);
       setLook(false);
       setRatings({});
@@ -511,7 +511,18 @@ export function Letter({
                 {prev.qualitySignals.evidenceMode === "visual+author" && <small className="evidence-layer-note">画面观察与自述分开核对</small>}
                 {prev.qualitySignals.angleChanged && <small className="angle-change-note">本轮换了回应角度</small>}
                 {!!prev.qualitySignals.emotionEcho?.length && (
-                  <small className="emotion-echo">{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "保留了你说出的感受" : `接住了 ${prev.qualitySignals.emotionEcho.filter((item) => item.mentioned).length}/${prev.qualitySignals.emotionEcho.length} 个感受词`}</small>
+                  <>
+                    <small className="emotion-echo">{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "保留了你说出的感受" : `接住了 ${prev.qualitySignals.emotionEcho.filter((item) => item.mentioned).length}/${prev.qualitySignals.emotionEcho.length} 个感受词`}</small>
+                    <section className="emotion-layer" aria-label="你说出的感受">
+                      <span>你刚才说到</span>
+                      <div className="emotion-layer-chips">
+                        {prev.qualitySignals.emotionEcho.slice(0, 3).map((item) => (
+                          <span key={item.text} className={item.mentioned ? "heard" : "missed"}>「{item.text}」</span>
+                        ))}
+                      </div>
+                      <small>{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "这些感受都按你的原话留下了。" : "有一层还没有接住，你可以直接纠正我。"}</small>
+                    </section>
+                  </>
                 )}
                 {prev.qualitySignals.visualRotationRequested && (
                   <small className="rotation-echo">{prev.qualitySignals.visualRotationCount ? `换角度新增 ${prev.qualitySignals.visualRotationCount} 处画面依据` : "这次没有找到新的画面依据"}</small>

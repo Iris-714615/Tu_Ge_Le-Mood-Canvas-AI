@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -743,3 +743,17 @@ class V379EmotionRecoveryContracts(TestCase):
         q=request(story='我觉得挺痛快，又怕妈妈嫌太空。', mode='ask')
         out={'letter':'你说这次画得挺痛快，也提到怕妈妈嫌太空。','next':'哪一部分最想留下？'}
         self.assertFalse(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
+
+
+class V381EmotionLayerContracts(TestCase):
+    def test_explicit_emotion_terms_keep_three_layers_in_author_order(self):
+        story='我很开心，又有点担心，还舍不得把它收起来。'
+        self.assertEqual(explicit_emotion_terms(story), ['开心', '担心', '舍不得'])
+        self.assertEqual(explicit_emotion_terms('妈妈很担心，我自己很轻松。'), ['轻松'])
+
+    def test_fallback_echoes_three_author_feelings_without_flattening(self):
+        q=request(story='我很开心，又有点担心，还舍不得把它收起来。', mode='ask')
+        out=grounded_fallback(q, {'replyAngle':'event'}, lambda _: False)
+        self.assertIsNotNone(out)
+        for term in ('开心','担心','舍不得'):
+            self.assertIn(term, out['letter'])

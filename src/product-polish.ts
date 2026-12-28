@@ -1,6 +1,8 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.284.0", title: "show explicit emotion layers" },
+  { version: "2.283.0", title: "persist direct correction across reload" },
   { version: "2.282.0", title: "recover dropped explicit feelings" },
   { version: "2.281.0", title: "two-detail visual first read" },
   { version: "2.280.0", title: "long-dialogue correction ledger" },

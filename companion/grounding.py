@@ -416,6 +416,22 @@ def explicit_emotions(story):
     return [name for name in EMOTIONS if name in found]
 
 
+def explicit_emotion_terms(story, limit=3):
+    """Return the author's explicit feeling words in the order they appeared."""
+    if not story or limit < 1:
+        return []
+    allowed=set(explicit_emotions(story))
+    candidates=[]
+    for emotion in allowed:
+        terms=sorted(EMOTIONS[emotion], key=len, reverse=True)
+        matches=[(story.find(term), term) for term in terms if term in story]
+        if matches:
+            index, term=min(matches, key=lambda item: item[0])
+            candidates.append((index, term))
+    candidates.sort(key=lambda item: item[0])
+    return list(dict.fromkeys(term for _, term in candidates))[:limit]
+
+
 def emotion_owner_error(q,text):
     """Catch explicit transfer of a different person's emotion to the author."""
     self_feelings=set(explicit_emotions(q.story))
@@ -1483,10 +1499,7 @@ def grounded_fallback(q,view,screen):
     if not clauses:return None
     angle=getattr(view,'get',lambda *_: '')('replyAngle','')
     anchor=clauses[0][:34]
-    feelings=explicit_emotions(story)[:2]
-    if '舍不得' in story:
-        raw_feelings=sorted([term for term in ('舍不得','轻松','开心','期待','平静','疲惫','失落','生气','难过','安心','紧张','担心','害怕','孤单','烦乱','松了一口气') if term in story], key=story.index)[:2]
-        if raw_feelings: feelings=raw_feelings
+    feelings=explicit_emotion_terms(story, limit=3)
     options=[]
     if angle=='correction' and corrections(q):
         correction=corrections(q)[-1][:48]
@@ -1517,18 +1530,10 @@ def grounded_fallback(q,view,screen):
             ]
     elif angle=='event' and len(clauses)>=2:
         if feelings:
-            feeling=next(
-                (
-                    term
-                    for value in feelings
-                    for term in (EMOTIONS.get(value, (value,)))
-                    if term in story
-                ),
-                feelings[0],
-            )
+            joined='、'.join(feelings)
             options=[
-                f'你说「{clauses[0][:30]}」，也明确说到「{feeling}」。这两层信息我一起按你的话记住，不替你补原因。',
-                f'从「{clauses[0][:30]}」到「{clauses[-1][:30]}」，你提到的「{feeling}」没有被我略过去。我先按你说的顺序接住。',
+                f'你说「{clauses[0][:30]}」，也明确说到「{joined}」。这些感受我一起按你的话记住，不替你补原因。',
+                f'从「{clauses[0][:30]}」到「{clauses[-1][:30]}」，你提到的「{joined}」没有被我略过去。我先按你说的顺序接住。',
             ]
         else:
             options=[

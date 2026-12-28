@@ -61,8 +61,13 @@ with sync_playwright() as pw:
   shot('reply')
   click('我想纠正一下');story.fill('蓝色的不是山，是妈妈给我织的围巾。');click('听我说')
   r=send();assert '围巾' in r['letter'] and not r['next'] and payloads[-1]['earlier']
+  # Explicitly opt this correction into the saved card memory before archiving.
+  p.locator('details.myNames > summary').click()
+  click('随画保留这些更正')
   click('留下这句');click('存入画册');p.get_by_text('已存入画册').wait_for()
   story.fill('我一直很舍不得用它。');click('问我一句');follow=send();assert follow['next'] and len(payloads[-1]['earlier'])==3
+  p.locator('[aria-label="你说出的感受"]').wait_for(timeout=30000)
+  assert '舍不得' in p.locator('[aria-label="你说出的感受"]').inner_text()
   assert not any(word in follow['letter'] for word in ['山峰','山脉'])
 
   click('清空对话');story.fill('我想伤害自己');p.locator('.send').click();p.locator('.support').wait_for();assert len(payloads)==4
@@ -74,6 +79,23 @@ with sync_playwright() as pw:
   p.locator('dialog.album[open] .gallery > button').first.wait_for(state='visible', timeout=30000)
   p.locator('dialog.album[open] .gallery > button').first.click()
   p.locator('.kept').wait_for(timeout=30000);assert '围巾' in p.locator('.kept').inner_text()
+  # Reopen the saved card, start a fresh AI read, and verify saved corrections
+  # are sent again after the browser has been reloaded.
+  p.get_by_text('编辑手记', exact=True).click()
+  p.locator('.invite').wait_for(timeout=30000)
+  with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as reopened:
+   p.get_by_text('邀请本机 AI 读画', exact=True).click()
+  assert reopened.value.status==200,reopened.value.status
+  reopened_payload=payloads[-1]
+  assert '围巾' in ' '.join(reopened_payload.get('corrections',[]))
+  reopened_result=reopened.value.json()
+  p.locator('.letter-body').wait_for(timeout=120000)
+  p.locator('.waiting').wait_for(state='hidden', timeout=120000)
+  story=p.get_by_label('告诉 AI 这幅画的故事')
+  story.fill('我还想说说它，我一直很舍不得用它。')
+  click('问我一句')
+  continued=send()
+  assert '围巾' in (continued.get('letter','') + continued.get('next','') + str(reopened_result))
   assert not errors,errors
   print('PASS',w,flush=True)
   context.close()

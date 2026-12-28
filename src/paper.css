@@ -1356,6 +1356,12 @@ textarea:focus-visible {
 
 .quality-signals { display:block; margin:4px 0 7px; color:#647568; font-size:11px; line-height:1.55; }
 .emotion-echo { display:block; color:#557263; margin-top:2px; }
+.emotion-layer { margin-top:7px; padding:8px 9px; border:1px solid #d9e5dc; border-radius:10px; background:#fbfdf9; color:#557263; font-size:12px; line-height:1.45; }
+.emotion-layer > span { display:block; font-weight:700; color:#3f654f; }
+.emotion-layer-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+.emotion-layer-chips span { padding:2px 7px; border-radius:999px; background:#edf7ed; color:#315d48; }
+.emotion-layer-chips span.missed { background:#fff3e4; color:#8a6842; }
+.emotion-layer small { display:block; margin-top:5px; color:#748276; }
 .rotation-echo { display:block; color:#6b6e58; margin-top:2px; }
 .evidence-layer-note { display:block; color:#6d7469; margin-top:2px; }
 .angle-change-note { display:block; color:#557263; margin-top:2px; }

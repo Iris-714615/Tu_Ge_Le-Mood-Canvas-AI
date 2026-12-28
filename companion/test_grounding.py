@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -212,6 +212,28 @@ class GroundingContracts(TestCase):
         self.assertTrue(faults({'letter':'你今天很累，建议你先去睡一觉。','next':''},q,lambda _:False))
         q.mode='ask'
         self.assertTrue(faults({'letter':'你今天很累。','next':'是吗？'},q,lambda _:False))
+    def test_end_turn_with_following_art_intent_stops_the_conversation(self):
+        q=request(story='说到这儿我不想再说了。我只是想把这一笔留着。')
+        value=listening_shortcut(q,lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertTrue(value.get('paused'))
+        self.assertEqual(value.get('next'),'')
+
+    def test_event_fallback_keeps_explicit_feeling(self):
+        q=request(story='门卡今天还回去了，终于没人再等我加班了，我挺轻松的。')
+        q.replyDepth='full'
+        value=grounded_fallback(q,{'replyAngle':'event'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('门卡今天还回去了',value['letter'])
+        self.assertIn('轻松',value['letter'])
+
+    def test_event_fallback_varies_by_coexisting_feeling(self):
+        first=request(story='门卡今天还回去了，有点失落，还是想回原来的工位看看。')
+        first.replyDepth='full'
+        value=grounded_fallback(first,{'replyAngle':'event'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('失落',value['letter'])
+
     def test_full_story_reply_requires_depth(self):
         q=request(story='今天终于忙完了，橙色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。')
         q.replyDepth='full'

@@ -698,7 +698,7 @@ def faults(out,q,screen,view=None):
 
 
 # Match explicit conversation boundaries, never a bare word such as “不想继续工作”.
-END_TURN=re.compile(r'(?:^|[，。！；,;\s])(?:我)?(?:今天|现在|这次|暂时)?(?:就到这[里儿]吧?|到此为止|先到这[里儿]吧?|不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*|别再说了|先不聊了)[。！.!\s]*$')
+END_TURN=re.compile(r'(?:我)?(?:今天|现在|这次|暂时)?(?:就到这[里儿]吧?|到此为止|先到这[里儿]吧?|不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*|别再说了|先不聊了)(?:[。！.!?\s]|$)')
 NO_READING=re.compile(r'(?:不要|不用|别|不想被)(?:再)?(?:分析|解读|猜测|揣测)(?:我|这幅画|画面|心情|了)?(?:[，。！？,;；\s]|$)')
 
 
@@ -1479,10 +1479,17 @@ def grounded_fallback(q,view,screen):
             f'你已经把「{correction}」说清楚了。我记住这次更正，后面按你的说法听。',
         ]
     elif angle=='event' and len(clauses)>=2:
-        options=[
-            f'你先说到「{clauses[0][:30]}」，后面那件事也连着发生了。我先把这段事情本身接住，不替你补原因。',
-            f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，我先按你说出的过程来听，不把它改写成别的故事。',
-        ]
+        if feelings:
+            feeling=next((term for name in feelings for term in EMOTIONS[name] if term in story), feelings[0])
+            options=[
+                f'你说「{clauses[0][:30]}」，也明确说到「{feeling}」。这两层信息我一起按你的话记住，不替你补原因。',
+                f'从「{clauses[0][:30]}」到「{clauses[-1][:30]}」，你提到的「{feeling}」没有被我略过去。我先按你说的顺序接住。',
+            ]
+        else:
+            options=[
+                f'你说「{clauses[0][:30]}」，那件事也许还牵着发生了。我先把这件事情本身记住，不替你补原因。',
+                f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，先按你说的顺序放在一起，不把它改成别的故事。',
+            ]
     elif angle=='relation' and _angle_story_terms(story,'relation'):
         relation=_angle_story_terms(story,'relation')[0]
         options=[

@@ -1,4 +1,4 @@
-# 涂个乐 · Mood Canvas AI（V363 · v2.267.0）
+# 涂个乐 · Mood Canvas AI（V363 · v2.269.0）
 
 [English](README.md) · [V33 绘画心理学架构](V33_PSYCHOLOGY_ARCHITECTURE.md)
 
@@ -29,7 +29,7 @@ Windows 本机 AI 约定（见 `companion/server.py`）：将 `Qwen3VL-8B-Instru
 
 ---
 
-[V1.5.0 → V2.267.0 · 更新记录 / Changelog](CHANGELOG.md)
+[V1.5.0 → V2.269.0 · 更新记录 / Changelog](CHANGELOG.md)
 
 ## A7s Builder reference
 

@@ -22,5 +22,6 @@ if __name__=='__main__':
             problems=[]
             if result.status_code!=200:problems.append('HTTP error')
             if name=='F4' and ('手铃' not in text or any(word in text for word in ('山茶花','成都','杯子'))):problems.append('跨轮信息来源不准确')
-            if name=='F3' and value.get('next'):problems.append('拒绝提问未生效')
+            if name=='F3' and (value.get('next') or any(token in text for token in ('后来没动','没跟谁提过','那我猜你','你真想'))):problems.append('明确结束交流后仍然出现追问或猜测')
+            if name in ('F1','F2') and not any(token in text for token in ('轻松','失落')):problems.append('作者明确情绪没有进入回信')
             print(json.dumps({'id':name,'story':story,'mode':mode,'status':result.status_code,'sec':round(time.perf_counter()-start,2),'expected':expected,'machine_checks':problems,**value},ensure_ascii=False),flush=True)

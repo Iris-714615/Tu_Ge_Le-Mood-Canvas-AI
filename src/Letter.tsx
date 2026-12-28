@@ -178,7 +178,7 @@ export function Letter({
     [support, setSupport] = useState(false),
     [slow, setSlow] = useState(false);
   const [lastRetry, setLastRetry] = useState<false | "visual" | "voice">(false);
-  const [names, setNames] = useState<string[]>(() => (card.aiCorrections || []).slice(-3));
+  const [names, setNames] = useState<string[]>(() => (card.aiCorrections || []).slice(-8));
   const [meaningSubject, setMeaningSubject] = useState("");
   const [meaningText, setMeaningText] = useState("");
   const [meaningChoice, setMeaningChoice] = useState("");
@@ -606,7 +606,7 @@ export function Letter({
               <div>
                 <button type="button" disabled={busy} onClick={() => {
                   const name = prev.candidate!;
-                  setNames((old) => [...old.filter((n) => n !== "这是" + name), "这是" + name].slice(-3));
+                  setNames((old) => [...old.filter((n) => n !== "这是" + name), "这是" + name].slice(-8));
                   setThread((old) => old.map((t,i)=>i===old.length-1 ? {...t, candidate:"", confirmedCandidate:name, observationReceipt:""} : t));
                 }}>是的</button>
                 <button type="button" disabled={busy} onClick={() => {

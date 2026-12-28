@@ -667,3 +667,67 @@ class V375FallbackRotationContracts(TestCase):
         self.assertIsNotNone(second_out)
         self.assertNotEqual(first_out['letter'], second_out['letter'])
         self.assertIn('轻松', second_out['letter'])
+
+
+class V377LongCorrectionLedgerContracts(TestCase):
+    def test_eight_corrections_keep_old_labels_locked_and_latest_name_available(self):
+        notes=[
+            '这个不是杯子，是外婆拿过的手铃。',
+            '左边不是树，是爷爷以前用的拐杖。',
+            '小点不是太阳，是我留的标记。',
+            '中间不是门，是窗框。',
+            '右边不是路，是桌上的裂纹。',
+        ]
+        q=request(story='我还是想把手铃留在画里。', corrections=notes, correction=False)
+        self.assertIn('裂纹', object_name(q))
+        self.assertIn('杯子', stale_correction_terms(q))
+        self.assertIn('树', stale_correction_terms(q))
+        self.assertIn('杯子', ' '.join(corrections(q)))
+        self.assertEqual(len(corrections(q)), 5)
+
+    def test_correction_history_survives_five_turn_payload(self):
+        correction='这个不是杯子，是外婆拿过的手铃。'
+        earlier=[]
+        for index in range(5):
+            current=request(
+                story=('我继续说说它。' if index else '这不是杯子，是外婆拿过的手铃。'),
+                corrections=[correction],
+                correction=index == 0,
+                earlier=earlier,
+            )
+            self.assertIn(correction, correction_history(current))
+            earlier.append(N(answer=current.story, question='已更正' if index == 0 else '', corrected=index == 0, reply=''))
+        self.assertIn('手铃', object_name(current))
+        self.assertIn('杯子', stale_correction_terms(current))
+
+
+class V378VisualObservationDepthContracts(TestCase):
+    def test_visual_first_read_surfaces_two_independent_details(self):
+        q=request(story='', mode='listen')
+        view={
+            'seen':'中央有黑色弧线，右侧有橙色小点。',
+            'pixelFacts':'中央有黑色笔迹，右侧有橙色标记。',
+            'composition':'主要笔迹周围有明显留白。',
+            'shift':'',
+            'palette':['黑色','橙色'],
+        }
+        out=visual_observation_reply(q,view)
+        self.assertIsNotNone(out)
+        self.assertIn('中央',out['letter'])
+        self.assertIn('右侧',out['letter'])
+        self.assertGreaterEqual(out.get('visualDetailCount',0),2)
+        self.assertFalse(visual_reply_issues(out,view))
+
+    def test_visual_rotation_still_prefers_new_details(self):
+        q=request(story='', mode='listen', priorObservation='中央有黑色弧线。')
+        view={
+            'seen':'中央有黑色弧线，右侧有橙色小点。',
+            'pixelFacts':'中央有黑色笔迹，右侧有橙色标记。',
+            'composition':'主要笔迹周围有明显留白。',
+            'shift':'',
+            'palette':['黑色','橙色'],
+        }
+        out=visual_observation_reply(q,view)
+        self.assertIsNotNone(out)
+        self.assertIn('右侧',out['letter'])
+        self.assertNotIn('没有比上一轮更可靠的新细节',out['letter'])

@@ -124,7 +124,7 @@ def corrections(q):
     notes+=q.corrections
     if q.correction or (not re.search(r'我不是|我并不是',q.story) and re.search(r'不是.{1,24}[，,](?:而是|是)',q.story)):
         notes.append(q.story)
-    return list(dict.fromkeys(notes))[-5:]
+    return list(dict.fromkeys(notes))[-8:]
 
 
 def avoid(q):
@@ -1621,15 +1621,37 @@ def visual_observation_reply(q,view):
         for text in honest_options:
             if not any(similar(text,older) for older in blocked if older):
                 return {'letter':text,'next':'','visualNote':True,'noNewVisualEvidence':True}
-    choices=[item['text'].rstrip('。')+'。' for item in fresh]
-    if q.focus and view.get('seen'):choices.append(view['seen'])
-    if view.get('shift'):choices.append(view['shift'])
-    choices.extend(part+'。' for part in view.get('composition','').split('。') if part)
-    if view.get('pixelFacts'):choices.append(view['pixelFacts'].rstrip('。')+'。')
+    detail_items=fresh or visual_detail_inventory(view)
+    detail_choices=[item['text'].rstrip('。') for item in detail_items]
+    if q.focus and view.get('seen'):detail_choices.append(str(view['seen']).rstrip('。'))
+    if view.get('shift'):detail_choices.append(str(view['shift']).rstrip('。'))
+    detail_choices.extend(part.strip() for part in str(view.get('composition','')).split('。') if part.strip())
+    if view.get('pixelFacts'):detail_choices.append(str(view['pixelFacts']).rstrip('。'))
     blocked=[*((getattr(q,'avoid',[]) or [])), *[t.reply for t in getattr(q,'earlier',[])]]
-    for text in dict.fromkeys(choices):
-        if not any(similar(text,older) for older in blocked if older):
-            return {'letter':text,'next':'','visualNote':True}
+    unique=[]
+    for candidate in dict.fromkeys(x for x in detail_choices if x):
+        if not any(similar(candidate,older) for older in blocked if older):
+            unique.append(candidate)
+        if len(unique)>=3:break
+    rich_source=(len(_visual_sentences(view.get('seen',''))) >= 2 or len(_visual_sentences(view.get('pixelFacts',''))) >= 2 or bool(view.get('shift')))
+    if not prior_observation and not rich_source and view.get('composition'):
+        composition_text=str(view['composition']).rstrip('。')+'。'
+        if not any(similar(composition_text,older) for older in blocked if older):
+            return {'letter':composition_text,'next':'','visualNote':True}
+    if len(unique)>=2 and rich_source:
+        shells=[
+            lambda a,b:f'画面里能核对到两处：{a}；另外，{b}。',
+            lambda a,b:f'这次我先记下{a}，同时也看到{b}。',
+            lambda a,b:f'{a}。再看一处，{b}。',
+        ]
+        prior=[t.reply for t in getattr(q,'earlier',[]) if getattr(t,'reply','')]
+        for shell in shells:
+            text=shell(unique[0],unique[1])
+            if not any(similar(text,older) for older in prior):
+                return {'letter':text,'next':'','visualNote':True,'visualDetailCount':2}
+    for text in unique:
+        if text:
+            return {'letter':text.rstrip('。')+'。','next':'','visualNote':True}
     return None
 
 

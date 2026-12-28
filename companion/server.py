@@ -146,7 +146,7 @@ class Read(BaseModel):
  title:str=Field(default='',max_length=40)
  earlier:list[Turn]=Field(default_factory=list,max_length=4)
  correction:bool=False
- corrections:list[Annotated[str,Field(max_length=220)]]=Field(default_factory=list,max_length=3)
+ corrections:list[Annotated[str,Field(max_length=220)]]=Field(default_factory=list,max_length=8)
  avoid:list[Annotated[str,Field(max_length=200)]]=Field(default_factory=list,max_length=5)
  feedback:str=Field(default='',max_length=80)
  seed:str=Field(default='',max_length=50)

@@ -332,6 +332,64 @@ def run(base_url: str, timeout: float) -> list[dict]:
             "seconds": round(time.perf_counter() - started, 2),
             "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
         })
+    # Five-turn correction ledger check. The corrected object must remain stable
+    # after several unrelated turns, and the rejected label must not return.
+    started = time.perf_counter()
+    problems = []
+    correction = "这个不是杯子，是外婆拿过的手铃。"
+    image = sketch("abstract")
+    earlier = []
+    outputs = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            headers = {"Origin": "http://localhost:5173", "x-tugele": "3"}
+            stories = [
+                ("这不是杯子，是外婆拿过的手铃。", "ask", True),
+                ("我继续想说说它。", "ask", False),
+                ("它一直让我想起外婆。", "listen", False),
+                ("我还有点舍不得。", "ask", False),
+                ("现在我还是想把它留在画里。", "listen", False),
+            ]
+            for story, mode, is_correction in stories:
+                response = client.post(
+                    base_url.rstrip("/") + "/read",
+                    headers=headers,
+                    json={
+                        "image": image,
+                        "story": story,
+                        "mode": mode,
+                        "correction": is_correction,
+                        "corrections": [correction],
+                        "earlier": earlier[-4:],
+                    },
+                )
+                data = response.json()
+                outputs.append(data)
+                if response.status_code != 200:
+                    problems.append(f"长纠正 HTTP {response.status_code}")
+                text = " ".join(str(data.get(key, "")) for key in ("letter", "next", "seen"))
+                if "杯子" in text:
+                    problems.append("长对话复活了旧称呼 杯子")
+                if is_correction and "手铃" not in text:
+                    problems.append("第一轮没有接住新称呼 手铃")
+                if not is_correction and mode == "listen" and "手铃" not in text and "外婆" not in text:
+                    problems.append("后续轮次没有保留纠正后的对象")
+                earlier.append({"question": data.get("next", ""), "reply": data.get("letter", ""), "answer": story, "corrected": is_correction})
+        rows.append({
+            "id": "F13",
+            "status": 200 if not problems else 500,
+            "seconds": round(time.perf_counter() - started, 2),
+            "problems": problems,
+            "letter": outputs[-1].get("letter", "") if outputs else "",
+            "next": outputs[-1].get("next", "") if outputs else "",
+        })
+    except Exception as exc:
+        rows.append({
+            "id": "F13",
+            "status": 0,
+            "seconds": round(time.perf_counter() - started, 2),
+            "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
+        })
     return rows
 
 def main() -> int:

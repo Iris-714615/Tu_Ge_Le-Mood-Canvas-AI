@@ -504,7 +504,9 @@ export function Letter({
             <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}{prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""] ? ` · ${prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""]}` : ""}</small></div>
             {prev.qualitySignals && (
               <div className="quality-signals">
-                <small>{prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · {prev.qualitySignals.visualGrounded && prev.qualitySignals.visualDetailsTotal ? `回信接住 ${prev.qualitySignals.visualDetailCount || 0}/${prev.qualitySignals.visualDetailsTotal} 处细节` : prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}</small>
+                <small>{prev.story && prev.qualitySignals.visualDetailsTotal && !prev.qualitySignals.visualDetailCount
+                  ? "画面观察已单独核对"
+                  : `${prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · ${prev.qualitySignals.visualGrounded && prev.qualitySignals.visualDetailsTotal ? `回信展开 ${prev.qualitySignals.visualDetailCount || 0}/${prev.qualitySignals.visualDetailsTotal} 处细节` : prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}`}</small>
                 {prev.qualitySignals.evidenceMode === "visual+author" && <small className="evidence-layer-note">画面观察与自述分开核对</small>}
                 {prev.qualitySignals.angleChanged && <small className="angle-change-note">本轮换了回应角度</small>}
                 {!!prev.qualitySignals.emotionEcho?.length && (

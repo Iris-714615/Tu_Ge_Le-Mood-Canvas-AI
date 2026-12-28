@@ -1,5 +1,7 @@
 import unittest
-import sys; sys.path.insert(0, "companion")\nfrom quality_report import summarize
+import sys
+sys.path.insert(0, "companion")
+from quality_report import summarize
 
 class QualityReportContracts(unittest.TestCase):
     def test_v324_summary_is_deterministic(self):

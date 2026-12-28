@@ -2,11 +2,11 @@
 
 ## 已完成
 
-- V307-V336 共 30 轮有记录的连续迭代
+- V307-V345 共 39 轮有记录的连续迭代
 - Grounding 回归 82 项通过
 - quality_report 与 runtime_check 单元测试通过
 - TypeScript、Biome、核心测试、媒体测试、生产构建、包体预算和部署 dry-run 通过
-- package 版本为 2.244.0，health 版本为 36
+- package 版本为 2.248.0，health 版本为 40
 - 工作区只保留可审计源码、测试、文档和验收脚本
 
 ## 仍需真实验证

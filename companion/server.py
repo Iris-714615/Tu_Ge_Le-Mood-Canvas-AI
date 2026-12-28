@@ -91,7 +91,7 @@ async def boundary(req:Request,call_next):
  res.headers['Cache-Control']='no-store'
  return res
 @app.get('/health')
-def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':36}
+def health():return {'ready':app.state.ready and app.state.proc.poll() is None,'recovering':app.state.recovering,'version':40}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False
@@ -291,6 +291,3 @@ async def read(req:Request):
    return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
 if __name__=='__main__':uvicorn.run(app,host='127.0.0.1',port=17863,access_log=False,log_level='warning')
-
-
-

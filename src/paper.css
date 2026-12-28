@@ -1353,6 +1353,15 @@ textarea:focus-visible {
 
 .followup-note { display:block; font-size:11px; color:#6f796f; margin-bottom:6px; }
 
+.quality-signals { display:block; margin:4px 0 7px; color:#647568; font-size:11px; line-height:1.55; }
+.emotion-echo { display:block; color:#557263; margin-top:2px; }
+.visual-detail-map { margin-top:4px; padding:5px 7px; border:1px solid #d8e1d5; border-radius:7px; background:#fbfcf8; }
+.visual-detail-map summary { cursor:pointer; color:#426550; }
+.visual-detail-map ul { margin:4px 0 0; padding-left:17px; }
+.visual-detail-map li { margin:2px 0; }
+.visual-detail-map li.mentioned { color:#426550; }
+.visual-detail-map li.unmentioned { color:#7b806f; }
+
 /* V32 · a clear first drawing journey and a layered reading experience. */
 .first-journey { align-items: start; margin-top: clamp(20px, 4vh, 52px); }
 .first-journey h1 { font-size: clamp(39px, 4.25vw, 60px); margin: 14px 0 20px; }

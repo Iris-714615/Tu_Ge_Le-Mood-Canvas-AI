@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,visual_depth_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -458,5 +458,31 @@ class VisualDepthContracts(TestCase):
         issues=visual_depth_issues({'letter':'中央有黑色曲线。','clarify':False},view)
         self.assertTrue(any('两处' in issue for issue in issues))
         self.assertEqual(visual_depth_issues({'letter':'中央有黑色曲线，右侧还有橙色小点。'},view),[])
+
+    def test_v342_visual_inventory_dedupes_pixel_and_model_overlap(self):
+        view={'seen':'黑色曲线在中央。右侧有橙色小点。','pixelFacts':'中央有黑线，右侧有橙色小点。','composition':'周围留白明显。'}
+        details=visual_detail_inventory(view)
+        self.assertEqual(len(details),3)
+        self.assertTrue(any('seen' in item['source'] and 'pixelFacts' in item['source'] for item in details))
+
+    def test_v343_quality_signals_map_details_into_reply(self):
+        q=request(story='')
+        view={'seen':'黑色曲线在中央。右侧有橙色小点。','pixelFacts':'中央有黑线，右侧有橙色小点。','composition':'周围留白明显。'}
+        result=reply_quality_signals(q, {'letter':'中央有黑色弧线，右侧还有橙色小点。'}, view)
+        self.assertEqual(result['visualDetailsTotal'],3)
+        self.assertEqual(result['visualDetailCount'],2)
+        self.assertEqual([item['mentioned'] for item in result['visualDetails'][:2]],[True,True])
+
+    def test_v344_quality_signals_expose_explicit_emotion_echo(self):
+        q=request(story='我有点舍不得，也很期待。')
+        result=reply_quality_signals(q, {'letter':'你舍不得这段时间，也已经在期待下一步。'}, {})
+        self.assertEqual(result['emotionCoverage'],1)
+        self.assertEqual([item['mentioned'] for item in result['emotionEcho']],[True,True])
+
+    def test_v343_faults_uses_view_evidence_when_out_has_no_visual_fields(self):
+        q=request(story='')
+        view={'seen':'黑色曲线在中央。右侧有橙色小点。','pixelFacts':'中央有黑线，右侧有橙色小点。','composition':'周围留白明显。'}
+        issues=faults({'letter':'中央有黑色曲线。','next':''}, q, lambda _:False, view)
+        self.assertTrue(any('两处' in issue for issue in issues))
 
 if __name__=='__main__':main(verbosity=2)

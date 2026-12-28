@@ -559,7 +559,7 @@ def story_anchors(story):
     return list(dict.fromkeys(hit[1] or hit[0] for hit in anchors))
 
 
-def faults(out,q,screen):
+def faults(out,q,screen,view=None):
     text=out['letter']+out['next']
     errors=reply_integrity(q.story,out['letter']) if q.story else []
     if q.story and re.search(r'空穴来风|挺具体|这细节很具体|你很勇敢|真不简单|这种感觉很真实|这种感觉很正常',text):errors.append('不用评语收尾，停在作者说的事情上')
@@ -575,7 +575,7 @@ def faults(out,q,screen):
     if q.story and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',q.story) and re.search(r'[，,。；！]我(?:也|只|就|却|还)?(?:想|希望|需要|有点|有些|很|觉得)',out['letter']):errors.append('把作者原话中的我转为你，不能代替作者说话')
     if q.story and any(x in text and x not in q.story for x in ('没打扰','没有打扰','不打扰','忍着没','默默地','悄悄地','偷偷地','压下去','不敢说出口')):errors.append('愿望不能改写成已经发生的行动')
     if not q.story:
-        errors.extend(visual_depth_issues(out, out))
+        errors.extend(visual_depth_issues(out, view or out))
     if q.story and re.search(r'画成|画作|画了|画在|画里|画下',q.story) and any(x in text and x not in q.story for x in ('告别','影子','痕迹','投射','遗物','句号','缩影','终点','暗示','隐喻','压在','埋在','余温','寄托','象征','定格','仪式','重量','折痕')):errors.append('删掉画者没说的意象与象征')
     if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
@@ -708,22 +708,71 @@ def visual_reply_issues(out,view):
 
 
 
+VISUAL_FEATURE_GROUPS=(
+    ('black','黑色','黑'),('white','白色','白'),('gray','灰色','灰'),('red','红色','红'),
+    ('orange','橙色','橙'),('yellow','黄色','黄'),('green','绿色','绿'),('blue','蓝色','蓝'),
+    ('purple','紫色','紫'),('pink','粉色','粉'),('brown','棕色','褐色'),
+    ('curve','曲线','弧线','弯线'),('line','线条','笔迹','黑线','直线'),('dot','圆点','小点','点'),
+    ('circle','圆形','圆圈','圆'),('triangle','三角形','三角'),('square','方形','方框','矩形'),
+    ('space','留白','空白'),('center','中央','中间'),('left','左侧','左边','左方'),
+    ('right','右侧','右边','右方'),('top','上方','上面'),('bottom','下方','下面'),
+)
+
+def _visual_sentences(value):
+    parts=[]
+    for sentence in re.split(r'[。！？；\n]',str(value or '')):
+        for part in re.split(r'[，、,]',sentence):
+            part=part.strip('\u3000 ,，。；;')
+            if len(clean(part))>=3: parts.append(part)
+    return parts
+
+def _visual_features(value):
+    text=str(value or '')
+    return {name for name,*terms in VISUAL_FEATURE_GROUPS if any(term in text for term in terms)}
+
+def _visual_detail_mergeable(a,b):
+    ca,cb=clean(a['text']),clean(b['text'])
+    if not ca or not cb:return False
+    if ca in cb or cb in ca:return True
+    fa,fb=_visual_features(a['text']),_visual_features(b['text'])
+    shared=fa & fb
+    locations={'center','left','right','top','bottom'}
+    location_a=fa & locations
+    location_b=fb & locations
+    if location_a and location_b and location_a.isdisjoint(location_b):return False
+    if len(shared)>=2:return True
+    return SequenceMatcher(None,ca,cb,autojunk=False).ratio()>=.72
+
+def visual_detail_inventory(view,limit=4):
+    """Build a de-duplicated list of independent visible details with evidence sources."""
+    if not view:return []
+    details=[]
+    for key in ('pixelFacts','composition','seen','shift'):
+        for text in _visual_sentences(view.get(key,'')):
+            candidate={'text':text,'source':key}
+            match=next((item for item in details if _visual_detail_mergeable(item,candidate)),None)
+            if match:
+                if key not in match['source'].split('+'):match['source'] += '+'+key
+            else:
+                details.append(candidate)
+    return details[:limit]
+
+def _visual_detail_mentioned(text,detail):
+    compact=clean(text)
+    if not compact:return False
+    phrase=clean(detail)
+    if phrase and phrase in compact:return True
+    detail_features=_visual_features(detail)
+    if not detail_features:return False
+    text_features=_visual_features(text)
+    return len(detail_features & text_features)>=2
+
 def visual_depth_issues(out, view):
     """Require two independent visible observations when the evidence contains them."""
     if not out or not view or not out.get('letter'): return []
-    known_parts=[]
-    for key in ('seen','composition','pixelFacts','shift'):
-        value=str(view.get(key,'')).strip()
-        if value:
-            known_parts.extend(part.strip() for part in re.split(r'[。！？；]',value) if len(clean(part))>=3)
-    unique=list(dict.fromkeys(known_parts))
-    if len(unique)<2: return []
-    text=out.get('letter','')
-    def part_seen(part):
-        compact=clean(part)
-        if compact and compact in clean(text): return True
-        return any(clean(part[i:i+4]) in clean(text) for i in range(max(0,len(part)-3)))
-    hits=sum(1 for part in unique[:4] if part_seen(part))
+    details=visual_detail_inventory(view)
+    if len(details)<2:return []
+    hits=sum(1 for item in details if _visual_detail_mentioned(out.get('letter',''),item['text']))
     if hits<2 and not out.get('clarify'):
         return ['画面证据足够时，回信需要接住两处互不重复的可见细节']
     return []
@@ -1013,7 +1062,7 @@ async def compose(q,view,generate,screen,modes):
             context.append('上一稿格式不可读，直接输出要求的正文。')
             continue
         def examine(out,short_ok=False):
-            issues=faults(out,q,screen)
+            issues=faults(out,q,screen,view)
             issues.extend(reply_angle_issues(q,view,out,reply_angle))
             crossing=author_and_view_issue(q,out['letter'],view)
             if crossing:issues.append(crossing)
@@ -1424,16 +1473,29 @@ def reply_quality_signals(q, out, view=None):
     text=str(out.get('letter',''))
     clauses=_coverage_clauses(getattr(q,'story','') or '')
     facts=sum(any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
-    feelings=explicit_emotions(getattr(q,'story','') or '')
-    emotion_hits=sum(any(term in text for term in EMOTIONS[name]) for name in feelings)
-    visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition')))
-    visual_parts=[]
-    if view:
-        for key in ('seen','composition','pixelFacts','shift'):
-            value=str(view.get(key,'' )).strip()
-            if value: visual_parts.extend(part.strip() for part in re.split(r'[。！？；]',value) if len(clean(part))>=3)
-    visual_hits=sum(1 for part in dict.fromkeys(visual_parts[:4]) if clean(part) and clean(part) in clean(text))
-    return {'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))), 'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))), 'visualGrounded':visual, 'visualDetailCount':visual_hits, 'specific':bool(text and len(clean(text))>=9), 'angle':str(out.get('replyAngle',''))}
+    story=getattr(q,'story','') or ''
+    feelings=explicit_emotions(story)
+    emotion_echo=[]
+    for name in feelings:
+        source=next((term for term in EMOTIONS[name] if term in story),name)
+        mentioned=any(term in text for term in EMOTIONS[name])
+        emotion_echo.append({'text':source,'mentioned':mentioned})
+    emotion_hits=sum(1 for item in emotion_echo if item['mentioned'])
+    visual=bool(view and any(str(view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition','shift')))
+    details=visual_detail_inventory(view)
+    mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text'])} for item in details]
+    visual_hits=sum(1 for item in mapped if item['mentioned'])
+    return {
+        'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
+        'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))),
+        'emotionEcho':emotion_echo,
+        'visualGrounded':visual,
+        'visualDetailCount':visual_hits,
+        'visualDetailsTotal':len(mapped),
+        'visualDetails':mapped,
+        'specific':bool(text and len(clean(text))>=9),
+        'angle':str(out.get('replyAngle',''))
+    }
 
 
 def feedback_depth_hint(q, view=None):

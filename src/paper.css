@@ -1344,6 +1344,7 @@ textarea:focus-visible {
 
 .observation-basis { display: block; margin-bottom: 3px; font-size: 11px; color: #657d6f; }
 .verified-proof { color: #3c584c; font-size: 12px; margin: 7px 0; padding: 7px; background: #f2f5ed; border-radius: 6px; }
+.no-new-visual { background: #f5f3e9; color: #6a604c; }
 
 .candidate-confirm { margin: 9px 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed #c8bca4; background: #fcf8ed; }
 .letter-body .candidate-confirm p { margin: 0 0 8px; font-size: 14px; color: #3c584c; }
@@ -1364,6 +1365,14 @@ textarea:focus-visible {
 .visual-detail-map li { margin:2px 0; }
 .visual-detail-map li.mentioned { color:#426550; }
 .visual-detail-map li.unmentioned { color:#7b806f; }
+.visual-evidence { margin: 8px 0 11px; padding: 10px 11px; border: 1px solid #d8e1d5; border-radius: 12px; background: #fbfcf8; }
+.visual-evidence-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: #3e654f; font-size: 12px; font-weight: 700; }
+.visual-evidence-head small { color: #718071; font-weight: 500; }
+.visual-evidence ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.visual-evidence li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 5px; align-items: start; color: #2f5544; font-size: 13px; line-height: 1.5; }
+.visual-evidence li > span { color: #5a8a63; font-weight: 800; }
+.visual-evidence li small { display: block; margin-top: 1px; color: #728172; font-size: 11px; }
+.visual-evidence-note { display: block; margin-top: 8px; color: #6f7b70; font-size: 11px; line-height: 1.45; }
 
 /* V32 · a clear first drawing journey and a layered reading experience. */
 .first-journey { align-items: start; margin-top: clamp(20px, 4vh, 52px); }

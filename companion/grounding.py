@@ -1574,6 +1574,11 @@ def grounded_fallback(q,view,screen):
             f'我先记住你说的「{anchor}」。还没有说出的含义，留给你自己决定。',
         ]
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
+    # Rotate equally valid fallback phrasings across turns. This keeps the safe
+    # grounded lane warm without making every recovery sound like one macro.
+    if len(options) > 1:
+        offset=(len(prior) + len(getattr(q,'avoid',[]) or []) + len(corrections(q))) % len(options)
+        options=options[offset:] + options[:offset]
     for text in options:
         if not screen({'letter':text}) and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old):
             followup=''
@@ -1601,16 +1606,29 @@ def visual_observation_reply(q,view):
     """When no story was offered, give an inspectable observation, not invented empathy.
 
     Geometry and pigment facts are derived from this image. Semantic candidates
-    remain separate until the author confirms one. Use another measured detail
-    on repeat requests when available.
+    remain separate until the author confirms one. A repeat request starts with
+    details absent from the previous observation, so "换个角度" produces a real
+    change of evidence instead of a synonym for the same sentence.
     """
-    choices=[]
+    prior_observation=str(getattr(q,'priorObservation','') or '')
+    fresh=visual_rotation_details(view, prior_observation) if prior_observation else []
+    if prior_observation and not fresh:
+        honest_options=[
+            '我再次核对了这幅画，暂时没有比上一轮更可靠的新细节。',
+            '这次换个角度看，能确认的内容和上一轮一样，我不把重复观察说成新发现。',
+        ]
+        blocked=[*((getattr(q,'avoid',[]) or [])), *[t.reply for t in getattr(q,'earlier',[])]]
+        for text in honest_options:
+            if not any(similar(text,older) for older in blocked if older):
+                return {'letter':text,'next':'','visualNote':True,'noNewVisualEvidence':True}
+    choices=[item['text'].rstrip('。')+'。' for item in fresh]
     if q.focus and view.get('seen'):choices.append(view['seen'])
     if view.get('shift'):choices.append(view['shift'])
     choices.extend(part+'。' for part in view.get('composition','').split('。') if part)
     if view.get('pixelFacts'):choices.append(view['pixelFacts'].rstrip('。')+'。')
+    blocked=[*((getattr(q,'avoid',[]) or [])), *[t.reply for t in getattr(q,'earlier',[])]]
     for text in dict.fromkeys(choices):
-        if not any(similar(text,older) for older in [*q.avoid,*[t.reply for t in q.earlier]] if older):
+        if not any(similar(text,older) for older in blocked if older):
             return {'letter':text,'next':'','visualNote':True}
     return None
 

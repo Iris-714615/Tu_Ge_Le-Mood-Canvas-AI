@@ -69,7 +69,7 @@ type Reply = {
   correctionAcknowledgment?: boolean;
   correctionCount?: number;
   correctionSummary?: string;
-  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean; attributes?: { color?: string; mark?: string; position?: string; composition?: string } }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
+  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualNoNewEvidence?: boolean; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean; attributes?: { color?: string; mark?: string; position?: string; composition?: string } }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
   followupFallback?: boolean;
   followupUnavailable?: boolean;
   fallbackReply?: boolean;
@@ -79,6 +79,7 @@ type Reply = {
   confirmedCandidate?: string;
   observationReceipt?: string;
   observationReused?: boolean;
+  noNewVisualEvidence?: boolean;
   shift: string;
   letter: string;
   next: string;
@@ -557,6 +558,33 @@ export function Letter({
             <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? "AI 初读 · 可纠正" : prev.observationBasis === "author" ? "沿用你的命名" : "像素核对"}</small>}{prev.seen}</span>
             <span>{look ? "收起" : "看原画"}</span>
           </button>
+          {prev.story && !!prev.qualitySignals?.visualDetails?.length && (
+            <section className="visual-evidence" aria-label="画面里的可核对细节">
+              <div className="visual-evidence-head">
+                <span>画面里的可核对细节</span>
+                <small>{Math.min(prev.qualitySignals.visualDetails.length, 3)} 处</small>
+              </div>
+              <ul>
+                {prev.qualitySignals.visualDetails.slice(0, 3).map((detail) => {
+                  const attributes = detail.attributes
+                    ? [detail.attributes.color, detail.attributes.mark, detail.attributes.position, detail.attributes.composition].filter(Boolean).join(" · ")
+                    : "";
+                  const sourceLabel = detail.source?.includes("pixelFacts")
+                    ? "像素核对"
+                    : detail.source?.includes("composition")
+                      ? "构图核对"
+                      : detail.source?.includes("author")
+                        ? "沿用你的命名"
+                        : "AI 初读 · 可纠正";
+                  return <li key={`evidence-${detail.text}-${detail.source || "visual"}`}><span aria-hidden="true">✓</span><div>{detail.text}{attributes ? <small>{attributes}</small> : null}<small>{sourceLabel}</small></div></li>;
+                })}
+              </ul>
+              <small className="visual-evidence-note">这里只列当前读画流程拿到的观察，AI 初读仍可以由你纠正，画的含义由你决定。</small>
+            </section>
+          )}
+          {prev.noNewVisualEvidence && (
+            <div className="verified-proof no-new-visual" role="status">这次再次核对后，没有找到比上一轮更可靠的新细节。我保留这个结果，不把重复观察说成新发现。</div>
+          )}
           {look && (
             <div className="art-proof">
               <img src={card.last} alt="核对当前画面" />

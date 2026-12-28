@@ -27,6 +27,17 @@ class FollowContracts(unittest.IsolatedAsyncioTestCase):
   self.assertEqual(result,{'letter':'主要笔迹周围都有明显留白。','next':'','visualNote':True})
   request.avoid=[result['letter']];fresh=visual_observation_reply(request,VIEW)
   self.assertEqual(fresh['letter'],'中央有黑色笔迹。')
+ def test_visual_repeat_prefers_new_measured_detail(self):
+  request=q(story='', mode='listen', priorObservation='中央有黑色笔迹。')
+  view={**VIEW, 'seen':'中央有黑色笔迹。右侧有橙色小点。', 'pixelFacts':'中央有黑色笔迹，右侧有橙色小点。'}
+  fresh=visual_observation_reply(request, view)
+  self.assertIn('橙色小点', fresh['letter'])
+  self.assertNotIn('中央有黑色笔迹', fresh['letter'])
+ def test_visual_repeat_is_honest_when_no_new_detail_exists(self):
+  request=q(story='', mode='listen', priorObservation='中央有黑色笔迹。')
+  fresh=visual_observation_reply(request, {'seen':'中央有黑色笔迹。','pixelFacts':'中央有黑色笔迹','shift':'','composition':''})
+  self.assertTrue(fresh['noNewVisualEvidence'])
+  self.assertIn('没有比上一轮更可靠的新细节', fresh['letter'])
  def test_intensity_not_escalated(self):
   self.assertTrue(intensity_error('我就是很累。','你身心都撑不住，被压着走不动了。'))
   self.assertFalse(intensity_error('我真的撑不住了。','你说自己已经撑不住了。'))

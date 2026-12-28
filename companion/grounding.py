@@ -160,6 +160,16 @@ def correction_history(q):
     if getattr(q, 'correction', False) and getattr(q, 'story', ''): values.append(q.story)
     return list(dict.fromkeys(reversed([x for x in values if x])))
 
+def correction_summary(q, limit=36):
+    """Return a short, newest correction receipt suitable for the UI."""
+    values=correction_history(q)
+    if not values:return ''
+    text=re.sub(r'\s+',' ',str(values[0])).strip('“”" ')
+    compact=clean(text)
+    if len(compact)>limit:
+        return text[:limit]+'…'
+    return text
+
 def repeated_correction_issue(q, text):
     """Reject a response that revives a label rejected in any previous correction."""
     terms=stale_correction_terms(q)
@@ -1499,11 +1509,13 @@ def reply_quality_signals(q, out, view=None):
     fresh_keys={clean(item['text']) for item in fresh}
     mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text']),'new':clean(item['text']) in fresh_keys} for item in details]
     visual_hits=sum(1 for item in mapped if item['mentioned'])
+    evidence_mode='visual+author' if visual and bool(story.strip()) else 'visual' if visual else 'author' if story.strip() else 'none'
     return {
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))),
         'emotionEcho':emotion_echo,
         'visualGrounded':visual,
+        'evidenceMode':evidence_mode,
         'visualDetailCount':visual_hits,
         'visualDetailsTotal':len(mapped),
         'visualRotationRequested':bool(prior_observation),

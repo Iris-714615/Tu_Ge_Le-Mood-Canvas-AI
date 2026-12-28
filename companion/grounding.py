@@ -1771,6 +1771,21 @@ def reply_quality_signals(q, out, view=None):
     }
 
 
+def needs_grounded_recovery(q, out, view=None):
+    """Return whether a model reply should pass through the grounded recovery lane."""
+    if not getattr(q, 'story', '') or getattr(q, 'correction', False):
+        return False
+    signals=reply_quality_signals(q, out or {}, view or {})
+    feelings=explicit_emotions(getattr(q, 'story', '') or '')
+    if out and out.get('confirmation'):
+        return True
+    if signals.get('factCoverage', 0) <= 0 and signals.get('emotionCoverage', 0) <= 0:
+        return True
+    # Every explicit feeling is author-owned. A reply that drops one should not
+    # be accepted only because it covered an unrelated event.
+    return bool(feelings) and signals.get('emotionCoverage', 0) < 1
+
+
 def feedback_depth_hint(q, view=None):
     """Choose a bounded feedback depth from author input and available evidence."""
     story=story_content(getattr(q,'story','') or '')

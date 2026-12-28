@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,listening_shortcut
+from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -321,10 +321,10 @@ async def read(req:Request):
     voice=continuity_acknowledgment(q,view,voice,screen)
     if voice and q.story and not q.correction and not voice.get('correctionAcknowledgment'):
      signals=reply_quality_signals(q,voice,view)
-     weak=bool(voice.get('confirmation')) or (signals.get('factCoverage',0)<=0 and signals.get('emotionCoverage',0)<=0)
+     weak=needs_grounded_recovery(q,voice,view)
      if weak:
       recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
-      if recovered and len(recovered.get('letter','')) >= len(voice.get('letter','')):
+      if recovered and (len(recovered.get('letter','')) >= len(voice.get('letter','')) or signals.get('emotionCoverage',0) < 1):
        voice={**recovered,'fallbackReply':True}
    if voice is None:
     fallback=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)

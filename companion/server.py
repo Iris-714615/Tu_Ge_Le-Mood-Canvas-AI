@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import END_TURN,NO_READING,compose_conversation,corrections,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS
+from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -283,6 +283,9 @@ async def read(req:Request):
     voice=await compose_conversation(q,{**view,'psychologyGuidance':guidance(cards),'像素提示':hints,'authored':authored,'palette':palette,'replyAngle':reply_angle},generate,screen,modes)
     voice=continuity_acknowledgment(q,view,voice,screen)
    if voice is None:
+    fallback=grounded_fallback(q,view,screen)
+    if fallback:
+     return {**view,**fallback,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'clarify':False}
     return {**view,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'clarify':True,'letter':'','next':''}
    return {**view,**voice,'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')

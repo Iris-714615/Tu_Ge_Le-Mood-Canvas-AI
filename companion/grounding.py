@@ -950,6 +950,32 @@ def follow_issues(q,text,view,screen):
     return []
 
 
+def grounded_fallback(q,view,screen):
+    """Keep a rejected/failed model turn useful without inventing meaning."""
+    story=story_content(getattr(q,'story','') or '')
+    if not story:return None
+    clauses=[part.strip() for part in re.split(r'[，,。！？；;]',story) if len(clean(part))>=2]
+    if not clauses:return None
+    anchor=clauses[0][:34]
+    feelings=explicit_emotions(story)[:2]
+    if feelings:
+        joined='、'.join(feelings)
+        options=[
+            f'你先说到「{anchor}」，也明确说了{joined}。我先按你的话接住，不替你补上没有说的原因。',
+            f'「{anchor}」和你说出的{joined}，我都先留在这里。其他没有说出的部分，我不替你猜。',
+        ]
+    else:
+        options=[
+            f'你先把「{anchor}」说到这里，我按这句话接住，不替你补写画外的故事。',
+            f'我先记住你说的「{anchor}」。还没有说出的含义，留给你自己决定。',
+        ]
+    prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
+    for text in options:
+        if not screen({'letter':text}) and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old):
+            return {'letter':text,'next':'','fallbackReply':True,'replyFocus':[anchor]}
+    return None
+
+
 def visual_observation_reply(q,view):
     """When no story was offered, give an inspectable observation, not invented empathy.
 

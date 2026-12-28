@@ -61,6 +61,7 @@ type Reply = {
   correctionAcknowledgment?: boolean;
   followupFallback?: boolean;
   followupUnavailable?: boolean;
+  fallbackReply?: boolean;
   candidateSource?: "model" | "sketch" | "";
   replyAngle?: string;
   replyAngleLabel?: string;
@@ -460,6 +461,7 @@ export function Letter({
           {prev.story && <div className="reply-first" ref={responseStart}>
             <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}{prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""] ? ` · ${prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""]}` : ""}</small></div>
             {prev.authorOnly && <small>只回应你说的感受和选择</small>}
+            {prev.fallbackReply && <small>先按你的原话接住，不替你补写没有说的含义</small>}
             {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}
             {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
             {!prev.paused && <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>接着说 <ArrowRight /></button>}

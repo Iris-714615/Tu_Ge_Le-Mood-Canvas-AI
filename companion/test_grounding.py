@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -285,5 +285,12 @@ class ReplyAngleContracts(TestCase):
     def test_marked_visual_focus_can_take_the_art_lane(self):
         q=request(story='我想让你看看右边这一笔。', focus=(.8,.5))
         self.assertEqual(choose_reply_angle(q, {'seen':'橙色笔迹在右侧'}), 'art')
+
+    def test_grounded_fallback_keeps_an_explicit_feeling_without_guessing(self):
+        q=request(story='今天交完报告，我松了一口气，也担心明天的反馈。')
+        out=grounded_fallback(q, {'seen':'橙色笔迹'}, lambda _:False)
+        self.assertTrue(out['fallbackReply'])
+        self.assertIn('自在', out['letter'])
+        self.assertNotIn('你一定', out['letter'])
 
 if __name__=='__main__':main(verbosity=2)

@@ -516,4 +516,13 @@ class VisualDepthContracts(TestCase):
         result=reply_quality_signals(q, {'letter':'你说的轻松我听到了。'}, {'seen':'黑色曲线在中央。'})
         self.assertEqual(result['evidenceMode'],'visual+author')
 
+    def test_v351_angle_rotation_is_reported_in_quality_signal(self):
+        q=request(story='我有点轻松。',earlier=[N(angle='feeling',reply='之前')])
+        result=reply_quality_signals(q, {'letter':'你说的轻松我听到了。','replyAngle':'event'}, {'seen':'黑色曲线在中央。'})
+        self.assertTrue(result['angleChanged'])
+
+    def test_v352_repeated_angle_is_rejected_by_candidate_audit(self):
+        q=request(story='今天画完了。',earlier=[N(angle='event',reply='一'),N(angle='event',reply='二'),N(angle='event',reply='三')])
+        self.assertIn('连续多轮', angle_rotation_issue(q,'event'))
+
 if __name__=='__main__':main(verbosity=2)

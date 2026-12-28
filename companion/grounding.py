@@ -1084,6 +1084,8 @@ async def compose(q,view,generate,screen,modes):
             continue
         def examine(out,short_ok=False):
             issues=faults(out,q,screen,view)
+            rotation_issue=angle_rotation_issue(q,reply_angle)
+            if rotation_issue:issues.append(rotation_issue)
             issues.extend(reply_angle_issues(q,view,out,reply_angle))
             crossing=author_and_view_issue(q,out['letter'],view)
             if crossing:issues.append(crossing)
@@ -1510,12 +1512,16 @@ def reply_quality_signals(q, out, view=None):
     mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text']),'new':clean(item['text']) in fresh_keys} for item in details]
     visual_hits=sum(1 for item in mapped if item['mentioned'])
     evidence_mode='visual+author' if visual and bool(story.strip()) else 'visual' if visual else 'author' if story.strip() else 'none'
+    previous_angles=[getattr(turn,'angle','') for turn in getattr(q,'earlier',[]) if getattr(turn,'angle','')]
+    current_angle=str(out.get('replyAngle',''))
+    angle_changed=not previous_angles or previous_angles[-1] != current_angle
     return {
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))),
         'emotionEcho':emotion_echo,
         'visualGrounded':visual,
         'evidenceMode':evidence_mode,
+        'angleChanged':angle_changed,
         'visualDetailCount':visual_hits,
         'visualDetailsTotal':len(mapped),
         'visualRotationRequested':bool(prior_observation),

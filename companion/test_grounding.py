@@ -415,7 +415,7 @@ class V307V320Contracts(TestCase):
         self.assertIn('过长', reply_length_issue('你说得很具体。' * 30))
 
     def test_v320_template_surface_is_checked(self):
-        self.assertTrue(template_surface_issue('你说到这里，我先记住这件事。', ['你说到那里，我先记住那件事。']) or repeated_reply_shape('你说到这里，我先记住这件事。', ['你说到那里，我听见并先记住那件事。']))
+        self.assertIn('骨架', template_surface_issue('你说到这里，我先记住。', ['你说到这里，我听见了。']))
 
     def test_v322_semantic_overlap(self):
         self.assertIn('相似', semantic_overlap_issue('你今天很累。', ['你今天很累。']))

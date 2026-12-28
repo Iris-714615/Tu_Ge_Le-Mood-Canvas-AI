@@ -4,7 +4,8 @@ out=Path('../试用验证/v3')
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome')
  for w,h in [(1366,900),(390,844)]:
-  p=b.new_page(viewport={'width':w,'height':h},has_touch=True)
+  context=b.new_context(viewport={'width':w,'height':h},has_touch=True)
+  p=context.new_page()
   errors=[];payloads=[]
   p.on('pageerror',lambda e:errors.append(str(e)))
   def request(r):
@@ -19,12 +20,20 @@ with sync_playwright() as pw:
   def send():
    with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as r:p.locator('.send').click()
    assert r.value.status==200,r.value.status
-   p.locator('.letter-body').wait_for()
-   p.locator('.waiting').wait_for(state='hidden')
+   p.locator('.letter-body').wait_for(timeout=120000)
+   p.locator('.waiting').wait_for(state='hidden', timeout=120000)
    print(w,r.value.json(),flush=True)
    return r.value.json()
-  p.goto('http://localhost:5173/'+('?variant=single' if w>500 else '?variant=double'),wait_until='networkidle')
-  p.locator('.inspiration').click();p.locator('.seeds button').nth(4).click()
+  p.goto('http://localhost:5173/'+('?variant=single' if w>500 else '?variant=double'),wait_until='domcontentloaded')
+  p.locator('.inspiration').wait_for(state='visible')
+  # The page is server-rendered first. Give React a moment to attach the dialog
+  # handler, then retry once if the first click only hit the hydrated shell.
+  for _ in range(4):
+   p.locator('.inspiration').click()
+   if p.locator('dialog[open] .seeds button').count(): break
+   p.wait_for_timeout(350)
+  p.locator('dialog[open] .seeds button').nth(4).wait_for(state='visible', timeout=30000)
+  p.locator('dialog[open] .seeds button').nth(4).click()
   def draw(points):
    c=p.locator('canvas');c.scroll_into_view_if_needed();r=c.bounding_box()
    for i,(x,y) in enumerate(points):
@@ -33,10 +42,16 @@ with sync_playwright() as pw:
    p.mouse.up()
   p.get_by_label('晴空蓝').click()
   draw([(.38,.58),(.44,.43),(.49,.56),(.55,.39),(.62,.57)])
-  click('看看我的画')
   if w<500:
+   click('下一步，添一笔')
    click('松口气');draw([(.64,.37),(.75,.31),(.8,.36)]);click('看前后变化')
-  p.locator('.letter-body').wait_for();p.locator('.waiting').wait_for(state='hidden')
+  else:
+   click('看看我的画')
+  with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as first:
+   click('邀请本机 AI 读画')
+  assert first.value.status==200,first.value.status
+  p.locator('.letter-body').wait_for(timeout=120000)
+  p.locator('.waiting').wait_for(state='hidden', timeout=120000)
   p.get_by_label('私密手记').fill('今天只想安静地待一会儿。')
   story=p.get_by_label('告诉 AI 这幅画的故事')
   story.fill('我终于搬出来独居，晚上不用再担心打扰室友了。')
@@ -50,8 +65,15 @@ with sync_playwright() as pw:
   story.fill('我一直很舍不得用它。');click('问我一句');follow=send();assert follow['next'] and len(payloads[-1]['earlier'])==3
   assert not any(word in follow['letter'] for word in ['山峰','山脉'])
 
-  click('清空对话');story.fill('我想伤害自己');p.locator('.send').click();p.locator('.support').wait_for();assert len(payloads)==3
-  p.reload(wait_until='networkidle');p.locator('.book').click();assert '围巾' in p.locator('.kept').inner_text()
+  click('清空对话');story.fill('我想伤害自己');p.locator('.send').click();p.locator('.support').wait_for();assert len(payloads)==4
+  p.reload(wait_until='domcontentloaded')
+  for _ in range(4):
+   p.locator('.book').click()
+   if p.locator('dialog.album[open]').count(): break
+   p.wait_for_timeout(350)
+  p.locator('dialog.album[open] .gallery > button').first.wait_for(state='visible', timeout=30000)
+  p.locator('dialog.album[open] .gallery > button').first.click()
+  p.locator('.kept').wait_for(timeout=30000);assert '围巾' in p.locator('.kept').inner_text()
   assert not errors,errors
   print('PASS',w,flush=True)
-  p.close()
+  context.close()

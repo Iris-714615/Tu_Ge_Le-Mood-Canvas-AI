@@ -245,6 +245,21 @@ class GroundingContracts(TestCase):
         self.assertIsNotNone(value)
         self.assertIn('失落',value['letter'])
 
+    def test_shift_fallback_keeps_visual_and_explicit_emotion_as_separate_layers(self):
+        q=request(story='我一直很舍不得用它。',mode='ask',first='data:image/jpeg;base64,x')
+        value=grounded_fallback(q,{'replyAngle':'event','shift':'右侧新增了绿色笔迹。'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('右侧新增了绿色笔迹',value['letter'])
+        self.assertIn('舍不得',value['letter'])
+        self.assertIn('原因',value['letter'])
+
+    def test_ask_fallback_keeps_a_grounded_question(self):
+        q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。',mode='ask')
+        value=grounded_fallback(q,{'replyAngle':'event','seen':'中央有蓝色笔迹。'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertTrue(value.get('next'))
+        self.assertIn('室友',value['next'])
+
     def test_full_story_reply_requires_depth(self):
         q=request(story='今天终于忙完了，橙色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。')
         q.replyDepth='full'
@@ -572,6 +587,12 @@ class VisualDepthContracts(TestCase):
     def test_v351_angle_rotation_is_reported_in_quality_signal(self):
         q=request(story='我有点轻松。',earlier=[N(angle='feeling',reply='之前')])
         result=reply_quality_signals(q, {'letter':'你说的轻松我听到了。','replyAngle':'event'}, {'seen':'黑色曲线在中央。'})
+        self.assertTrue(result['angleChanged'])
+
+    def test_v374_quality_signal_reads_reply_angle_from_view(self):
+        q=request(story='我有点轻松。',earlier=[N(angle='feeling',reply='之前')])
+        result=reply_quality_signals(q, {'letter':'你说的轻松我听到了。'}, {'seen':'黑色曲线在中央。','replyAngle':'event'})
+        self.assertEqual(result['angle'],'event')
         self.assertTrue(result['angleChanged'])
 
     def test_v352_repeated_angle_is_not_forced_when_event_is_the_only_evidence(self):

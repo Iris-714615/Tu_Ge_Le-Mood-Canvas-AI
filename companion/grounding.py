@@ -1496,13 +1496,36 @@ def grounded_fallback(q,view,screen):
         ]
     elif view.get('shift') and (getattr(q,'first','') or getattr(q,'previous','') or re.search(r'换个角度|发生了什么变化|画前画后|哪里变了', story)):
         shift=str(view.get('shift','')).rstrip('。')[:60]
-        options=[
-            f'你问画面发生了什么变化，目前能核实的是「{shift}」。我先停在这处变化，不替它补故事。',
-            f'把两张画放在一起看，能确认的变化是「{shift}」。其他没有核实的部分，我不往下猜。',
-        ]
+        if feelings:
+            feeling=next(
+                (
+                    term
+                    for value in feelings
+                    for term in (EMOTIONS.get(value, (value,)))
+                    if term in story
+                ),
+                feelings[0],
+            )
+            options=[
+                f'画前画后能确认的变化是「{shift}」。你说的「{feeling}」我也记下了，但不把这笔直接解释成它的原因。',
+                f'先把画面说清楚：新增的是「{shift}」。再把你亲口说的「{feeling}」留在旁边，两件事我不替你硬连成因果。',
+            ]
+        else:
+            options=[
+                f'你问画面发生了什么变化，目前能核实的是「{shift}」。我先停在这处变化，不替它补故事。',
+                f'把两张画放在一起看，能确认的变化是「{shift}」。其他没有核实的部分，我不往下猜。',
+            ]
     elif angle=='event' and len(clauses)>=2:
         if feelings:
-            feeling=next((term for name in feelings for term in EMOTIONS[name] if term in story), feelings[0])
+            feeling=next(
+                (
+                    term
+                    for value in feelings
+                    for term in (EMOTIONS.get(value, (value,)))
+                    if term in story
+                ),
+                feelings[0],
+            )
             options=[
                 f'你说「{clauses[0][:30]}」，也明确说到「{feeling}」。这两层信息我一起按你的话记住，不替你补原因。',
                 f'从「{clauses[0][:30]}」到「{clauses[-1][:30]}」，你提到的「{feeling}」没有被我略过去。我先按你说的顺序接住。',
@@ -1553,7 +1576,24 @@ def grounded_fallback(q,view,screen):
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
     for text in options:
         if not screen({'letter':text}) and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old):
-            return {'letter':text,'next':'','fallbackReply':True,'replyFocus':[anchor]}
+            followup=''
+            if q.mode=='ask':
+                parts=[part.strip() for part in re.split(r'[，。！？,!?]',story) if len(clean(part))>=2]
+                follow_anchor=(parts[-1] if parts else anchor)[:30]
+                choices=[]
+                if author_focus(story):
+                    choices.extend(['这一处还有什么是我没看出来的？','这一处还有哪个细节是你想让我留意的？'])
+                if follow_anchor:
+                    choices.extend([
+                        f'说到「{follow_anchor}」，还有什么细节是你特别想让我理解的？',
+                        f'你刚提到「{follow_anchor}」，其中哪一点最想让我听见？',
+                    ])
+                choices.extend(['你希望我再留意画里的哪一处？','这幅画里还有哪处细节是你特别想说的？'])
+                followup=next((candidate for candidate in choices if not follow_issues(q,candidate,view,screen)),'')
+            elif q.mode=='act':
+                choices=['如果你愿意，可以给今天这幅画写下一个最想记住的词。','可以指一下画里此刻最想保留的一处。']
+                followup=next((candidate for candidate in choices if not follow_issues(q,candidate,view,screen)),'')
+            return {'letter':text,'next':followup,'fallbackReply':True,'replyFocus':[anchor],**({'followupFallback':True} if followup else {'followupUnavailable':True})}
     return None
 
 
@@ -1672,7 +1712,7 @@ def reply_quality_signals(q, out, view=None):
     visual_hits=sum(1 for item in mapped if item['mentioned'])
     evidence_mode='visual+author' if visual and bool(story.strip()) else 'visual' if visual else 'author' if story.strip() else 'none'
     previous_angles=[getattr(turn,'angle','') for turn in getattr(q,'earlier',[]) if getattr(turn,'angle','')]
-    current_angle=str(out.get('replyAngle',''))
+    current_angle=str(out.get('replyAngle') or (view or {}).get('replyAngle',''))
     angle_changed=not previous_angles or previous_angles[-1] != current_angle
     return {
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
@@ -1687,7 +1727,7 @@ def reply_quality_signals(q, out, view=None):
         'visualRotationCount':len(fresh),
         'visualDetails':mapped,
         'specific':bool(text and len(clean(text))>=9),
-        'angle':str(out.get('replyAngle',''))
+        'angle':current_angle
     }
 
 

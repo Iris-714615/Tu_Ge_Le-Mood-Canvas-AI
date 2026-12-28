@@ -301,6 +301,9 @@ async def read(req:Request):
    view['selectedExploration']=chosen
    # Re-score after pixel evidence and the user's marked focus are available.
    reply_angle=choose_reply_angle(q,view)
+   # Keep the selected editorial angle beside the response for explainable quality
+   # signals and later-turn rotation checks. It is metadata, not a user fact.
+   view['replyAngle']=reply_angle
    # Historical meanings are explicit, optional user inputs; never become visual evidence.
    meaning=q.personalMeaning if q.story and q.personalMeaning and not q.correction and not STOP.search(q.story) and not danger.search(q.personalMeaning.meaning+q.personalMeaning.subject) else None
    view['psychology']=cards

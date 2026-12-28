@@ -139,6 +139,57 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     "seconds": round(time.perf_counter() - started, 2),
                     "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
                 })
+    # Visual comparison must surface measured change instead of using a story fallback.
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers={"Origin": "http://localhost:5173", "x-tugele": "3"},
+                json={
+                    "image": sketch("fan"),
+                    "first": sketch("abstract"),
+                    "story": "换个角度看看，告诉我画面发生了什么变化。",
+                    "mode": "listen",
+                },
+            )
+            data = response.json()
+            text = " ".join(str(data.get(key, "")) for key in ("seen", "shift", "letter", "next"))
+            if response.status_code != 200:
+                problems.append(f"画前画后 HTTP {response.status_code}")
+            if not data.get("shift"):
+                problems.append("没有产出可核实的画面变化")
+            if data.get("shift") and data["shift"].rstrip("。") not in text:
+                problems.append("回信没有展开测得的画面变化")
+            if "也许还牵着发生了" in text:
+                problems.append("画面变化请求落入泛化故事兜底")
+            rows.append({"id": "F11", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal")})
+    except Exception as exc:
+        rows.append({"id": "F11", "status": 0, "seconds": round(time.perf_counter() - started, 2), "problems": [f"请求失败: {type(exc).__name__}: {exc}"]})
+
+    # A marked focus must stay the author's priority even when the model sees other marks.
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers={"Origin": "http://localhost:5173", "x-tugele": "3"},
+                json={"image": sketch("abstract"), "focus": [0.86, 0.43], "story": "右边这个小点才是主角。", "mode": "ask"},
+            )
+            data = response.json()
+            text = " ".join(str(data.get(key, "")) for key in ("seen", "letter", "next"))
+            if response.status_code != 200:
+                problems.append(f"局部聚焦 HTTP {response.status_code}")
+            if "主角" not in text or "右" not in text:
+                problems.append("回信没有保留作者点名的主角和位置")
+            if any(term in text for term in ("最抢眼", "最显眼", "一眼就停住")):
+                problems.append("用视觉显眼替换了作者指定主角")
+            rows.append({"id": "F12", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal")})
+    except Exception as exc:
+        rows.append({"id": "F12", "status": 0, "seconds": round(time.perf_counter() - started, 2), "problems": [f"请求失败: {type(exc).__name__}: {exc}"]})
+
     # A live second turn catches shell reuse that static unit tests cannot see.
     story = "今天终于忙完了，橙色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。"
     started = time.perf_counter()

@@ -212,6 +212,12 @@ class GroundingContracts(TestCase):
         self.assertTrue(faults({'letter':'你今天很累，建议你先去睡一觉。','next':''},q,lambda _:False))
         q.mode='ask'
         self.assertTrue(faults({'letter':'你今天很累。','next':'是吗？'},q,lambda _:False))
+    def test_compare_fallback_surfaces_measured_change(self):
+        q=request(story='换个角度看看，告诉我画面发生了什么变化。',first='data:image/jpeg;base64,x')
+        out=grounded_fallback(q,{'replyAngle':'event','shift':'左侧的笔迹有变化。'},lambda _:False)
+        self.assertIsNotNone(out)
+        self.assertIn('左侧的笔迹有变化',out['letter'])
+
     def test_other_person_worry_does_not_become_a_fact(self):
         story='头一回画这么简单，觉得挺痛快，又怕妈妈会嫌太空。'
         self.assertTrue(other_reaction_issue(story,'你又怕妈妈觉得太空，仿佛已经看见她皱眉。'))

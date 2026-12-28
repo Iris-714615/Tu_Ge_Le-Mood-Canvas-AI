@@ -1494,6 +1494,12 @@ def grounded_fallback(q,view,screen):
             f'按你刚才更正的「{correction}」，我先以这部分为准，不再沿用前面的误读。',
             f'你已经把「{correction}」说清楚了。我记住这次更正，后面按你的说法听。',
         ]
+    elif view.get('shift') and (getattr(q,'first','') or getattr(q,'previous','') or re.search(r'换个角度|发生了什么变化|画前画后|哪里变了', story)):
+        shift=str(view.get('shift','')).rstrip('。')[:60]
+        options=[
+            f'你问画面发生了什么变化，目前能核实的是「{shift}」。我先停在这处变化，不替它补故事。',
+            f'把两张画放在一起看，能确认的变化是「{shift}」。其他没有核实的部分，我不往下猜。',
+        ]
     elif angle=='event' and len(clauses)>=2:
         if feelings:
             feeling=next((term for name in feelings for term in EMOTIONS[name] if term in story), feelings[0])

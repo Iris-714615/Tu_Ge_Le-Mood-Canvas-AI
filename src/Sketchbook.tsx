@@ -277,7 +277,9 @@ export function Sketchbook() {
     [search, Q] = useState(""),
     [archiveError, E] = useState(""),
     [archiveNotice, setArchiveNotice] = useState(""),
-    [offline, setOffline] = useState(typeof navigator !== "undefined" && !navigator.onLine),
+    // Keep the first render deterministic between SSR and the browser. The
+    // browser's actual connectivity state is applied after hydration below.
+    [offline, setOffline] = useState(false),
     [archiveBusy, setArchiveBusy] = useState(false),
     [saving, Saving] = useState(false);
   const [inspire, Inspire] = useState(false);
@@ -529,9 +531,16 @@ export function Sketchbook() {
     [idx, I] = useState(0),
     [len, L] = useState(1);
   useEffect(() => {
+    setOffline(!navigator.onLine);
     const online = () => setOffline(false); const offlineEvent = () => setOffline(true);
     window.addEventListener("online", online); window.addEventListener("offline", offlineEvent);
     return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offlineEvent); };
+  }, []);
+  useEffect(() => {
+    // Keep the demo fixture and live runtime configuration in sync after the
+    // SSR frame. Failures are intentionally ignored so the sketchbook remains
+    // fully usable offline.
+    void fetch("/api/config", { credentials: "same-origin" }).catch(() => {});
   }, []);
   useEffect(() => { if (!album) { setVolumes([]); setDeleted(null); setPassword(""); setRepeat(""); setProtect(false); } }, [album]);
   useEffect(() => {

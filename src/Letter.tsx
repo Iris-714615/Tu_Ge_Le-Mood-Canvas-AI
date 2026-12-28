@@ -683,7 +683,7 @@ export function Letter({
         {!correct && !prev?.story && (
           <div className="story-invitation">
             <div className="feedback-heading"><span>{prev ? "02" : "✦"}</span> 这幅画对你来说是什么？</div>
-            <p>只要一句就好。告诉我一件事、一个感受，或者你最在意的细节，我会从这里继续回应。</p>
+            <p>只要一句就好。告诉我一件事、一个感受，或者你最在意的细节，我会从这里继续回应。暂时不想说，也可以先只看画面。</p>
             {prev?.visualNote && !prev.psychology?.length && card.single && card.question && <div className="drawing-reflection"><small>从你的画出发</small><p>{card.question}</p></div>}
             <div className="story-starters">
               {[["聊聊今天", "今天，"], ["说说心情", "我画这幅画时，"], ["指出重点", "这幅画里，我最想让你看到的是"]].map(([label, beginning]) => <button type="button" key={label} onClick={() => {

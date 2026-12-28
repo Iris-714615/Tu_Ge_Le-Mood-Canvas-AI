@@ -163,6 +163,55 @@ def run(base_url: str, timeout: float) -> list[dict]:
             "seconds": round(time.perf_counter() - started, 2),
             "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
         })
+    # A correction must survive a later turn even when the current story only says "it".
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            headers = {"Origin": "http://localhost:5173", "x-tugele": "3"}
+            correction = "这个不是杯子，是外婆拿过的手铃。"
+            first_story = "它一直在抽屉里，今天我把它画出来了。"
+            first_response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers=headers,
+                json={"image": sketch("abstract"), "story": first_story, "mode": "ask", "corrections": [correction]},
+            )
+            first = first_response.json()
+            second_response = client.post(
+                base_url.rstrip("/") + "/read",
+                headers=headers,
+                json={
+                    "image": sketch("abstract"),
+                    "story": "我还是想把它留在抽屉里。",
+                    "mode": "listen",
+                    "corrections": [correction],
+                    "earlier": [{"question": first.get("next", ""), "reply": first.get("letter", ""), "answer": first_story}],
+                },
+            )
+            second = second_response.json()
+            text = " ".join(str(second.get(key, "")) for key in ("seen", "letter", "next"))
+            if first_response.status_code != 200 or second_response.status_code != 200:
+                problems.append("纠正连续请求失败")
+            if "手铃" not in text:
+                problems.append("第三步丢失手铃纠正")
+            if "杯子" in text:
+                problems.append("第三步复活杯子误读")
+            rows.append({
+                "id": "F8",
+                "status": second_response.status_code,
+                "seconds": round(time.perf_counter() - started, 2),
+                "problems": problems,
+                "letter": second.get("letter", ""),
+                "next": second.get("next", ""),
+                "paused": bool(second.get("paused")),
+            })
+    except Exception as exc:
+        rows.append({
+            "id": "F8",
+            "status": 0,
+            "seconds": round(time.perf_counter() - started, 2),
+            "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
+        })
     return rows
 
 def main() -> int:

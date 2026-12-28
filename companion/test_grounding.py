@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
+from grounding import explicit_emotions,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,unsupported_emotion_claim,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 
 def request(**kwargs):
@@ -276,6 +276,25 @@ class GroundingContracts(TestCase):
         self.assertTrue(out['confirmation']);self.assertIn('我想安静一会',out['letter']);self.assertEqual(out['next'],'')
         q.avoid=[out['letter']]
         self.assertIsNone(confirmation(q,{'seen':'有绿色笔迹'},lambda _:False))
+class ReplyCoverageContracts(TestCase):
+    def test_full_reply_must_cover_two_independent_signals(self):
+        q=request(replyDepth='full', story='朋友拿到录取通知，我替她开心，也有点失落。')
+        self.assertTrue(reply_coverage_issues(q, {'letter':'朋友拿到录取通知。','next':''}))
+        self.assertFalse(reply_coverage_issues(q, {'letter':'朋友拿到录取通知，你替她开心，也有点失落。','next':''}))
+
+    def test_short_single_feeling_is_not_forced_to_expand(self):
+        q=request(replyDepth='full', story='我今天有点累。')
+        self.assertFalse(reply_coverage_issues(q, {'letter':'你今天有点累，我听见了。','next':''}))
+
+    def test_preference_clause_does_not_count_as_story_fact(self):
+        q=request(replyDepth='full', story='今天把他的杯子收起来了，也不想听建议。')
+        self.assertFalse(reply_coverage_issues(q, {'letter':'你今天把他的杯子收起来了。','next':''}))
+
+    def test_faults_includes_coverage_issue_for_full_reply(self):
+        q=request(replyDepth='full', story='今天加班，晚上又和朋友吵架。')
+        self.assertTrue(any('两处独立' in issue for issue in faults({'letter':'你今天加班了。','next':''}, q, lambda _:False)))
+
+
 class ReplyAngleContracts(TestCase):
     def test_angle_starts_with_the_most_specific_current_signal(self):
         q=request(story='今天交完报告，松了一口气，也担心明天的反馈。')

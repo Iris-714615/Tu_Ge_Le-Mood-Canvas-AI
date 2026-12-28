@@ -36,6 +36,13 @@ const replyAngleLabels: Record<string, string> = {
   correction: "按你的更正",
 };
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
+function shouldUseFullReply(text: string, retry: false | "visual" | "voice") {
+  if (retry === "visual") return false;
+  const compact = text.replace(/\s/g, "");
+  if (compact.length < 18) return false;
+  return compact.length >= 22 || /[，,。！？!?]/.test(text) || /(?:也|却|但|又|后来|现在|同时|反而|而是)/.test(text);
+}
+
 type Reply = {
   paused?: boolean;
   authorOnly?: boolean;
@@ -288,7 +295,7 @@ export function Letter({
         focus: retry === "voice" && prev ? prev.requestFocus : focus,
         mode: retry ? prev?.mode || mode : mode,
         story: words,
-        replyDepth: words.length >= 22 && retry !== "visual" ? "full" : "brief",
+        replyDepth: shouldUseFullReply(words, retry) ? "full" : "brief",
         ...(shareContext ? { title: card.title.slice(0, 40), mood: card.mood?.slice(0, 20), wish: card.wish?.slice(0, 30) } : {}),
         seed: seeds[card.task ?? 3] || "",
         seedChange: card.seedChange || "",

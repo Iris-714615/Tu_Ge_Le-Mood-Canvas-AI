@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,named_object,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
 
@@ -1139,5 +1139,30 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertIn('橙色在画面右侧', value['letter'])
         self.assertNotIn('我在右侧看到了', value['letter'])
         self.assertNotIn('这处颜色', value['letter'])
+
+
+class V424CorrectionMemoryContracts(TestCase):
+    def test_explicit_not_but_is_correction_locks_old_label_across_turns(self):
+        q=request(
+            story='它还在桌边。',
+            corrections=['这个不是杯子，是外婆拿过的手铃。'],
+            earlier=[N(answer='我想把它画下来。', reply='说到手铃，我跟着你的叫法。', question='', corrected=False)],
+        )
+        self.assertIn('杯子', stale_correction_terms(q))
+        self.assertIn('手铃', named_object('这个不是杯子，是外婆拿过的手铃。'))
+        self.assertTrue(correction_lock_issue(q, '你又看见了那个杯子。'))
+        self.assertEqual(correction_lock_issue(q, '你还在画那只手铃。'), '')
+
+    def test_correction_lock_survives_three_turn_pronoun_continuation(self):
+        q=request(
+            story='后来我把它放回抽屉了。',
+            corrections=['这不是山，是我画的折起来的扇子。'],
+            earlier=[
+                N(answer='我想把它画下来。', reply='你说的是扇子。', question='', corrected=False),
+                N(answer='它一直在桌边。', reply='扇子还在画里。', question='', corrected=False),
+            ],
+        )
+        self.assertTrue(correction_lock_issue(q, '你把山放回抽屉了。'))
+        self.assertFalse(correction_lock_issue(q, '你把扇子放回抽屉了。'))
 
 if __name__=='__main__':main(verbosity=2)

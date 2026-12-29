@@ -155,7 +155,15 @@ def stale_correction_terms(q):
     notes+=getattr(q,'corrections',[])
     if getattr(q,'correction',False):notes.append(getattr(q,'story',''))
     for note in notes:
-        for pattern in (r'(?:把|将)[^，,。；！？!?]{1,12}?(?:看成|认成|当成)([^，,。；！？!?]{1,12})', r'(?:看成|认成|当成|误以为是|以为是)([^，,。；！？!?]{1,12})'):
+        patterns=(
+            r'(?:把|将)[^，,。；！？!?]{1,12}?(?:看成|认成|当成)([^，,。；！？!?]{1,12})',
+            r'(?:看成|认成|当成|误以为是|以为是)([^，,。；！？!?]{1,12})',
+            # Explicit “不是旧称呼，而是新称呼” corrections are the most
+            # common way a person repairs an object reading. Keep the old
+            # label in the lock even when later turns only say “它”.
+            r'(?:不是|并不是|不叫)([^，,。；！？!?]{1,12})[，,](?:而是|是|叫)',
+        )
+        for pattern in patterns:
             for match in re.finditer(pattern,note):
                 term=match.group(1).strip().rstrip('了的')
                 if term and not re.search(r'难过|生气|伤心|快乐|害怕|开心|孤单|高兴|焦虑|疲惫|失落|委屈',term):terms.append(term)

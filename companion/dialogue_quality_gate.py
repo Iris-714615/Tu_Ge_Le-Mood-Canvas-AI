@@ -218,6 +218,8 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append("回信没有保留作者点名的主角和位置")
             if any(term in text for term in ("最抢眼", "最显眼", "一眼就停住")):
                 problems.append("用视觉显眼替换了作者指定主角")
+            if "你真把" in data.get("letter", "") or "主角位置给" in data.get("letter", ""):
+                problems.append("主角回信使用机械评价")
             if any(term in data.get("next", "") for term in ("意识到", "位置如此关键", "为什么这么重要")):
                 problems.append("追问预设作者已经判断主角位置关键")
             rows.append({"id": "F12", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal")})

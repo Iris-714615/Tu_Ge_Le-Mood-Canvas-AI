@@ -587,6 +587,7 @@ def focal_issue(story,letter):
     if details and not any(x in letter for x in details):return '正文先回应作者点名的画面主角'
     if not re.search(r'才是|主角|重点|中心|(?:只|最)(?:想画|想留|想讲)|先.{0,5}(?:看它|看这|看小点)|把.{0,10}放在第一位',letter):return '回应作者自己说它是主角，不能替换成抢眼或自己的观察'
     if re.search(r'最抢眼|最抓人|最显眼|最醒目|一眼就停住|最吸引人',letter) and not re.search(r'抢眼|抓人|显眼|醒目|吸引',story):return '作者指定的主角不一定最醒目'
+    if re.search(r'你真把.{0,12}(?:主角|重点|中心).{0,8}(?:给|定|放)',letter):return '直接沿用作者点名的主角，不追加机械评价'
     return ''
 
 

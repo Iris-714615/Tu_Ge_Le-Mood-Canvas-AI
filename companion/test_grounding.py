@@ -976,6 +976,10 @@ class V385FollowupSpecificityContracts(TestCase):
         question=_choose_followup(request(story='我画的那个小点才是主角。',mode='ask'),'我画的那个小点才是主角。',{'replyAngle':'art'},lambda _:False)
         self.assertIn('小点',question)
 
+    def test_rejects_mechanical_focal_praise(self):
+        q=request(story='右边这个小点才是主角。')
+        self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边那个小点，你真把主角位置给它了。','next':''}, 'art')))
+
     def test_followup_keeps_confirmed_object_name_when_story_uses_pronoun(self):
         q=request(
             story='它一直在抽屉里，今天我把它画出来了。',

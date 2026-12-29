@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.318.0", title: "在有可靠像素证据时补充一处画面核对" },
   { version: "2.317.0", title: "让并存情绪和独居变化得到具体追问" },
   { version: "2.316.0", title: "拦截主角位置的机械夸奖" },
   { version: "2.315.0", title: "让庆幸与痛快拥有具体追问入口" },

@@ -1154,13 +1154,48 @@ def resolve_corrected_reference(q,voice,screen):
     return result
 
 
+def _safe_story_visual_cue(q,view,text):
+    """Return one literal pixel-backed detail when the author is discussing the drawing.
+
+    The cue stays separate from the author's emotion and personal meaning. It is
+    only used when the story names an act or surface of drawing and the visual
+    source is pixel-backed, so a model-only guess never enters the reply.
+    """
+    story=story_content(getattr(q,'story','') or '')
+    if not story or not text or not view or view.get('observationBasis')=='model':return None
+    if not re.search(r'画里|画上|画面|画中|这[幅张]画|画了|画出|添了|涂了|笔迹|线条|色块|这一笔|小点|圆点',story):return None
+    if not cite_visible_details(q) or getattr(q,'correction',False) or getattr(q,'focus',None) or getattr(q,'feedback',''):
+        return None
+    story_colors=set(re.findall(_INK_COLOR,story))
+    story_marks=set(re.findall(r'小点|圆点|笔迹|线条|色块|折线|弧线|留白',story))
+    # A visual addition must share the author's explicit surface anchor.
+    # An unrelated but real pixel fact can still derail the emotional thread.
+    if not story_colors and not story_marks:return None
+    details=visual_detail_inventory(view,limit=6)
+    for item in details:
+        if not re.search(r'pixelFacts|seen',item.get('source','')):continue
+        detail=item['text']
+        if story_colors and not any(color in detail for color in story_colors):continue
+        if story_marks and not any(mark in detail for mark in story_marks):continue
+        if not _visual_detail_mentioned(text,detail):return item
+    return None
+
+
 def attach_story_observation(q,view,voice,screen):
     """Add a single literal observation without rewriting or rejecting a good letter."""
     voice=resolve_corrected_reference(q,voice,screen)
     if not voice or any(voice.get(k) for k in ('paused','confirmation','clarify','correctionAcknowledgment','contextualAcknowledgment','authorOnly')):return voice
     anchor=story_visual_anchor(q,view)
     text=voice.get('letter','').strip()
-    if not anchor or not text or re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text):return voice
+    if not text or re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text):return voice
+    if not anchor:
+        cue=_safe_story_visual_cue(q,view,text)
+        if not cue:return voice
+        letter=f'我也核对到{cue["text"]}。'+text
+        if len(clean(letter))>110 or screen({'letter':letter}) or any(similar(letter,t.reply) for t in q.earlier):return voice
+        updated={**voice,'letter':letter,'visualAnchor':cue['text']}
+        if 'replyFocus' in voice:updated['replyFocus']=[term for term in voice['replyFocus'] if term in letter]
+        return updated
     if any(term not in text for term in explicit_emotion_terms(q.story,limit=len(q.story))):return voice
     match=_INK_FACT.fullmatch(anchor)
     # If the draft already names the pigment, add only the measured location.

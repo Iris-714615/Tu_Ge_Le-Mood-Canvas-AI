@@ -275,6 +275,31 @@ class RecoverySafety(unittest.TestCase):
         signals=g.reply_quality_signals(q,{'letter':'画里有一个圆环。'},{'seen':'画里有一个圆环。','observationBasis':'model'})
         self.assertFalse(signals['visualGrounded'])
 
+    def test_story_reply_can_cite_one_pixel_fact_without_interpreting_it(self):
+        q=request('我在画里画了线条，今天有点开心。')
+        view={'observationBasis':'pixels','pixelFacts':'中央有蓝色线条','seen':'中央有蓝色线条'}
+        voice={'letter':'你今天画了线条，也有点开心。','next':''}
+        out=g.attach_story_observation(q,view,voice,safe)
+        self.assertIn('核对到中央有蓝色线条',out['letter'])
+        self.assertIn('开心',out['letter'])
+        self.assertNotIn('代表',out['letter'])
+        self.assertNotIn('象征',out['letter'])
+
+    def test_story_personal_meaning_does_not_trigger_pixel_citation(self):
+        q=request('画里的蓝色让我想起去年看到的海面，今天有点开心。')
+        view={'observationBasis':'pixels','pixelFacts':'中央有蓝色笔迹','seen':'中央有蓝色笔迹'}
+        voice={'letter':'你说蓝色让你想起去年的海面，也有点开心。','next':''}
+        out=g.attach_story_observation(q,view,voice,safe)
+        self.assertNotIn('核对到',out['letter'])
+
+    def test_story_color_does_not_pull_in_an_unrelated_pixel_color(self):
+        q=request('我在画里添了紫色，今天有点开心。')
+        view={'observationBasis':'pixels','pixelFacts':'左侧有墨绿色笔迹','seen':'左侧有墨绿色笔迹'}
+        voice={'letter':'你在画里添了紫色，今天有点开心。','next':''}
+        out=g.attach_story_observation(q,view,voice,safe)
+        self.assertNotIn('墨绿色',out['letter'])
+        self.assertNotIn('左侧',out['letter'])
+
     def test_visual_metaphor_is_not_added_to_author_meaning(self):
         q=request('画里我添了橙色，画完有点轻松，也有点舍不得。')
         out={'letter':'我在右侧看到了你说的橙色。你画里添橙色后有点轻松，也有点舍不得。这颜色放得真巧，像把光塞进了角落。','next':''}

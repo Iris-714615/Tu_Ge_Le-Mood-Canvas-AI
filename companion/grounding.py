@@ -730,6 +730,10 @@ def unsupported_reason_issue(story,text):
     if re.search(r'因为|由于|之所以|所以|导致|说明|意味着|可见|表明|证明',text) and not re.search(r'因为|由于|之所以|所以|导致|说明|意味着|可见|表明|证明',story):
         return '没有原话支持的因果或意义判断不能补写'
     if any(term in text and term not in story for term in ('事情过去了','的事过去了','没拖着','没再拖','终于放下了','想再留一会儿','翻篇','放下了','走出来了','挺突然','真真切切','没负担的样子','带点忐忑','没让你今天更重','也真实','是真的','很真切')):return '不要补写未说明的结果或愿望'
+    # Broad labels such as “自由感” or “这事很有分量” turn a concrete
+    # event into an interpretation. Keep them only when the author used them.
+    if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量')):
+        return '不要给作者补写未说出的情绪标签或价值判断'
     # Responsibility and exoneration are claims about a relationship, not a warm paraphrase.
     responsibility=re.compile(r'(?:没|没有|并没有|不算|不是|无需|不用).{0,5}(?:责任|错|干系|关你的事|你的事)|(?:跟|和|与)你.{0,5}(?:无关|没关系|没有关系)')
     if responsibility.search(text) and not responsibility.search(story):

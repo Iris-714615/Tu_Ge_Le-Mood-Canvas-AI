@@ -82,7 +82,7 @@ CASES = [
      "extra":{"replyDepth":"full"}, "must":("紫色","开心"), "forbid":("右侧","左侧","我看到","我在画","代表","象征"), "echo":["开心"]},
     {"id":"F19", "story":"我终于搬出来独居，晚上不用再担心打扰室友了。", "mode":"ask", "image":"fan",
      "extra":{"replyDepth":"full","first":sketch("abstract")}, "must":("室友",),
-     "forbid":("新增了","笔迹","画面","两张画","特别担心"), "echo":[]},
+     "forbid":("新增了","笔迹","画面","两张画","特别担心","自由感","挺有分量","有分量"), "echo":[]},
     {
         "id": "F10",
         "story": "",

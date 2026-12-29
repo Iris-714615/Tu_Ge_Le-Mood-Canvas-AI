@@ -238,6 +238,12 @@ class RecoverySafety(unittest.TestCase):
         self.assertIn('手铃',out['letter'])
         self.assertIn('「它还在」',out['letter'])
 
+    def test_unsupported_emotional_labels_are_rejected(self):
+        story='我终于搬出来独居，晚上不用再担心打扰室友了。'
+        self.assertTrue(g.unsupported_reason_issue(story,'你终于搬出来了，这事儿挺有分量的。'))
+        self.assertTrue(g.unsupported_reason_issue(story,'晚上不用再担心打扰室友了，这种自由感确实不一样。'))
+        self.assertFalse(g.unsupported_reason_issue('我搬出来后特别有安全感。','搬出来后特别有安全感。'))
+
     def test_no_unstated_exoneration_or_motive(self):
         q=request('我担心妈妈会误会，但同事的生气不是我的。')
         self.assertTrue(g.unsupported_reason_issue(q.story,'同事生气这事确实和你无关。'))

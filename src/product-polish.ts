@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.312.0", title: "故事回信默认展开画面依据" },
   { version: "2.311.0", title: "追问不补造时间跨度" },
   { version: "2.303.0", title: "追问不补造场景条件" },
   { version: "2.304.0", title: "不补写未说出的情绪标签" },

@@ -74,11 +74,14 @@ with sync_playwright() as pw:
   assert ' '.join(p.locator('.reply-first > p').inner_text().split())==' '.join(r['letter'].split())
   actions=p.locator('.reply-next-actions')
   assert actions.bounding_box()['y']+actions.bounding_box()['height']<=h
-  assert not p.locator('.visual-evidence').evaluate('(el)=>el.open')
+  # Story replies keep visual evidence open so the user immediately sees what the AI checked.
+  assert p.locator('.visual-evidence').evaluate('(el)=>el.open')
+  assert p.locator('.visual-evidence li').count()>=2
   shot('reply')
   p.locator('.visual-evidence-head').click()
-  p.locator('.visual-evidence li').first.wait_for(state='visible')
+  assert not p.locator('.visual-evidence').evaluate('(el)=>el.open')
   p.locator('.visual-evidence-head').click()
+  p.locator('.visual-evidence li').first.wait_for(state='visible')
   click('我想纠正一下')
   assert story.evaluate('(el)=>el===document.activeElement')
   story.fill('蓝色的不是山，是妈妈给我织的围巾。');click('听我说')

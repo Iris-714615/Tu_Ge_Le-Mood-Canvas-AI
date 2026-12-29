@@ -568,8 +568,8 @@ export function Letter({
             <span>{look ? "收起" : "看原画"}</span>
           </button>
           {details.length > 0 && (
-            <details className="visual-evidence" key={prev.id} open={!prev.story}>
-              <summary className="visual-evidence-head">查看画面依据 · {details.length} 处</summary>
+            <details className="visual-evidence" key={prev.id} open={details.length > 0}>
+              <summary className="visual-evidence-head">查看画面依据 · {details.length} 处 <small>只列可核对细节，不替你解释含义</small></summary>
               <ul aria-label="画面里的可核对细节">
                 {details.map(detail => {
                   const source = detail.source?.split("+") || [];

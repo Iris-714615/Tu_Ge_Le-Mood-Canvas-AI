@@ -14,7 +14,7 @@ class FollowContracts(unittest.IsolatedAsyncioTestCase):
   async def generate(*_):return next(calls)
   request=q()
   with patch('grounding.compose',fake_letter):result=await compose_conversation(request,VIEW,generate,lambda _:False,MODES)
-  self.assertEqual(request.mode,'ask');self.assertIn('今夜的孤单',result['letter']);self.assertEqual(result['next'],'今晚哪个时刻让你特别觉得孤单？');self.assertFalse(result['followupFallback'])
+  self.assertEqual(request.mode,'ask');self.assertIn('今夜的孤单',result['letter']);self.assertEqual(result['next'],'说到「今晚有点孤单」，你想多聊聊哪个瞬间？');self.assertTrue(result['followupFallback'])
  async def test_fallback_is_explicit(self):
   async def fake_letter(*_):return {'letter':'今晚的孤单，我听到了。','next':''}
   async def generate(*_):return {'next':'要不要做点什么？'}

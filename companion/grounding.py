@@ -1155,7 +1155,7 @@ FOCUS_LENSES={
 # A reply angle is carried across turns so a fluent response does not become a
 # repeated template. It is an editorial constraint, never a claim about the
 # author's psychology.
-_CORRECTION_STORY = re.compile(r'(?:我(?:并)?不是|不是.{1,24}[，,](?:而是|是)|(?:你|我)(?:误会|理解错|弄错)|说错了|看错了)')
+_CORRECTION_STORY = re.compile(r'(?:我(?:并)?不是|不是.{1,24}[，,](?:而是|是)|(?:是|其实是).{1,24}[，,]不是|(?:你|我)(?:误会|理解错|弄错)|(?:你|我)?把.{1,16}(?:看成|认成|当成).{1,16}|说错了|看错了)')
 
 
 def correction_intent(story):

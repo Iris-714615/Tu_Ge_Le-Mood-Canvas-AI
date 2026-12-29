@@ -245,4 +245,7 @@ class RecoverySafety(unittest.TestCase):
     def test_explicit_natural_language_correction_is_detected(self):
         self.assertTrue(g.correction_intent('蓝色的不是山，是妈妈给我织的围巾。'))
         self.assertTrue(g.correction_intent('我不是难过，是生气。'))
+        self.assertTrue(g.correction_intent('蓝色是围巾，不是山。'))
+        self.assertTrue(g.correction_intent('你把蓝色看成山了，其实是围巾。'))
         self.assertFalse(g.correction_intent('今天不是很忙，我画完了。'))
+        self.assertFalse(g.correction_intent('我把蓝色画成了一条线。'))

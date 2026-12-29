@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut
+from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut,correction_intent
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -236,6 +236,7 @@ def screen(data):return any(unsafe.search(x) or len(x)>190 for x in data.values(
 async def read(req:Request):
  try:q=Read.model_validate_json(await req.body())
  except ValidationError:raise HTTPException(400,'invalid input')
+ if not q.correction and correction_intent(q.story):q.correction=True
  q.mode=effective_mode(q)
  restricted=bool(END_TURN.search(q.story) or NO_READING.search(q.story))
  reply_angle=choose_reply_angle(q)

@@ -1155,6 +1155,14 @@ FOCUS_LENSES={
 # A reply angle is carried across turns so a fluent response does not become a
 # repeated template. It is an editorial constraint, never a claim about the
 # author's psychology.
+_CORRECTION_STORY = re.compile(r'(?:我(?:并)?不是|不是.{1,24}[，,](?:而是|是)|(?:你|我)(?:误会|理解错|弄错)|说错了|看错了)')
+
+
+def correction_intent(story):
+    """Return whether the latest author message explicitly corrects a reading."""
+    return bool(_CORRECTION_STORY.search(story_content(story or '')))
+
+
 REPLY_ANGLE_LABELS={
     'event':'事情脉络',
     'feeling':'感受层次',
@@ -1251,7 +1259,7 @@ def choose_reply_angle(q,view=None):
     """Choose a fresh, evidence-bound editorial lens for this turn."""
     story=story_content(getattr(q,'story','') or '')
     used=[getattr(t,'angle','') for t in getattr(q,'earlier',[]) if getattr(t,'angle','')]
-    current_correction=bool(getattr(q,'correction',False) or re.search(r'我(?:并)?不是|你(?:误会|理解错|弄错)|说错了|看错了|不是.{1,24}[，,](?:而是|是)',story))
+    current_correction=bool(getattr(q,'correction',False) or correction_intent(story))
     if current_correction:
         preferred=['correction','relation','feeling','event','art']
     elif not story:
@@ -1974,8 +1982,8 @@ def direct_correction(q,view,screen):
     if not story:return None
     phrases=[x for x in re.split(r'[，,。！？；]',story) if x.strip()]
     name=named_object(story)
-    object_only=name and bool(q.correction or re.search(r'不是.{1,24}[，,](?:而是|是)',story)) and len(phrases)<=2 and not explicit_emotions(story)
-    emotion_only=not name and len(phrases)<=2 and bool(explicit_emotions(story)) and bool(q.correction or re.search(r'我(?:已经|刚才|之前)说过|你(?:误会|理解错|弄错)',story)) and bool(re.search(r'(?:我不是|我并不是|不是|谈不上|我一点都不)',story)) and not any(re.search(r'昨天|今天|明天|面试|旅行|搬家|同学|家人|老师',p) for p in phrases)
+    object_only=name and bool(q.correction or correction_intent(story)) and len(phrases)<=2 and not explicit_emotions(story)
+    emotion_only=not name and len(phrases)<=2 and bool(explicit_emotions(story)) and bool(q.correction or correction_intent(story)) and bool(re.search(r'(?:我不是|我并不是|不是|谈不上|我一点都不)',story)) and not any(re.search(r'昨天|今天|明天|面试|旅行|搬家|同学|家人|老师',p) for p in phrases)
     if object_only:
         ack=confirmation(q,view,screen)
         if ack:return {**ack,'next':'','correctionAcknowledgment':True}

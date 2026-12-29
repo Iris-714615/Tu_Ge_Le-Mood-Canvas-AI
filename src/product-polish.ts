@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.298.0", title: "自然语言纠正直接确认" },
   { version: "2.297.0", title: "看画、听你说、随时纠正" },
   { version: "2.296.0", title: "同一幅画，两种心情" },
   { version: "2.295.0", title: "回信记住你纠正的名字" },

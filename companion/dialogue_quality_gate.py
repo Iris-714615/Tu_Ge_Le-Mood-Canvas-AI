@@ -424,6 +424,28 @@ def run(base_url: str, timeout: float) -> list[dict]:
             "seconds": round(time.perf_counter() - started, 2),
             "problems": [f"请求失败: {type(exc).__name__}: {exc}"],
         })
+    # A correction stated naturally in the story should enter the same
+    # acknowledgement lane as the explicit correction button.
+    started = time.perf_counter()
+    problems = []
+    try:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
+            response = client.post(
+                base_url.rstrip('/') + '/read',
+                headers={'Origin': 'http://localhost:5173', 'x-tugele': '3'},
+                json={'image': sketch('abstract'), 'story': '蓝色的不是山，是妈妈给我织的围巾。', 'mode': 'listen'},
+            )
+            data = response.json()
+            text = ' '.join(str(data.get(key, '')) for key in ('letter', 'next', 'seen'))
+            if response.status_code != 200:
+                problems.append(f'自然纠正 HTTP {response.status_code}')
+            if not data.get('correctionAcknowledgment') or '围巾' not in text:
+                problems.append('自然纠正没有进入确认通道')
+            if data.get('next'):
+                problems.append('自然纠正不应继续追问')
+        rows.append({'id': 'F20', 'status': response.status_code, 'seconds': round(time.perf_counter() - started, 2), 'problems': problems, 'letter': data.get('letter', ''), 'next': data.get('next', ''), 'paused': bool(data.get('paused'))})
+    except Exception as exc:
+        rows.append({'id': 'F20', 'status': 0, 'seconds': round(time.perf_counter() - started, 2), 'problems': [f'请求失败: {type(exc).__name__}: {exc}']})
     return rows
 
 def main() -> int:

@@ -241,3 +241,8 @@ class RecoverySafety(unittest.TestCase):
         q=request('画里我添了橙色，画完有点轻松，也有点舍不得。')
         out={'letter':'我在右侧看到了你说的橙色。你画里添橙色后有点轻松，也有点舍不得。这颜色放得真巧，像把光塞进了角落。','next':''}
         self.assertTrue(any('隐喻' in issue for issue in g.faults(out,q,safe,{'seen':'右侧有橙色笔迹','pixelFacts':'右侧有橙色笔迹'})))
+
+    def test_explicit_natural_language_correction_is_detected(self):
+        self.assertTrue(g.correction_intent('蓝色的不是山，是妈妈给我织的围巾。'))
+        self.assertTrue(g.correction_intent('我不是难过，是生气。'))
+        self.assertFalse(g.correction_intent('今天不是很忙，我画完了。'))

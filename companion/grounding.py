@@ -776,8 +776,18 @@ def faults(out,q,screen,view=None):
     if q.story and re.search(r'担心|担忧|顾虑',q.story) and not re.search(r'害怕|怕|恐惧|恐慌',q.story) and re.search(r'怕|恐惧|恐慌',text):errors.append('担心不能擅自加重为害怕，保留担心的对象和原词')
     if q.story and any(term in text and term not in q.story for term in ('毕竟','之所以','你可能也想','你大概也想','你内心其实','仪式感','你潜意识','你一定是','你在羡慕','都写在脸上','写在了脸上','藏在心底','未完成的重量','都写在了眼里')):errors.append('只说作者给出的感受，不猜测缘由、愿望或象征')
     if q.story and re.search(r'画成|画作|画了|画在|画里',q.story) and re.search(r'也?是.{0,14}的(?:结局|象征|缩影|写照|化身|隐喻)|象征着|心里的投影|命运的|藏着你',text) and not re.search(r'结局|象征|缩影|写照|化身|隐喻|投影|命运|藏着',q.story):errors.append('只回应画者亲口说的画法和感受，不替作品解释象征')
-    visual_metaphor=re.compile(r'(?:颜色|笔迹|色块|线条|小点|这处).{0,30}(?:像|仿佛|把.{0,6}(?:光|心情|情绪)|放得|藏进|塞进|填进).{0,20}(?:角落|留白|心里|心情|情绪|记忆|光)')
+    # Catch both the known visual-metaphor shells and open-ended variants such as
+    # “像画中颜色刚落笔的温柔”. A visual fact may be described literally, but
+    # its aesthetic or emotional interpretation needs the author's own wording.
+    visual_metaphor=re.compile(r'(?:颜色|笔迹|色块|线条|小点|这处|橙色|紫色|蓝色|绿色|红色|黄色|黑色|灰色).{0,40}(?:像|仿佛|如同|好像|把.{0,6}(?:光|心情|情绪)|放得|藏进|塞进|填进)[^。！？\n]{1,45}')
     if q.story and visual_metaphor.search(text) and not visual_metaphor.search(q.story):errors.append('不要给作者未说明的颜色或笔迹追加隐喻、审美评价或心理含义')
+    if q.story:
+        anchor=story_visual_anchor(q,view or {}) if view else ''
+        anchor_match=_INK_FACT.fullmatch(anchor) if anchor else None
+        if anchor_match:
+            pigment=anchor_match['color']
+            if q.story.count(pigment)<=1 and text.count(pigment)>1:
+                errors.append('同一处视觉事实只说一次，避免重复描述颜色')
     if q.story and any(w in text and w not in q.story for w in ('跳起来','跳了起来','蹦起来','蹦了起来','哭着笑','攥紧拳头','笑出了声','兴奋得跳','激动得跳','很真实的','真高兴','也是实话')):errors.append('去掉没说的身体动作和泛泛评价')
     if q.story and getattr(q,'replyDepth','brief')=='full' and not q.correction:
         missing=[w for w in story_anchors(q.story) if w not in out['letter']]
@@ -1116,11 +1126,18 @@ def attach_story_observation(q,view,voice,screen):
     if not anchor or not text or re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text):return voice
     if any(term not in text for term in explicit_emotion_terms(q.story,limit=len(q.story))):return voice
     match=_INK_FACT.fullmatch(anchor)
+    # If the draft already names the pigment, add only the measured location.
+    # This prevents the grounding sentence from repeating the same visual fact.
+    pigment_in_draft=match['color'] in text
+    # Keep the measured pigment and location in one sentence. If the draft has
+    # already named the pigment, remove the second occurrence from its prose.
     first=f"我在{match['zone']}看到了你说的{match['color']}。"
     if q.earlier:first=f"画面{match['zone']}有你刚提到的{match['color']}。"
-    # The visual sentence already acknowledges a bare addition of this pigment.
     redundant=re.match(r'你说「(?:画里|画上|画中|画面里)?我?(?:添了|涂了|画了)'+re.escape(match['color'])+r'」。',text)
-    if redundant and voice.get('fallbackReply'):text=text[redundant.end():]
+    if redundant and voice.get('fallbackReply'):
+        text=text[redundant.end():]
+    elif pigment_in_draft:
+        text=re.sub(re.escape(match['color']), '这处颜色', text, count=1)
     if not text:return voice
     letter=first+text
     if len(clean(letter))>110 or screen({'letter':letter}) or any(similar(letter,t.reply) for t in q.earlier):return voice
@@ -1702,6 +1719,9 @@ def follow_issues(q,text,view,screen):
     if any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
     if q.mode=='ask' and re.search(r'(?:为什么|怎么会|是什么让你|什么(?:使|让)你|(?:哪一部分|哪种具体的|哪种原因|哪种事情|哪种部分)[^，。！？?？]{0,16}(?:让|使).{0,12}(?:你|我).{0,10}(?:舍不得|难过|担心|害怕|开心|孤单|庆幸|失落|紧张|生气|有这种感觉|觉得|感到|这样))',text):return ['不追问作者情绪的原因']
     if q.mode=='ask' and re.search(r'还没说完|还没有被你说完|不愿面对|没说出口|藏在心里|一直压着',text) and not re.search(r'没说完|不愿面对|没说出口|藏在心里|一直压着',q.story):return ['不预设还有没说完的事']
+    # A narrated object or place does not prove lighting, temperature, sound or
+    # other scene conditions. Ask about those only when the author named them.
+    if q.mode=='ask' and re.search(r'光线|光亮|亮不亮|明暗|阴影|温度|冷不冷|声音|安静不安静',text) and not re.search(r'光线|光亮|明亮|昏暗|很暗|阴影|阳光|灯|窗|夜里|晚上|白天|温度|冷|热|声音|安静|嘈杂',q.story):return ['不能把作者未提到的场景条件当成事实']
     relation=relation_issue(q.story,text)
     if relation:return [relation]
     if other_reaction_issue(q.story,text) or unsupported_reason_issue(q.story,text):return ['提问不得预设反应或原因']

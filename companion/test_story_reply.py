@@ -57,6 +57,25 @@ class StoryVisual(unittest.TestCase):
         for term in ('轻松','舍不得'):self.assertIn(term,result['letter'])
 
 
+
+
+    def test_duplicate_visual_fact_and_open_metaphor_are_rejected(self):
+        q=request(self.story)
+        duplicated={'letter':'我在右侧看到了你说的橙色。你说有点轻松，我懂那橙色添完的自在。','next':''}
+        issues=g.faults(duplicated,q,safe,{'seen':'右侧有橙色笔迹','pixelFacts':'右侧有橙色笔迹'})
+        self.assertTrue(any('重复描述颜色' in issue for issue in issues))
+        metaphor={'letter':'我在右侧看到了你说的橙色。也有点舍不得，像画中颜色刚落笔的温柔。','next':''}
+        issues=g.faults(metaphor,q,safe,{'seen':'右侧有橙色笔迹','pixelFacts':'右侧有橙色笔迹'})
+        self.assertTrue(any('隐喻' in issue for issue in issues))
+
+    def test_existing_pigment_gets_location_without_second_pigment(self):
+        q=request(self.story)
+        voice={'letter':'你画里添了橙色后有点轻松，也有点舍不得。','next':''}
+        out=g.attach_story_observation(q,self.view,voice,safe)
+        self.assertIn('右侧',out['letter'])
+        self.assertEqual(out['letter'].count('橙色'),1)
+
+
 class EmotionEvidence(unittest.TestCase):
     def terms(self,story):return g.explicit_emotion_terms(story,limit=20)
 

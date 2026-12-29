@@ -753,6 +753,11 @@ class V378VisualObservationDepthContracts(TestCase):
         self.assertNotIn('没有比上一轮更可靠的新细节',out['letter'])
 
 
+    def test_followup_rejects_unstated_scene_conditions(self):
+        q=request(story='手铃一直在抽屉里，今天我把它画出来了。',mode='ask')
+        self.assertTrue(follow_issues(q,'你画它时，抽屉里的光线是什么样的？',{'shift':''},lambda _:False))
+
+
 class V379EmotionRecoveryContracts(TestCase):
     def test_incomplete_explicit_feelings_require_recovery(self):
         q=request(story='我觉得挺痛快，又怕妈妈嫌太空。', mode='ask')

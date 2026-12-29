@@ -238,6 +238,10 @@ class RecoverySafety(unittest.TestCase):
         self.assertIn('手铃',out['letter'])
         self.assertIn('「它还在」',out['letter'])
 
+    def test_unstated_environment_and_action_are_rejected(self):
+        story='门卡今天还回去了，终于没人再等我加班了，我挺轻松的。'
+        self.assertTrue(g.unsupported_reason_issue(story,'这下不用再赶着走，连电梯都安静了。'))
+
     def test_unstated_scene_state_and_importance_are_rejected(self):
         story='门卡今天还回去了，有点失落，还是想回原来的工位看看。'
         self.assertTrue(g.unsupported_reason_issue(story,'原来的位置现在空着，没放东西，但你还是想坐一坐。'))

@@ -736,6 +736,8 @@ def unsupported_reason_issue(story,text):
         return '不要给作者补写未说出的情绪标签或价值判断'
     if any(term in text and term not in story for term in ('空着','空无一物','没放东西','没有东西','没人等','没有人等','没人坐','没有人坐')):
         return '不要补写作者没有说明的物件状态或现场结果'
+    if any(term in text and term not in story for term in ('电梯','楼道','走廊','门口','赶着走','安静了','安静下来')):
+        return '不要补写作者没有说明的环境、声音或动作细节'
     # Responsibility and exoneration are claims about a relationship, not a warm paraphrase.
     responsibility=re.compile(r'(?:没|没有|并没有|不算|不是|无需|不用).{0,5}(?:责任|错|干系|关你的事|你的事)|(?:跟|和|与)你.{0,5}(?:无关|没关系|没有关系)')
     if responsibility.search(text) and not responsibility.search(story):

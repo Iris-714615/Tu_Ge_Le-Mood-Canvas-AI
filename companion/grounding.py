@@ -2107,6 +2107,8 @@ def needs_grounded_recovery(q, out, view=None):
     feelings=explicit_emotions(getattr(q, 'story', '') or '')
     if out and out.get('confirmation'):
         return True
+    if getattr(q, 'replyDepth', 'brief') == 'full' and reply_depth_issues(q, out or {}):
+        return True
     if signals.get('factCoverage', 0) <= 0 and signals.get('emotionCoverage', 0) <= 0:
         return True
     # Every explicit feeling is author-owned. A reply that drops one should not

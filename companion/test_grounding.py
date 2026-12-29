@@ -764,6 +764,16 @@ class V379EmotionRecoveryContracts(TestCase):
         out={'letter':'你说这次画得挺痛快，也提到怕妈妈嫌太空。','next':'哪一部分最想留下？'}
         self.assertFalse(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
 
+    def test_full_story_with_only_last_clause_requires_recovery(self):
+        q=request(story='手铃一直安静地放在抽屉里，今天我终于把它认真画出来了。', mode='ask', replyDepth='full')
+        out={'letter':'你今天把它画出来了。','next':'你最想记住什么？'}
+        self.assertTrue(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
+
+    def test_full_story_covering_both_clauses_can_pass(self):
+        q=request(story='手铃一直安静地放在抽屉里，今天我终于把它认真画出来了。', mode='ask', replyDepth='full')
+        out={'letter':'手铃一直安静地放在抽屉里。你今天终于把它认真画出来了。','next':'你最想记住什么？'}
+        self.assertFalse(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
+
 
 class V381EmotionLayerContracts(TestCase):
     def test_explicit_emotion_terms_keep_three_layers_in_author_order(self):

@@ -390,6 +390,14 @@ class ReplyAngleContracts(TestCase):
         out=grounded_fallback(q, {'seen':'橙色笔迹'}, lambda _:False)
         self.assertTrue(out['fallbackReply'])
 
+    def test_fallback_keeps_event_consequence_and_explicit_feeling(self):
+        q=request(story='门卡今天还回去了，终于没人再等我加班了，我挺轻松的。')
+        out=grounded_fallback(q, {'replyAngle':'feeling','seen':'右侧有一个橙色小点。'}, lambda _: False)
+        self.assertIsNotNone(out)
+        self.assertIn('门卡今天还回去了', out['letter'])
+        self.assertIn('没人再等我加班了', out['letter'])
+        self.assertIn('轻松', out['letter'])
+
     def test_invented_staying_phrase_is_rejected(self):
         self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想赖着不走，但又真舍不得这会儿结束。'))
         self.assertTrue(invented_detail('忙完了，终于有自己的时间，很轻松，也有一点舍不得这一天结束。', '忙完终于有空，轻松得想躺平，但又舍不得这会儿结束。'))
@@ -737,6 +745,21 @@ class V378VisualObservationDepthContracts(TestCase):
         self.assertIn('右侧',out['letter'])
         self.assertGreaterEqual(out.get('visualDetailCount',0),2)
         self.assertFalse(visual_reply_issues(out,view))
+
+    def test_visual_first_read_uses_two_verified_details_even_when_each_source_is_short(self):
+        q=request(story='', mode='listen')
+        view={
+            'seen':'中央有蓝色弧线，右上方有黄色小点。',
+            'pixelFacts':'中央有蓝色笔迹，右上方有黄色标记。',
+            'composition':'',
+            'shift':'',
+            'observationBasis':'pixels',
+        }
+        out=visual_observation_reply(q,view)
+        self.assertIsNotNone(out)
+        self.assertIn('中央',out['letter'])
+        self.assertIn('右上方',out['letter'])
+        self.assertGreaterEqual(out.get('visualDetailCount',0),2)
 
     def test_visual_rotation_still_prefers_new_details(self):
         q=request(story='', mode='listen', priorObservation='中央有黑色弧线。')

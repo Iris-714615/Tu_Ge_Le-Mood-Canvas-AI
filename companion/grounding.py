@@ -1880,6 +1880,18 @@ def story_echoes(story,clauses):
     if len(clauses)==2 and re.match(r'^我(?!们|的|妈|爸|朋友|同事|家人|孩子)',first) and re.match(r'(?:晚上|早上|现在|后来|以后|今天|明天|这下)?(?:我)?(?:再也)?(?:不用|不必|不需要)(?:再)?',last) and len(clean(story))<=70:
         return [f'你{first[1:]}。我尤其留意到你说的「{last}」。',
                 f'读到「{first}」，我注意到你紧接着写的是「{last}」。']
+    # When the author gives an event, a concrete consequence and a feeling, keep
+    # all three visible in the recovery reply. This is still a quotation-based
+    # acknowledgment, so it can add detail without inventing a scene or cause.
+    if len(clauses) >= 3 and len(mapping) == 1 and not _OTHER_SUBJECT.search(story) and len(clean(story)) <= 92:
+        feeling = mapping[-1]['degree'] + mapping[-1]['term']
+        if mapping[-1]['clause'] == last and first != last:
+            middle = clauses[1] if clauses[1] != last else ''
+            if middle and len(clean(first + middle + last)) <= 78:
+                return [
+                    f'你先说「{first}」，又提到「{middle}」，最后落在「{last}」。这份{feeling}，我先按你的话接住。',
+                    f'「{first}」和「{middle}」把事情说清了，最后是你写下的「{last}」。我听见这份{feeling}了。',
+                ]
     if len(excerpts)>1:
         # Keep adjacent modifiers, pronouns and time cues with the original speaker.
         lead='」、「'.join(excerpts[:-1]);end=excerpts[-1]
@@ -1989,7 +2001,7 @@ def visual_observation_reply(q,view):
         composition_text=str(view['composition']).rstrip('。')+'。'
         if not any(similar(composition_text,older) for older in blocked if older):
             return {'letter':composition_text,'next':'','visualNote':True}
-    if len(unique)>=2 and rich_source:
+    if len(unique)>=2 and (rich_source or len(detail_items)>=2):
         shells=[
             lambda a,b:f'{a}。{b}。',
             lambda a,b:f'我看到{b}。再看另一处，{a}。',

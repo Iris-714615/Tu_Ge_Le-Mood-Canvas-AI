@@ -189,26 +189,32 @@ function FirstJourney({ onStart }: { onStart: () => void }) {
   const [selected, setSelected] = useState(0);
   const example = readingExamples[selected];
   return (
-    <details className="journey-demo">
-      <summary>
-        <svg viewBox="0 0 68 46" aria-hidden="true">
-          <circle cx="52" cy="12" r="7" fill="#f6bc42" />
-          <path d="M5 39 Q16 39 22 24 T39 36 L60 36" stroke="#548cd8" strokeWidth="3.4" strokeLinecap="round" fill="none" />
-        </svg>
-        <span><strong>画完，你会收到什么？</strong><small>看示例 · 同一幅画，两种心情</small></span>
-        <ArrowRight />
-      </summary>
-      <div className="demo-body">
-        <fieldset className="demo-options" aria-label="切换示例心情">
-          {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
-        </fieldset>
-        <div aria-live="polite" aria-atomic="true">
-          <p>你说　{example.story}{example.label}。</p>
-          <p className="demo-letter">示例回信　{example.reply}</p>
+    <section className="journey-demo" aria-labelledby="journey-title">
+      <div className="journey-lead">
+        <div>
+          <strong id="journey-title">第一次来？30 秒就能知道它有什么用</strong>
+          <p>不用会画，也不用先想清楚。涂一笔，写一句，收到一封只围绕你的画和原话的回信。</p>
         </div>
-        <button type="button" className="journey-start" onClick={onStart}>现在画一笔 <ArrowRight /></button>
+        <button type="button" className="journey-start journey-start-main" onClick={onStart}>现在画一笔 <ArrowRight /></button>
       </div>
-    </details>
+      <div className="journey-steps">
+        <div><b>1</b><strong>画一笔</strong><small>点、线、颜色都可以</small></div>
+        <div><b>2</b><strong>说一句</strong><small>告诉我此刻的感受</small></div>
+        <div><b>3</b><strong>收回信</strong><small>先看证据，再听回应</small></div>
+      </div>
+      <details className="journey-example">
+        <summary><span>看一个示例 · 同一幅画，两种心情</span><ArrowRight /></summary>
+        <div className="demo-body">
+          <fieldset className="demo-options" aria-label="切换示例心情">
+            {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
+          </fieldset>
+          <div aria-live="polite" aria-atomic="true">
+            <p>你说　{example.story}{example.label}。</p>
+            <p className="demo-letter">示例回信　{example.reply}</p>
+          </div>
+        </div>
+      </details>
+    </section>
   );
 }
 function Compare({ card }: { card: Card }) {

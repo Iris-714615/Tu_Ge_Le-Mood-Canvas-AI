@@ -970,6 +970,14 @@ class V385FollowupSpecificityContracts(TestCase):
         self.assertTrue(any('围巾' in text or '安心' in text for text,_ in candidates))
         self.assertTrue(all(text.endswith('？') for text,_ in candidates))
 
+    def test_distinct_feelings_get_a_concrete_followup_surface(self):
+        q=request(story='同事挺生气的，我反倒有一点庆幸今天说清楚了。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertEqual(question,'这份庆幸，最想从哪一个具体瞬间说起？')
+        q=request(story='头一回画这么简单，觉得挺痛快。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertEqual(question,'这份痛快，最想让我先听哪一部分？')
+
     def test_visual_anchor_keeps_the_full_noun(self):
         latest,terms=_followup_anchor('我画的那个小点才是主角。')
         self.assertIn('小点',terms)
@@ -979,6 +987,7 @@ class V385FollowupSpecificityContracts(TestCase):
     def test_rejects_mechanical_focal_praise(self):
         q=request(story='右边这个小点才是主角。')
         self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边那个小点，你真把主角位置给它了。','next':''}, 'art')))
+        self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边那个小点，你真把主角位置让它占了。','next':''}, 'art')))
 
     def test_followup_keeps_confirmed_object_name_when_story_uses_pronoun(self):
         q=request(

@@ -588,6 +588,7 @@ def focal_issue(story,letter):
     if not re.search(r'才是|主角|重点|中心|(?:只|最)(?:想画|想留|想讲)|先.{0,5}(?:看它|看这|看小点)|把.{0,10}放在第一位',letter):return '回应作者自己说它是主角，不能替换成抢眼或自己的观察'
     if re.search(r'最抢眼|最抓人|最显眼|最醒目|一眼就停住|最吸引人',letter) and not re.search(r'抢眼|抓人|显眼|醒目|吸引',story):return '作者指定的主角不一定最醒目'
     if re.search(r'你真把.{0,12}(?:主角|重点|中心).{0,8}(?:给|定|放)',letter):return '直接沿用作者点名的主角，不追加机械评价'
+    if re.search(r'(?:主角|重点|中心)(?:位置|地位).{0,10}(?:让|被).{0,10}(?:占|给|放)',letter):return '直接沿用作者点名的主角，不追加机械评价'
     return ''
 
 
@@ -1835,6 +1836,14 @@ def _specific_followups(q,story):
     latest_phrase=re.sub(r'^(?:我|也|又|还|但是|可是|其实|就是)\s*','',latest, count=1) or latest
     quoted=f'「{latest_phrase}」'
     candidates=[]
+    # Put a concrete feeling surface ahead of the generic date/emotion shell.
+    # The wording still comes from the author's own feeling term.
+    if '庆幸' in latest:
+        candidates.append(('这份庆幸，最想从哪一个具体瞬间说起？','meaning'))
+    if '痛快' in latest:
+        candidates.append(('这份痛快，最想让我先听哪一部分？','feeling'))
+    if '舍不得' in latest or '不舍' in latest:
+        candidates.append(('这份舍不得，最想让我先记住哪一点？','keep'))
     if feelings and len(latest)<=24:
         if re.search(r'今天|今晚|昨天|那天|刚才|刚刚|现在|画完|当时',latest):
             candidates.append((f'你提到{quoted}，接下来最想说哪一点？','feeling'))

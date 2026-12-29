@@ -28,8 +28,9 @@ const modeLabels: Record<Mode, string> = {
 };
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; message?: string; version?: number };
-function shouldUseFullReply(text: string, retry: false | "visual" | "voice") {
+function shouldUseFullReply(text: string, retry: false | "visual" | "voice" | "detail") {
   if (retry === "visual") return false;
+  if (retry === "detail") return true;
   const compact = text.replace(/\s/g, "");
   const feelings = compact.match(/舍不得|失落|担心|害怕|紧张|轻松|开心|委屈|难过|高兴|期待|生气|疲惫|庆幸|安心|孤单/g);
   if (new Set(feelings).size >= 2) return true;
@@ -182,7 +183,7 @@ export function Letter({
   const [compare, setCompare] = useState(""),
     [support, setSupport] = useState(false),
     [slow, setSlow] = useState(false);
-  const [lastRetry, setLastRetry] = useState<false | "visual" | "voice">(false);
+  const [lastRetry, setLastRetry] = useState<false | "visual" | "voice" | "detail">(false);
   const [names, setNames] = useState<string[]>(() => (card.aiCorrections || []).slice(-8));
   const [meaningSubject, setMeaningSubject] = useState("");
   const [meaningText, setMeaningText] = useState("");
@@ -312,7 +313,7 @@ export function Letter({
     setSupport(false);
     setZoom(false);
   }
-  async function send(retry: false | "visual" | "voice" = false) {
+  async function send(retry: false | "visual" | "voice" | "detail" = false) {
     const words = retry ? prev?.story || "" : story.trim();
     if (busy) return;
     if (blocked()) {
@@ -341,7 +342,7 @@ export function Letter({
         image,
         first,
         previous,
-        focus: retry === "voice" && prev ? prev.requestFocus : focus,
+        focus: (retry === "voice" || retry === "detail") && prev ? prev.requestFocus : focus,
         mode: retry ? prev?.mode || mode : mode,
         story: words,
         replyDepth: shouldUseFullReply(words, retry) ? "full" : "brief",
@@ -361,7 +362,9 @@ export function Letter({
             ? "刚才太笼统，换一个可核实的画面细节，用不同的角度说。"
             : retry === "voice"
               ? "这次回信有点模板化，请换一种说法，回应我说的具体事情和感受。"
-              : feedback,
+              : retry === "detail"
+                ? "这次回信太少，请再具体一点：至少回应我说的两处具体信息或感受，保留人物、时间和程度，不要只换几个词。"
+                : feedback,
         avoid: recent.current.slice(-5),
         earlier: thread.slice(-4).map((t) => ({
           question: t.next || "",
@@ -408,7 +411,7 @@ export function Letter({
         return;
       }
       if (retry && (r.clarify || r.confirmation) && prev?.letter && !prev.confirmation) {
-        setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
+        setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : retry === "detail" ? "这次还没写出更具体的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
         return;
       }
       if (correct && words)
@@ -671,13 +674,23 @@ export function Letter({
               换个角度
             </button>
             {prev.story && !prev.correctionAcknowledgment && (
-              <button
-                type="button"
-                disabled={busy || correct || !!story.trim()}
-                onClick={() => send("voice")}
-              >
-                换种说法
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={busy || correct || !!story.trim()}
+                  onClick={() => send("voice")}
+                >
+                  换种说法
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || correct || !!story.trim()}
+                  onClick={() => send("detail")}
+                  aria-label="再具体一点"
+                >
+                  再具体一点
+                </button>
+              </>
             )}
             {!!prev.letter && (
               <button type="button"

@@ -67,6 +67,7 @@ with sync_playwright() as pw:
   story.fill('我终于搬出来独居，晚上不用再担心打扰室友了。')
   click('问我一句');click('指给 AI 看');p.get_by_label('标注画面位置').click();click('完成')
   r=send();assert r['next'] and r['seen'];assert '今天只想安静地待一会儿。' not in str(payloads)
+  assert p.get_by_role('button', name='再具体一点', exact=True).is_visible()
   assert any(term in r['letter'] for term in ('独居','室友','搬出')),r['letter']
   assert '新增了绿色笔迹' not in r['letter']
   assert bool(payloads[-1]['first'])==(w<500) and payloads[-1]['focus']

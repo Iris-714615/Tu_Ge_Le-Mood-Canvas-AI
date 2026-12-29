@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
 
@@ -1042,3 +1042,25 @@ class V385FollowupSpecificityContracts(TestCase):
         q=request(story='它一直在抽屉里，今天我把它画出来了。',mode='ask',corrections=['这个不是杯子，是外婆拿过的手铃。'])
         question=_choose_followup(q,q.story,{},lambda _:False)
         self.assertEqual(question,'关于手铃，最想先说哪一个细节？')
+
+
+class V417EmotionContinuityContracts(TestCase):
+    def test_continuity_terms_only_carry_when_latest_turn_is_a_continuation(self):
+        q=request(story='但我也有点舍不得离开同事。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        self.assertEqual(continuity_emotion_terms(q), ['开心'])
+        q=request(story='我今天想说说房租。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        self.assertEqual(continuity_emotion_terms(q), [])
+
+    def test_quality_signals_report_carried_emotion_separately(self):
+        q=request(story='但我也有点舍不得离开同事。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        signals=reply_quality_signals(q, {'letter':'你很开心，也有点舍不得离开同事。'}, {})
+        self.assertEqual(signals['emotionContinuity'], [{'text':'开心','mentioned':True}])
+        self.assertEqual(signals['emotionCoverage'], 1.0)
+        self.assertTrue(needs_grounded_recovery(q, {'letter':'你有点舍不得离开同事。'}, {}))
+
+    def test_fallback_keeps_previous_and_current_feelings_in_a_continuation(self):
+        q=request(story='但我也有点舍不得离开同事。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('开心', value['letter'])
+        self.assertIn('舍不得', value['letter'])

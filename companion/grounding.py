@@ -439,6 +439,30 @@ def explicit_emotion_terms(story,limit=3):
     return list(dict.fromkeys(item['term'] for item in emotion_clause_map(story)))[:max(0,limit)]
 
 
+_CONTINUITY_OPENING = re.compile(r'^\s*(?:但|不过|可是|只是|也|还|又|仍然|依然|其实|同时|现在|这次|后来|然后|虽然)')
+
+
+def continuity_emotion_terms(q, limit=3):
+    """Return prior author-owned feelings only when the latest turn clearly continues them."""
+    story = story_content(getattr(q, 'story', '') or '')
+    if not story or not getattr(q, 'earlier', None) or not _CONTINUITY_OPENING.search(story):
+        return []
+    current = set(explicit_emotion_terms(story, limit=len(story)))
+    carried = []
+    for turn in reversed(getattr(q, 'earlier', [])[-4:]):
+        if getattr(turn, 'corrected', False):
+            continue
+        answer = story_content(getattr(turn, 'answer', '') or '')
+        if not answer:
+            continue
+        for term in explicit_emotion_terms(answer, limit=len(answer)):
+            if term not in current and term not in carried:
+                carried.append(term)
+        if carried:
+            break
+    return carried[:max(0, limit)]
+
+
 def _reply_emotions(text):
     return emotion_clause_map(re.sub(r'你(?!们)','我',text))
 
@@ -1472,6 +1496,9 @@ async def compose(q,view,generate,screen,modes):
         emotion_map=emotion_clause_map(q.story)
         if emotion_map:
             context.append('情绪和原话分句的对应关系（保持各自归属和先后，不要互相解释）：'+json.dumps(emotion_map,ensure_ascii=False))
+    continuity=continuity_emotion_terms(q)
+    if continuity:
+        context.append('本轮以承接词接着上一轮说。上一轮作者亲口说过的感受是：'+ '、'.join(continuity) +'。只在当前句确实延续同一件事时保留这些感受，不把它们改写成当前句的新原因。')
     context.append('最新消息：'+(q.story or '我没有讲画的背景，只想请你一起看画，并告诉我一处具体发现。'))
     if q.story and getattr(q,'replyDepth','brief')=='full' and story_anchors(q.story):context.append('请在正文逐字保留以下词，谁的情绪就放在谁身边：'+'、'.join(story_anchors(q.story)))
     guide=grounded_reflection(q,screen) if q.story and getattr(q,'replyDepth','brief')=='full' else None
@@ -2086,9 +2113,19 @@ def grounded_fallback(q,view,screen):
         else:
             options=[f'把两张画放在一起看，{shift}。',f'{shift}。这是两张画里能核对的变化。']
     else:
-        options=_angle_fallback_options(story,clauses,angle)
-        if not options:
-            options=story_echoes(story,clauses)
+        continuity=continuity_emotion_terms(q)
+        current_terms=explicit_emotion_terms(story,limit=3)
+        if continuity and current_terms:
+            previous='、'.join(continuity)
+            current='、'.join(current_terms)
+            options=[
+                f'上一轮你说到「{previous}」，这次又提到「{current}」。这两层感受我都按你的话接住。',
+                f'「{previous}」没有被这次的「{current}」盖过去，我把你前后说到的感受一起放在这里。',
+            ]
+        else:
+            options=_angle_fallback_options(story,clauses,angle)
+            if not options:
+                options=story_echoes(story,clauses)
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
     # Rotate equally valid fallback phrasings across turns. This keeps the safe
     # grounded lane warm without making every recovery sound like one macro.
@@ -2259,9 +2296,11 @@ def reply_quality_signals(q, out, view=None):
     facts=sum(any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
     story=getattr(q,'story','') or ''
     terms=explicit_emotion_terms(story,limit=len(story))
+    continuity=continuity_emotion_terms(q)
+    required_terms=list(dict.fromkeys([*terms,*continuity]))
     mentioned_terms={item['term'] for item in _reply_emotions(text)}
     emotion_echo=[{'text':term,'mentioned':term in mentioned_terms} for term in terms]
-    emotion_hits=sum(1 for item in emotion_echo if item['mentioned'])
+    emotion_hits=sum(1 for term in required_terms if term in mentioned_terms)
     verified_view={**view,'seen':''} if view and view.get('observationBasis')=='model' else view
     # A model-only first read is a candidate observation, not verified evidence.
     visual=bool(verified_view and any(str(verified_view.get(key,'' )).strip() for key in ('seen','pixelFacts','composition','shift')))
@@ -2279,6 +2318,7 @@ def reply_quality_signals(q, out, view=None):
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(terms))),
         'emotionEcho':emotion_echo,
+        'emotionContinuity':[{'text':term,'mentioned':term in mentioned_terms} for term in continuity],
         'emotionClauseMap':emotion_clause_map(story),
         'emotionClauseIssue':emotion_clause_issue(story,text),
         'visualGrounded':visual,
@@ -2309,6 +2349,8 @@ def needs_grounded_recovery(q, out, view=None):
     # clause such as the other person in a relationship story. Recover only
     # when there are multiple author clauses and the current reply misses one.
     if len(_coverage_clauses(getattr(q, 'story', '') or '')) >= 2 and signals.get('factCoverage', 0) < 1:
+        return True
+    if any(item.get('mentioned') is False for item in signals.get('emotionContinuity', [])):
         return True
     if signals.get('factCoverage', 0) <= 0 and signals.get('emotionCoverage', 0) <= 0:
         return True

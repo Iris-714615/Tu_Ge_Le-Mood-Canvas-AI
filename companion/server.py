@@ -152,7 +152,7 @@ def health():
  proc=app.state.proc
  ready=bool(app.state.ready and proc and proc.poll() is None)
  missing=list(getattr(app.state,'missing',[]))
- return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':48}
+ return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':49}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False

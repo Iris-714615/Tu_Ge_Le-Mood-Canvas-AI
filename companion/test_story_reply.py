@@ -249,3 +249,9 @@ class RecoverySafety(unittest.TestCase):
         self.assertTrue(g.correction_intent('你把蓝色看成山了，其实是围巾。'))
         self.assertFalse(g.correction_intent('今天不是很忙，我画完了。'))
         self.assertFalse(g.correction_intent('我把蓝色画成了一条线。'))
+
+    def test_natural_corrections_enter_history_without_api_normalization(self):
+        q = request('蓝色是围巾，不是山。')
+        self.assertIn('蓝色是围巾，不是山。', g.corrections(q))
+        q = request('你把蓝色看成山了，其实是围巾。')
+        self.assertIn('你把蓝色看成山了，其实是围巾。', g.corrections(q))

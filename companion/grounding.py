@@ -122,7 +122,7 @@ def reply_depth_issues(q,out):
 def corrections(q):
     notes=[t.answer for t in q.earlier if getattr(t,'corrected',False) or getattr(t,'question','').startswith('已更正')]
     notes+=q.corrections
-    if q.correction or (not re.search(r'我不是|我并不是',q.story) and re.search(r'不是.{1,24}[，,](?:而是|是)',q.story)):
+    if getattr(q, 'correction', False) or correction_intent(getattr(q, 'story', '') or ''):
         notes.append(q.story)
     return list(dict.fromkeys(notes))[-8:]
 
@@ -848,7 +848,7 @@ def listening_shortcut(q,screen):
     story=q.story.strip()
     if END_TURN.search(story):
         return {'letter':'好，就停在这里。你不用再解释什么。','next':'','paused':True}
-    if q.mode!='listen' or q.correction or q.feedback or q.focus or getattr(q,'personalMeaning',None) or corrections(q) or getattr(q,'priorObservation','') or getattr(q,'explorationId',''):return None
+    if q.mode!='listen' or q.correction or q.feedback or q.focus or getattr(q,'personalMeaning',None) or correction_history(q) or getattr(q,'priorObservation','') or getattr(q,'explorationId',''):return None
     options=[]
     mood=re.fullmatch(r'我此刻的感受是(轻松|开心|疲惫|失落|生气|说不清)。?',story)
     if mood:

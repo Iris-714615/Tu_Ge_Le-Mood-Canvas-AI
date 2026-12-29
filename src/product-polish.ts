@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.302.0", title: "纠正历史统一识别" },
   { version: "2.301.0", title: "自然纠正句式更完整" },
   { version: "2.300.0", title: "完整故事不再只回最后一句" },
   { version: "2.299.0", title: "反馈太少时可再具体一层" },

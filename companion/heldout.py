@@ -19,6 +19,7 @@ def sketch(kind):
         d.arc((455,45,660,245),20,280,fill='#ffbe31',width=9)
     else:
         d.line([(85,140),(230,230),(96,333),(255,381)],fill='#223c36',width=16);d.ellipse((490,130,555,190),outline='#ee7049',width=10)
+    if kind=='mirror':im=im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     buf=BytesIO();im.save(buf,'JPEG',quality=92);return 'data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
 
 cases=[

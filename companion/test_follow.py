@@ -70,7 +70,8 @@ class FollowContracts(unittest.IsolatedAsyncioTestCase):
   self.assertTrue(result['correctionAcknowledgment']);self.assertIn('指南针',result['letter']);self.assertIn('指南针',result['next']);self.assertFalse(result['followupFallback'])
  def test_question_does_not_link_pixels_with_unrelated_feeling(self):
   self.assertTrue(follow_issues(q(),'你今晚的孤单，是和那片橙色、那条蓝色折线一起存在的吗？',VIEW,lambda _:False))
-  self.assertFalse(follow_issues(q(),'今晚一个人的时候，哪一刻觉得特别孤单？',VIEW,lambda _:False))
+  self.assertTrue(follow_issues(q(),'今晚一个人的时候，哪一刻觉得特别孤单？',VIEW,lambda _:False))
+  self.assertFalse(follow_issues(q(),'今晚一个人的时候，哪一刻觉得有点孤单？',VIEW,lambda _:False))
  def test_action_should_not_require_modification(self):
   self.assertTrue(follow_issues(q(story='我在窗外添了一笔。',mode='act'),'在绿色弧线右侧添加一条细线。',VIEW,lambda _:False))
  def test_question_does_not_require_phone_to_have_a_mouse(self):

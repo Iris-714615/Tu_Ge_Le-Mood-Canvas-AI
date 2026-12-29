@@ -247,7 +247,7 @@ class GroundingContracts(TestCase):
         self.assertIn('失落',value['letter'])
 
     def test_shift_fallback_keeps_visual_and_explicit_emotion_as_separate_layers(self):
-        q=request(story='我一直很舍不得用它。',mode='ask',first='data:image/jpeg;base64,x')
+        q=request(story='我一直很舍不得用它。画面发生了什么变化？',mode='ask',first='data:image/jpeg;base64,x')
         value=grounded_fallback(q,{'replyAngle':'event','shift':'右侧新增了绿色笔迹。'},lambda _:False)
         self.assertIsNotNone(value)
         self.assertIn('右侧新增了绿色笔迹',value['letter'])
@@ -816,7 +816,9 @@ class V389FallbackAndStartupContracts(TestCase):
         out=grounded_fallback(q, {'replyAngle':'event'}, lambda _:False)
         self.assertIsNotNone(out)
         self.assertNotIn('也许还牵着发生了', out['letter'])
-        self.assertIn('我先把这件事情本身记住', out['letter'])
+        self.assertIn('终于搬出来独居',out['letter'])
+        self.assertIn('不用再担心打扰室友',out['letter'])
+        self.assertNotIn('我先把这件事情本身记住',out['letter'])
 
 class V388MeaningOverreachContracts(TestCase):
     def test_rejects_unstated_life_meaning_shell(self):

@@ -26,20 +26,13 @@ const modeLabels: Record<Mode, string> = {
   ask: "问我一句",
   act: "给个小行动",
 };
-const replyAngleLabels: Record<string, string> = {
-  event: "事情脉络",
-  feeling: "感受层次",
-  relation: "人与关系",
-  choice: "你的选择",
-  future: "接下来",
-  art: "画面细节",
-  correction: "按你的更正",
-};
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; message?: string; version?: number };
 function shouldUseFullReply(text: string, retry: false | "visual" | "voice") {
   if (retry === "visual") return false;
   const compact = text.replace(/\s/g, "");
+  const feelings = compact.match(/舍不得|失落|担心|害怕|紧张|轻松|开心|委屈|难过|高兴|期待|生气|疲惫|庆幸|安心|孤单/g);
+  if (new Set(feelings).size >= 2) return true;
   if (compact.length < 14) return false;
   const clauses = text.split(/[，,。！？!?；;]/).map((part) => part.trim()).filter(Boolean);
   const hasTurn = /(?:也|却|但|又|后来|现在|同时|反而|而是|还|终于|只是)/.test(text);
@@ -101,6 +94,15 @@ function validResponse(value: unknown) {
   if (r.replyFocus != null && (!Array.isArray(r.replyFocus) || !r.replyFocus.every(t => typeof t === "string"))) return false;
   const textObject = (item: unknown) => !!item && typeof item === "object" && !Array.isArray(item) &&
     Object.values(item).every(field => field == null || typeof field === "string" || typeof field === "boolean" || typeof field === "number");
+  if (r.qualitySignals != null) {
+    if (typeof r.qualitySignals !== "object" || Array.isArray(r.qualitySignals)) return false;
+    const signals = r.qualitySignals as Record<string, unknown>;
+    for (const name of ["emotionEcho", "visualDetails"]) {
+      const rows = signals[name];
+      if (rows != null && (!Array.isArray(rows) || !rows.every(item => item && typeof item.text === "string" &&
+        (item.source == null || typeof item.source === "string") && (item.mentioned == null || typeof item.mentioned === "boolean")))) return false;
+    }
+  }
   if (r.personalMeaning != null && !textObject(r.personalMeaning)) return false;
   if (r.selectedExploration != null && !textObject(r.selectedExploration)) return false;
   if (r.psychology != null && (!Array.isArray(r.psychology) || !r.psychology.every(textObject))) return false;
@@ -213,6 +215,7 @@ export function Letter({
   const initialRead = useRef<(() => void) | null>(null);
   const didAutoRead = useRef(false);
   const nextReplyId = useRef(1);
+  const visualHistory = useRef<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null),
     abort = useRef<AbortController | null>(null);
   const prev = thread.at(-1),
@@ -220,6 +223,10 @@ export function Letter({
     selected = old.find((c) => String(c.id) === compare);
   const meaningOptions = [card, ...old].flatMap((c) => (c.personalMeanings || []).map((m, i) => ({ key: `${c.id}-${i}`, label: c.title || "未命名画作", value: m })));
   const chosenMeaning = meaningOptions.find((m) => m.key === meaningChoice)?.value;
+  const details = prev?.qualitySignals?.visualDetails || [];
+  const feelings = prev?.qualitySignals?.emotionEcho || [];
+  const observed = prev?.seen.split(/[，,；。]/).filter(Boolean) || [];
+  const repeatsObservation = prev?.visualNote && !!prev.letter && observed.length > 0 && observed.every(part => prev.letter.includes(part) || details.some(d => d.text.includes(part)));
   const composition = prev?.visualNote
     ? (prev.composition || "").replace(prev.letter, "").trim()
     : prev?.composition;
@@ -260,9 +267,14 @@ export function Letter({
     return () => { active = false; if (timer) window.clearInterval(timer); };
   }, []);
   useEffect(() => {
-    if (!prev) return;
+    if (!prev?.id) return;
     responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [prev]);
+  }, [prev?.id]);
+  function correctReply() {
+    setCorrect(true);
+    setFeedback("更正刚才的理解，以我这次说的为准");
+    focusStory();
+  }
   function focusStory() {
     input.current?.focus({ preventScroll: true });
     input.current?.scrollIntoView({ block: "center" });
@@ -281,6 +293,7 @@ export function Letter({
     abort.current?.abort();
     pairDraft.current = "";
     setThread([]);
+    visualHistory.current = [];
     setCopyNotice("");
     setNames([]);
     setFeedback("");
@@ -342,7 +355,7 @@ export function Letter({
         priorPsychology: [...new Set(thread.flatMap((t) => (t.psychology || []).map((c) => c.id)))].slice(-12),
         personalMeaning: words && !correct ? (retry ? (meaningOptions.find((m) => JSON.stringify(m.value) === JSON.stringify(prev?.personalMeaning))?.value || null) : chosenMeaning || null) : null,
         observationReceipt: retry === "visual" ? "" : prev?.observationReceipt || "",
-        priorObservation: retry === "visual" ? (prev?.seen || "").slice(0, 190) : "",
+        priorObservation: retry === "visual" ? (visualHistory.current.join("。") || prev?.seen || "").slice(-190) : "",
         feedback:
           retry === "visual"
             ? "刚才太笼统，换一个可核实的画面细节，用不同的角度说。"
@@ -390,12 +403,22 @@ export function Letter({
         setError("回信格式异常，画作和输入都已保留。请重新试试。");
         return;
       }
+      if (retry === "visual" && r.noNewVisualEvidence && prev?.letter) {
+        setError("这幅画暂时没发现新的可靠细节，已保留上一封回信。");
+        return;
+      }
       if (retry && (r.clarify || r.confirmation) && prev?.letter && !prev.confirmation) {
         setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
         return;
       }
       if (correct && words)
         setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
+      if (!retry) visualHistory.current = [];
+      if (r.visualNote && !r.noNewVisualEvidence) {
+        const signals: Reply["qualitySignals"] = r.qualitySignals;
+        const cited = signals?.visualDetails?.filter(item => item.mentioned).map(item => item.text) || [];
+        visualHistory.current = [...new Set([...visualHistory.current, ...(cited.length ? cited : [r.letter || r.seen])])].slice(-12);
+      }
       if (r.letter) recent.current = [...recent.current, r.letter].slice(-5);
       setLook(false);
       setRatings({});
@@ -505,99 +528,55 @@ export function Letter({
         <div className="letter-body" aria-live="polite">
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
-            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">回应方式 · {modeLabels[prev.mode]}{prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""] ? ` · ${prev.replyAngleLabel || replyAngleLabels[prev.replyAngle || ""]}` : ""}</small></div>
-            {prev.qualitySignals && (
-              <div className="quality-signals">
-                <small>{prev.story && prev.qualitySignals.visualDetailsTotal && !prev.qualitySignals.visualDetailCount
-                  ? "画面观察已单独核对"
-                  : `${prev.qualitySignals.visualGrounded ? "画面有依据" : "按你的话回应"} · ${prev.qualitySignals.visualGrounded && prev.qualitySignals.visualDetailsTotal ? `回信展开 ${prev.qualitySignals.visualDetailCount || 0}/${prev.qualitySignals.visualDetailsTotal} 处细节` : prev.qualitySignals.specific ? "有具体内容" : "待补充细节"}`}</small>
-                {prev.qualitySignals.evidenceMode === "visual+author" && <small className="evidence-layer-note">画面观察与自述分开核对</small>}
-                {prev.qualitySignals.angleChanged && <small className="angle-change-note">本轮换了回应角度</small>}
-                {!!prev.qualitySignals.emotionEcho?.length && (
-                  <>
-                    <small className="emotion-echo">{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "保留了你说出的感受" : `接住了 ${prev.qualitySignals.emotionEcho.filter((item) => item.mentioned).length}/${prev.qualitySignals.emotionEcho.length} 个感受词`}</small>
-                    <section className="emotion-layer" aria-label="你说出的感受">
-                      <span>你刚才说到</span>
-                      <div className="emotion-layer-chips">
-                        {prev.qualitySignals.emotionEcho.slice(0, 3).map((item) => (
-                          <span key={item.text} className={item.mentioned ? "heard" : "missed"}>「{item.text}」</span>
-                        ))}
-                      </div>
-                      <small>{prev.qualitySignals.emotionEcho.every((item) => item.mentioned) ? "这些感受都按你的原话留下了。" : "有一层还没有接住，你可以直接纠正我。"}</small>
-                    </section>
-                  </>
-                )}
-                {prev.qualitySignals.visualRotationRequested && (
-                  <small className="rotation-echo">{prev.qualitySignals.visualRotationCount ? `换角度新增 ${prev.qualitySignals.visualRotationCount} 处画面依据` : "这次没有找到新的画面依据"}</small>
-                )}
-                {!!prev.qualitySignals.visualDetails?.length && (
-                  <details className="visual-detail-map">
-                    <summary>查看画面依据</summary>
-                    <ul>
-                      {prev.qualitySignals.visualDetails.map((detail) => {
-                        const attributes = detail.attributes
-                          ? [detail.attributes.color, detail.attributes.mark, detail.attributes.position, detail.attributes.composition].filter(Boolean).join(" · ")
-                          : "";
-                        return (
-                          <li key={`${detail.text}-${detail.source || "visual"}`} className={detail.mentioned ? "mentioned" : "unmentioned"}>
-                            <span aria-hidden="true">{detail.mentioned ? "✓" : "·"}</span> {detail.text}{attributes ? `（${attributes}）` : ""}{!detail.mentioned && "（已核实，回信未展开）"}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </details>
-                )}
-              </div>
+            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">{modeLabels[prev.mode]}</small></div>
+            <p>{prev.clarify ? "我还没读准这段话。你愿意说多少，都由你决定。" : prev.letter}</p>
+            {prev.fallbackReply && prev.letter?.includes("「") && <small>引号里是你刚才写下的话。</small>}
+            {!prev.paused && feelings.length > 0 && (
+              <section className="echo-strip" aria-label="你说出的感受">
+                <span>你说到</span>
+                {feelings.map(item => <span key={item.text} className={item.mentioned ? "heard" : "missed"}>{item.text}{!item.mentioned && " · 未提及"}</span>)}
+              </section>
             )}
-            {prev.authorOnly && <small>只回应你说的感受和选择</small>}
-            {prev.fallbackReply && <small>先按你的原话接住，不替你补写没有说的含义</small>}
-            {prev.clarify ? <p>我暂时没有把握读准这段话。你愿意说多少，都由你决定。</p> : <p>{prev.letter}</p>}
             {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
-            {!prev.paused && <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>接着说 <ArrowRight /></button>}
+            {!prev.paused && <div className="reply-next-actions">
+              <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>接着说 <ArrowRight /></button>
+              <button type="button" className="story-jump" disabled={busy} onClick={correctReply}>我想纠正一下</button>
+            </div>}
           </div>}
           {!prev.paused && <>
+          {prev.visualNote && !prev.story && <div className="opening-note" ref={responseStart}>
+            <div className="feedback-heading"><span>01</span> 我在画里看到了</div>
+            <p>{prev.letter}</p>
+          </div>}
           {prev.visualNote && <div className="read-actions">
             <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>说说我的感受 <ArrowRight /></button>
             <button type="button" className="story-jump" disabled={busy} onClick={() => {
               if (pairBox.current) { pairBox.current.open = true; pairBox.current.scrollIntoView({ block: "center" }); }
             }}>对照画前画后</button>
           </div>}
-          <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> 我在画里看到了</div>
+          {!prev.visualNote && <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> 我在画里看到了</div>}
           <button type="button"
             className="observation inspect"
             aria-expanded={look}
             onClick={() => setLook(!look)}
           >
             <ScanLine />
-            <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? "AI 初读 · 可纠正" : prev.observationBasis === "author" ? "沿用你的命名" : "像素核对"}</small>}{prev.seen}</span>
+            <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? "AI 初读 · 可纠正" : prev.observationBasis === "author" ? "沿用你的命名" : "像素核对"}</small>}{repeatsObservation && !look ? "对照你的原画" : prev.seen}</span>
             <span>{look ? "收起" : "看原画"}</span>
           </button>
-          {!!prev.qualitySignals?.visualDetails?.length && (
-            <section className="visual-evidence" aria-label="画面里的可核对细节">
-              <div className="visual-evidence-head">
-                <span>画面里的可核对细节</span>
-                <small>{Math.min(prev.qualitySignals.visualDetails.length, 3)} 处</small>
-              </div>
-              <ul>
-                {prev.qualitySignals.visualDetails.slice(0, 3).map((detail) => {
-                  const attributes = detail.attributes
-                    ? [detail.attributes.color, detail.attributes.mark, detail.attributes.position, detail.attributes.composition].filter(Boolean).join(" · ")
-                    : "";
-                  const sourceLabel = detail.source?.includes("pixelFacts")
-                    ? "像素核对"
-                    : detail.source?.includes("composition")
-                      ? "构图核对"
-                      : detail.source?.includes("author")
-                        ? "沿用你的命名"
-                        : "AI 初读 · 可纠正";
-                  return <li key={`evidence-${detail.text}-${detail.source || "visual"}`}><span aria-hidden="true">✓</span><div>{detail.text}{attributes ? <small>{attributes}</small> : null}<small>{sourceLabel}</small></div></li>;
+          {details.length > 0 && (
+            <details className="visual-evidence" key={prev.id} open={!prev.story}>
+              <summary className="visual-evidence-head">查看画面依据 · {details.length} 处</summary>
+              <ul aria-label="画面里的可核对细节">
+                {details.map(detail => {
+                  const source = detail.source?.split("+") || [];
+                  const label = source.includes("pixelFacts") ? "像素核对" : source.includes("composition") ? "构图核对"
+                    : source.includes("shift") ? "前后对照" : prev.observationBasis === "author" ? "你的命名"
+                    : prev.observationBasis === "pixels" ? "像素核对" : "AI 初读";
+                  return <li key={`${detail.text}-${detail.source}`}><span>{label}</span><div>{detail.text}</div></li>;
                 })}
               </ul>
-              <small className="visual-evidence-note">这里只列当前读画流程拿到的观察，AI 初读仍可以由你纠正，画的含义由你决定。</small>
-            </section>
-          )}
-          {prev.noNewVisualEvidence && (
-            <div className="verified-proof no-new-visual" role="status">这次再次核对后，没有找到比上一轮更可靠的新细节。我保留这个结果，不把重复观察说成新发现。</div>
+            </details>
           )}
           {look && (
             <div className="art-proof">
@@ -629,16 +608,16 @@ export function Letter({
               </div>
             </div>
           )}
-          {shownComposition && (
+          {shownComposition && !details.some(detail => detail.source?.includes("composition")) && (
             <div className="composition-proof"><span>构图细节</span>{shownComposition}</div>
           )}
-          {prev.authored && (
+          {prev.authored && look && (
             <div className="author-proof"><span>你的笔迹</span>{prev.authored}</div>
           )}
-          {prev.shift && prev.shift !== prev.seen && !(prev.visualNote && prev.shift === prev.letter) && (
+          {prev.shift && prev.shift !== prev.seen && !prev.letter?.includes(prev.shift) && !details.some(detail => detail.source?.includes("shift")) && (
             <div className="shift">{prev.shift}</div>
           )}
-          {prev.visualNote && !!card.palette?.length && (
+          {prev.visualNote && look && !!card.palette?.length && (
             <div className="visual-colors">
               {card.single && <div className="visual-distribution"><strong>笔迹分布</strong><span>{card.desc.split("。")[0]}。</span></div>}
               <strong>画面用色</strong>
@@ -646,7 +625,7 @@ export function Letter({
             </div>
           )}
           {!prev.story && !prev.visualNote && <div className="feedback-heading response-heading"><span>02</span> 这幅画的回应</div>}
-          {!prev.confirmation && prev.replyFocus?.some((part) => part && prev.story.includes(part) && part !== prev.story) && (
+          {look && !prev.confirmation && prev.replyFocus?.some((part) => part && prev.story.includes(part) && part !== prev.story) && (
             <div className="listened-focus"><small>我特别留意到的原话</small><div>{prev.replyFocus.filter((part) => part && prev.story.includes(part) && part !== prev.story).slice(0, 2).map((part) => <q key={part}>{part}</q>)}</div></div>
           )}
           {!prev.story && prev.clarify ? (
@@ -655,11 +634,10 @@ export function Letter({
             </div>
           ) : (
             <>
-              {prev.visualNote && <div className="certainty">先看画面 · 这里只说能复核的细节</div>}
               {prev.confirmation && (
                 <div className="certainty">{prev.correctionAcknowledgment ? <>已接收你的更正{prev.correctionCount ? ` · 已连续记住 ${prev.correctionCount} 条` : ""}{prev.correctionSummary ? ` · 当前按「${prev.correctionSummary}」继续` : ""} · 接下来沿用</> : prev.contextualAcknowledgment ? "已核对你之前和今天的自述" : "先确认我听到了什么 · 这次暂不推断"}</div>
               )}
-              {!prev.story && (!prev.confirmation || prev.letter !== prev.seen) && !(prev.visualNote && prev.letter === prev.seen) && <p>{prev.letter}</p>}
+              {!prev.story && !prev.visualNote && (!prev.confirmation || prev.letter !== prev.seen) && <p>{prev.letter}</p>}
             </>
           )}
           {!!prev.psychology?.length && !prev.story && (
@@ -685,16 +663,7 @@ export function Letter({
 
           <div className="reply-controls">
             {!!prev.letter && <button type="button" disabled={busy} onClick={() => void copyReply(prev.letter)}><Copy /> 复制回信</button>}
-            <button type="button"
-              disabled={busy}
-              onClick={() => {
-                setCorrect(true);
-                setFeedback("更正刚才的理解，以我这次说的为准");
-                input.current?.focus();
-              }}
-            >
-              我想纠正一下
-            </button>
+            {!prev.story && <button type="button" disabled={busy} onClick={correctReply}>我想纠正一下</button>}
             <button type="button"
               disabled={busy || correct || !!story.trim()}
               onClick={() => send("visual")}

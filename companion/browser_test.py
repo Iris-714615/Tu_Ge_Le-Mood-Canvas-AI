@@ -56,14 +56,31 @@ with sync_playwright() as pw:
   p.locator('[aria-label="画面里的可核对细节"]').wait_for(timeout=30000)
   assert p.locator('[aria-label="画面里的可核对细节"] li').count()>=2
   p.locator('.waiting').wait_for(state='hidden', timeout=120000)
+  assert ' '.join(p.locator('.opening-note p').inner_text().split())==' '.join(first_result['letter'].split())
+  assert p.locator('.visual-evidence').evaluate('(el)=>el.open')
+  assert p.locator('.opening-note').bounding_box()['y']<h/2
+  shot('first-read')
+  click('说说我的感受')
+  assert p.get_by_label('告诉 AI 这幅画的故事').evaluate('(el)=>el===document.activeElement')
   p.get_by_label('私密手记').fill('今天只想安静地待一会儿。')
   story=p.get_by_label('告诉 AI 这幅画的故事')
   story.fill('我终于搬出来独居，晚上不用再担心打扰室友了。')
   click('问我一句');click('指给 AI 看');p.get_by_label('标注画面位置').click();click('完成')
   r=send();assert r['next'] and r['seen'];assert '今天只想安静地待一会儿。' not in str(payloads)
+  assert any(term in r['letter'] for term in ('独居','室友','搬出')),r['letter']
+  assert '新增了绿色笔迹' not in r['letter']
   assert bool(payloads[-1]['first'])==(w<500) and payloads[-1]['focus']
+  assert ' '.join(p.locator('.reply-first > p').inner_text().split())==' '.join(r['letter'].split())
+  actions=p.locator('.reply-next-actions')
+  assert actions.bounding_box()['y']+actions.bounding_box()['height']<=h
+  assert not p.locator('.visual-evidence').evaluate('(el)=>el.open')
   shot('reply')
-  click('我想纠正一下');story.fill('蓝色的不是山，是妈妈给我织的围巾。');click('听我说')
+  p.locator('.visual-evidence-head').click()
+  p.locator('.visual-evidence li').first.wait_for(state='visible')
+  p.locator('.visual-evidence-head').click()
+  click('我想纠正一下')
+  assert story.evaluate('(el)=>el===document.activeElement')
+  story.fill('蓝色的不是山，是妈妈给我织的围巾。');click('听我说')
   r=send();assert '围巾' in r['letter'] and not r['next'] and payloads[-1]['earlier']
   # Explicitly opt this correction into the saved card memory before archiving.
   p.locator('details.myNames > summary').click()

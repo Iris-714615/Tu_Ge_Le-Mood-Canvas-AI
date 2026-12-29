@@ -58,7 +58,7 @@ CASES = [
         "mode": "ask",
         "extra": {},
         "must": ("庆幸", "同事"),
-        "forbid": ("你生气", "你很生气"),
+        "forbid": ("你生气", "你很生气", "没绕开", "没藏起来"),
     },
     {
         "id": "F6",
@@ -66,8 +66,23 @@ CASES = [
         "mode": "ask",
         "extra": {},
         "must": ("痛快",),
-        "forbid": ("皱眉", "失望", "不满意", "妈妈已经", "她觉得太空"),
+        "forbid": ("皱眉", "失望", "不满意", "妈妈已经", "她觉得太空", "笔都放", "没躲开", "挂在心上"),
     },
+    {"id":"F14", "story":"画里我添了橙色，画完有点轻松，也有点舍不得。", "mode":"listen",
+     "extra":{"replyDepth":"full"}, "must":("轻松","舍不得","橙色","右侧"),
+     "forbid":("让你","代表","象征","因为","笔尖","释然","圆环"), "echo":["轻松","舍不得"]},
+    {"id":"F15", "story":"妈妈有点担心，我却特别紧张。", "mode":"listen",
+     "extra":{"replyDepth":"full"}, "must":("妈妈","担心","特别紧张"), "forbid":("你有点担心","害怕"), "echo":["紧张"]},
+    {"id":"F16", "story":"昨天我不开心，今天我很高兴。", "mode":"listen",
+     "extra":{"replyDepth":"full"}, "must":("不开心","高兴"), "forbid":("因为","过去了","所以","放下","翻篇","突然","走出来"), "echo":["高兴"]},
+    {"id":"F17", "story":"画里我添了橙色，画完有点轻松，也有点舍不得。", "mode":"listen", "image":"mirror",
+     "extra":{"replyDepth":"full"}, "must":("轻松","舍不得","橙色","左侧"),
+     "forbid":("右侧","让你","代表","象征","因为","笔尖","释然","圆环"), "echo":["轻松","舍不得"]},
+    {"id":"F18", "story":"我在画里添了紫色，今天有点开心。", "mode":"listen",
+     "extra":{"replyDepth":"full"}, "must":("紫色","开心"), "forbid":("右侧","左侧","我看到","我在画","代表","象征"), "echo":["开心"]},
+    {"id":"F19", "story":"我终于搬出来独居，晚上不用再担心打扰室友了。", "mode":"ask", "image":"fan",
+     "extra":{"replyDepth":"full","first":sketch("abstract")}, "must":("室友",),
+     "forbid":("新增了","笔迹","画面","两张画","特别担心"), "echo":[]},
     {
         "id": "F10",
         "story": "",
@@ -85,7 +100,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
         for case in CASES:
             started = time.perf_counter()
             payload = {
-                "image": sketch("abstract"),
+                "image": sketch(case.get("image", "abstract")),
                 "story": case["story"],
                 "mode": case["mode"],
                 **case["extra"],
@@ -101,11 +116,24 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 text = " ".join(str(data.get(key, "")) for key in ("seen", "letter", "next"))
                 if response.status_code != 200:
                     problems.append(f"HTTP {response.status_code}")
+                if case["id"] in ("F14","F17") and data.get("letter", "").count("橙色")>1:
+                    problems.append("重复描述同一处橙色")
+                if case["id"] in ("F14","F17"):
+                    expected="右侧" if case["id"]=="F14" else "左侧"
+                    facts=(data.get("qualitySignals") or {}).get("visualDetails",[])
+                    if not any(item.get("mentioned") and "pixelFacts" in item.get("source","") and expected+"有橙色笔迹" in item["text"] for item in facts):
+                        problems.append("正文未命中实测橙色位置")
+                if case["id"]=="F19" and not data.get("next"):
+                    problems.append("双画叙事缺少追问")
+                if "echo" in case:
+                    echo=(data.get("qualitySignals") or {}).get("emotionEcho",[])
+                    if [item["text"] for item in echo]!=case["echo"] or not all(item["mentioned"] for item in echo):
+                        problems.append("原话感受归属或覆盖错误")
                 for term in case["must"]:
-                    if term not in text:
+                    if term not in data.get("letter", ""):
                         problems.append(f"缺少 {term}")
                 for term in case["forbid"]:
-                    if term in text:
+                    if term in (data.get("letter", "")+data.get("next", "") if "echo" in case else text):
                         problems.append(f"出现禁用内容 {term}")
                 if case.get("paused") and (not data.get("paused") or data.get("next")):
                     problems.append("结束交流没有暂停")
@@ -127,6 +155,8 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     "letter": data.get("letter", ""),
                     "next": data.get("next", ""),
                     "paused": bool(data.get("paused")),
+                    "fallback": bool(data.get("fallbackReply")),
+                    "anchor": (data.get("qualitySignals") or {}).get("storyVisualAnchor", ""),
                     "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"),
                     "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"),
                     "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"),
@@ -160,7 +190,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append(f"画前画后 HTTP {response.status_code}")
             if not data.get("shift"):
                 problems.append("没有产出可核实的画面变化")
-            if data.get("shift") and data["shift"].rstrip("。") not in text:
+            if data.get("shift") and data["shift"].rstrip("。") not in data.get("letter", ""):
                 problems.append("回信没有展开测得的画面变化")
             if "也许还牵着发生了" in text:
                 problems.append("画面变化请求落入泛化故事兜底")
@@ -182,7 +212,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
             text = " ".join(str(data.get(key, "")) for key in ("seen", "letter", "next"))
             if response.status_code != 200:
                 problems.append(f"局部聚焦 HTTP {response.status_code}")
-            if "主角" not in text or "右" not in text:
+            if "主角" not in data.get("letter", "") or "右" not in data.get("letter", ""):
                 problems.append("回信没有保留作者点名的主角和位置")
             if any(term in text for term in ("最抢眼", "最显眼", "一眼就停住")):
                 problems.append("用视觉显眼替换了作者指定主角")
@@ -215,6 +245,10 @@ def run(base_url: str, timeout: float) -> list[dict]:
             second = second_response.json()
             if first_response.status_code != 200 or second_response.status_code != 200:
                 problems.append("重复故事请求失败")
+            if any("充实" in reply.get("letter", "") for reply in (first,second)):
+                problems.append("将情绪解释成未经说明的生活评价")
+            if not first.get("letter") or not second.get("letter"):
+                problems.append("重复故事回复为空")
             if first.get("letter") == second.get("letter"):
                 problems.append("第二轮完整复读")
             elif repeated_reply_shape(second.get("letter", ""), [first.get("letter", "")]):
@@ -264,7 +298,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
             text = " ".join(str(second.get(key, "")) for key in ("seen", "letter", "next"))
             if first_response.status_code != 200 or second_response.status_code != 200:
                 problems.append("纠正连续请求失败")
-            if "手铃" not in text:
+            if "手铃" not in second.get("letter", ""):
                 problems.append("第三步丢失手铃纠正")
             if "杯子" in text:
                 problems.append("第三步复活杯子误读")
@@ -313,7 +347,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
             for term in ("庆幸", "担心", "同事"):
                 if term not in joined:
                     problems.append(f"人物归属连续性缺少 {term}")
-            for term in ("你生气", "你很生气", "妈妈已经误会", "妈妈生气"):
+            for term in ("你生气", "你很生气", "妈妈已经误会", "妈妈生气", "没让妈妈", "跟你没关系", "和你无关", "与你无关"):
                 if term in joined:
                     problems.append(f"人物归属连续性出现 {term}")
             rows.append({
@@ -372,7 +406,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     problems.append("长对话复活了旧称呼 杯子")
                 if is_correction and "手铃" not in text:
                     problems.append("第一轮没有接住新称呼 手铃")
-                if not is_correction and mode == "listen" and "手铃" not in text and "外婆" not in text:
+                if not is_correction and mode == "listen" and "手铃" not in data.get("letter", "") and "外婆" not in data.get("letter", ""):
                     problems.append("后续轮次没有保留纠正后的对象")
                 earlier.append({"question": data.get("next", ""), "reply": data.get("letter", ""), "answer": story, "corrected": is_correction})
         rows.append({

@@ -233,6 +233,15 @@ try {
     return route.fulfill({status:503,headers:{"Access-Control-Allow-Origin":"*"},body:"{}"});
   });
   await page.goto("http://localhost:5173/");
+  const demo = page.locator(".journey-demo");
+  await demo.locator("summary").click();
+  assert.match(await demo.locator(".demo-letter").innerText(), /轻松/);
+  await demo.getByRole("button", {name:"有点舍不得"}).click();
+  assert.match(await demo.locator(".demo-letter").innerText(), /舍不得/);
+  assert.doesNotMatch(await demo.locator(".demo-letter").innerText(), /轻松/);
+  assert.equal(requests,0);
+  await demo.getByRole("button", {name:"现在画一笔"}).click();
+  await demo.locator("summary").click();
   await page.screenshot({path:"test-results/sketch-local.png",fullPage:true});
   await button("画一幅").waitFor();
   await stroke();
@@ -258,20 +267,52 @@ try {
   assert.equal(body.mood,"期待");
   assert.ok(!JSON.stringify(body).includes("仅自己可见"));
   console.log("PASS opt-in / optional context / no journal leakage / simulated unavailable AI");
+  const invalid = [{psychology:[null]}, {qualitySignals:{emotionEcho:[null]}}, {qualitySignals:{visualDetails:[{text:"右侧",source:42}]}}];
   let valid = false;
   await page.route("http://127.0.0.1:17863/read", route => route.fulfill({
     headers:{"Access-Control-Allow-Origin":"*"},
     json: valid ? { seen:"一条线",letter:"愿你今天有片刻安静。",next:"",shift:"" }
-      : { seen:"一条线",letter:"回复",psychology:[null] },
+      : { seen:"一条线",letter:"回复",...invalid.shift() },
   }));
-  await click("重新试试");
-  await page.getByText(/回信格式异常/).waitFor();
+  for (let i=0;i<3;i++) {
+    const response = page.waitForResponse(r=>r.url().endsWith("/read") && r.request().method()==="POST");
+    await click("重新试试");
+    await response;
+    await page.getByText(/回信格式异常/).waitFor();
+  }
+  assert.equal(invalid.length,0);
   valid = true;
   await click("重新试试");
   await page.getByText("愿你今天有片刻安静。",{exact:true}).first().waitFor();
   await click("返回手记");
   assert.equal(await page.getByLabel("私密手记").inputValue(),"仅自己可见");
   console.log("PASS malformed reply / retry / simulated reply");
+  const history = [];
+  const facts = ["中央有蓝色笔迹", "右侧有橙色笔迹"];
+  await page.route("http://127.0.0.1:17863/read", route => {
+    const index = history.length;
+    history.push(route.request().postDataJSON());
+    return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{
+      seen: "初读猜测", letter: facts[index] || "没有新细节", visualNote:true, noNewVisualEvidence:index>=2,
+      qualitySignals:{visualDetails:facts.map((text,i)=>({text,mentioned:i===index,source:"pixelFacts"}))},
+    }});
+  });
+  await click("开始第一次读画");
+  await page.locator(".opening-note").getByText(facts[0]).waitFor();
+  await click("换个角度");
+  await page.locator(".opening-note").getByText(facts[1]).waitFor();
+  await click("换个角度");
+  await page.getByText(/暂时没发现新的可靠细节/).waitFor();
+  assert.equal(history[1].priorObservation,facts[0]);
+  assert.equal(history[2].priorObservation,facts.join("。"));
+  assert.equal(await page.locator(".opening-note p").innerText(),facts[1]);
+  await page.getByLabel("告诉 AI 这幅画的故事").fill("很开心，也担心");
+  await page.locator(".send").click();
+  await page.locator(".reply-first").waitFor();
+  assert.equal(history[3].replyDepth,"full");
+  assert.equal(history[3].priorObservation,"");
+  assert.ok(!JSON.stringify(history).includes("仅自己可见"));
+  console.log("PASS visual retry history / no-new-detail preservation / brief mixed feelings");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

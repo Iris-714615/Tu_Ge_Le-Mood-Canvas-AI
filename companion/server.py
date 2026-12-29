@@ -1,5 +1,5 @@
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut
+from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -152,7 +152,7 @@ def health():
  proc=app.state.proc
  ready=bool(app.state.ready and proc and proc.poll() is None)
  missing=list(getattr(app.state,'missing',[]))
- return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':47}
+ return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':48}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False
@@ -284,7 +284,7 @@ async def read(req:Request):
    seen=re.sub(r'([一二两三四五六七八九十多]+[条根道])(?=[^，。；]{0,12}(?:线|笔迹|笔画))','',seen)
    seen=re.split(r'[，、；](?:一[条根道]|[左右][边侧]?折线|折线从|线条从|笔迹从|其内[两一三]根)',seen)[0]
    view['seen']=seen.rstrip('。')+'。'
-   if not q.previous and not q.first:view['shift']=''
+   view['shift']=''  # Only a measured change may survive a new or cached model draft.
    if change:view['shift']=change
    elif q.previous:view['shift']=compare_works(q.image,q.previous)
    if focus_fact and not corrections(q):
@@ -355,13 +355,20 @@ async def read(req:Request):
      weak=needs_grounded_recovery(q,voice,view)
      if weak:
       recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
-      if recovered and (len(recovered.get('letter','')) >= len(voice.get('letter','')) or signals.get('emotionCoverage',0) < 1):
-       voice={**recovered,'fallbackReply':True}
+      if recovered:
+       candidate=reply_quality_signals(q,recovered,view)
+       if candidate['emotionCoverage']>=signals['emotionCoverage'] and (voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']):
+        if voice.get('next'):
+         recovered['next']=voice['next']
+         recovered['followupFallback']=bool(voice.get('followupFallback'))
+         recovered.pop('followupUnavailable',None)
+        voice=recovered
    if voice is None:
-    fallback=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
+    fallback=attach_story_observation(q,view,grounded_fallback(q,view,screen),screen)
     if fallback:
      return {**view,**fallback,'qualitySignals':reply_quality_signals(q,fallback,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionSummary':correction_summary(q),'correctionAcknowledgment':bool(correction_chain),'clarify':False}
     return {**view,'qualitySignals':reply_quality_signals(q,{'letter':'','replyAngle':reply_angle},view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionSummary':correction_summary(q),'correctionAcknowledgment':bool(correction_chain),'clarify':True,'letter':'','next':''}
+   voice=attach_story_observation(q,view,voice,screen)
    return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
 if __name__=='__main__':uvicorn.run(app,host='127.0.0.1',port=17863,access_log=False,log_level='warning')

@@ -1,6 +1,10 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.297.0", title: "看画、听你说、随时纠正" },
+  { version: "2.296.0", title: "同一幅画，两种心情" },
+  { version: "2.295.0", title: "回信记住你纠正的名字" },
+  { version: "2.294.0", title: "核对画面细节和感受原词" },
   { version: "2.293.0", title: "deeper first story reply and clear first-read value" },
   { version: "2.292.0", title: "warm local vision before ready" },
   { version: "2.291.0", title: "block unstated life meaning" },
@@ -235,5 +239,5 @@ export const qualityLog: QualityNote[] = [
 ];
 
 export function latestQualityNote() {
-  return qualityLog[qualityLog.length - 1] ?? { version: "2.20.0", title: "本机优先绘画" };
+  return qualityLog[0] ?? { version: "2.20.0", title: "本机优先绘画" };
 }

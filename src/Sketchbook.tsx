@@ -181,35 +181,34 @@ function Friend() {
     </svg>
   );
 }
-function FirstJourney({ onStart }: { onStart?: () => void }) {
+const readingExamples = [
+  { label: "有点轻松", story: "下班路上，终于能慢慢走了。", reply: "蓝线在下方，右上角有个黄点。你说的那点轻松，我在「终于能慢慢走了」这句里读到了。" },
+  { label: "有点舍不得", story: "最后一次走这条下班路了。", reply: "还是这条蓝线和右上角的黄点。听你说是最后一次走这条路，这次我想多听听你的舍不得。" },
+];
+function FirstJourney({ onStart }: { onStart: () => void }) {
+  const [selected, setSelected] = useState(0);
+  const example = readingExamples[selected];
   return (
-    <div className="first-journey-guide">
-      <div className="journey-steps">
-        <span><i>1</i> 随手画几笔</span><span aria-hidden="true">→</span>
-        <span><i>2</i> AI 读画</span><span aria-hidden="true">→</span>
-        <span><i>3</i> 聊聊或收藏</span>
-      </div>
-      <div className="journey-example">
-        <div className="journey-example-art">
-          <svg viewBox="0 0 104 86" aria-hidden="true">
-            <rect x="4" y="4" width="96" height="78" rx="10" fill="#fffdf8" />
-            <circle cx="76" cy="24" r="10" fill="#f6c65a" />
-            <path d="M17 62 Q35 56 42 41 T64 61 L86 61" stroke="#548cd8" strokeWidth="4" strokeLinecap="round" fill="none" />
-            <path d="M18 67 L85 67" stroke="#9ac6a7" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-          <span>体验示例</span>
+    <details className="journey-demo">
+      <summary>
+        <svg viewBox="0 0 68 46" aria-hidden="true">
+          <circle cx="52" cy="12" r="7" fill="#f6bc42" />
+          <path d="M5 39 Q16 39 22 24 T39 36 L60 36" stroke="#548cd8" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+        </svg>
+        <span><strong>画完，你会收到什么？</strong><small>看示例 · 同一幅画，两种心情</small></span>
+        <ArrowRight />
+      </summary>
+      <div className="demo-body">
+        <fieldset className="demo-options" aria-label="切换示例心情">
+          {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
+        </fieldset>
+        <div aria-live="polite" aria-atomic="true">
+          <p>你说　{example.story}{example.label}。</p>
+          <p className="demo-letter">示例回信　{example.reply}</p>
         </div>
-        <div>
-          <strong>画完，你会收到什么？</strong>
-          <p>画面 · 右上黄点，蓝色曲线在下方。</p>
-          <div className="journey-sample-story">你说 · 忙完了，终于有自己的时间，很轻松。</div>
-          <p className="journey-sample-reply">回信 · “忙完了，终于能把时间留给自己。你说的轻松，我听到了。”</p>
-          <p>探索 · 对你而言，蓝色有什么特别的意思？</p>
-          <small>不需要会画。随手留下几笔，先看见画面，再决定要不要聊心情。实际反馈随画生成。</small>
-          <button type="button" className="journey-start" onClick={onStart}>现在画一笔 <ArrowRight /></button>
-        </div>
+        <button type="button" className="journey-start" onClick={onStart}>现在画一笔 <ArrowRight /></button>
       </div>
-    </div>
+    </details>
   );
 }
 function Compare({ card }: { card: Card }) {
@@ -1250,7 +1249,7 @@ export function Sketchbook() {
           )}
           {step === 2 && reading ? null : !step ? (
             <p>
-              {canRead ? "先画下今天的一个瞬间。画完可以写手记，也可以邀请本机 AI 一起读画。" : "不用会画。随手涂几笔，给今天留一句手记。"}
+              {canRead ? "随手画几笔，看看本机 AI 发现了什么。再说一句心情，收到写给你的回信。" : "不用会画。随手涂几笔，给今天留一句手记。"}
               {canRead && <span className="journey-reassure">不用注册 · 画和故事留在本机</span>}
             </p>
           ) : (
@@ -1326,8 +1325,8 @@ export function Sketchbook() {
               {canRead && <div className="first-value-card">
                 <FirstJourney onStart={() => {
                   const canvas = document.getElementById("drawing-canvas");
-                  canvas?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  (canvas as HTMLCanvasElement | null)?.focus();
+                  canvas?.focus({ preventScroll: true });
+                  canvas?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
                 }} />
               </div>}
               <button type="button" className="inspiration" onClick={() => Inspire(true)}>

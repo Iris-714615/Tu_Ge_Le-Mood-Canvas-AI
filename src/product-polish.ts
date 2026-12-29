@@ -1,6 +1,8 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.314.0", title: "拦截未经原话支持的自由、责任与勇敢评价" },
+  { version: "2.313.0", title: "追问换成原话锚定的自然问法" },
   { version: "2.312.0", title: "故事回信默认展开画面依据" },
   { version: "2.311.0", title: "追问不补造时间跨度" },
   { version: "2.303.0", title: "追问不补造场景条件" },

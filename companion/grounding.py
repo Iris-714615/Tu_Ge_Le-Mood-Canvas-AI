@@ -743,6 +743,16 @@ def unsupported_reason_issue(story,text):
     # event into an interpretation. Keep them only when the author used them.
     if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量','郑重','认真','重要','特别')):
         return '不要给作者补写未说出的情绪标签或价值判断'
+    # A concrete life change must not be completed with the assistant's
+    # approval, moral framing, or a finished-life conclusion. These phrases
+    # are allowed only when the author used them explicitly.
+    unsupported_verdicts=(
+        '自由','责任','走得很稳','走得稳','这事摊开了','事情摊开了',
+        '你已经走出来了','已经走出来了','这份选择很勇敢','选择很勇敢',
+        '勇敢','勇气','这一步很稳','这一步走得很稳',
+    )
+    if any(term in text and term not in story for term in unsupported_verdicts):
+        return '不要把作者的具体处境扩写成自由、责任、勇敢或已经走出来等评价'
     if any(term in text and term not in story for term in ('空着','空无一物','没放东西','没有东西','没人等','没有人等','没人坐','没有人坐')):
         return '不要补写作者没有说明的物件状态或现场结果'
     # Plausible everyday consequences are still inventions when the author did
@@ -1820,36 +1830,40 @@ def _specific_followups(q,story):
     objects=[term for term in terms if term not in feelings and term not in people and term not in ('今天','昨天','明天','后来','现在','刚才')]
     if confirmed_name and confirmed_name not in objects:
         objects.insert(0,confirmed_name)
-    quoted=f'「{latest}」'
+    # Keep the author's words intact while dropping only a leading first-person
+    # marker for a more natural question surface.
+    latest_phrase=re.sub(r'^(?:我|也|又|还|但是|可是|其实|就是)\s*','',latest, count=1) or latest
+    quoted=f'「{latest_phrase}」'
     candidates=[]
     if feelings and len(latest)<=24:
         if re.search(r'今天|今晚|昨天|那天|刚才|刚刚|现在|画完|当时',latest):
-            candidates.append((f'说到{quoted}，你想多聊聊哪个瞬间？','feeling'))
+            candidates.append((f'你提到{quoted}，接下来最想说哪一点？','feeling'))
         elif re.search(r'担心|紧张|不安|怕',latest):
-            candidates.append((f'你说{quoted}，最想从哪一点聊起？','feeling'))
+            candidates.append((f'你提到{quoted}，最想把哪一部分说下去？','feeling'))
         elif re.search(r'舍不得|不舍',latest):
-            candidates.append((f'说起{quoted}，你想让我记住什么？','keep'))
+            candidates.append((f'说起{quoted}，最想让我记住哪一点？','keep'))
     if relation_people and re.search('不用|不必|不需要',latest):
-        candidates.append((f'说到{quoted}，你最想从哪一部分接着聊？','open'))
+        candidates.append((f'你提到{quoted}，接下来最想说哪一部分？','open'))
     if relation_people:
         person=relation_people[-1]
-        candidates.append((f'你提到「{person}」，这件事里哪一部分最想让我先听见？','meaning'))
+        candidates.append((f'你提到{person}，这件事里最想先说哪一处？','meaning'))
     if objects:
         visual_objects=[term for term in objects if term in ('小点','圆点','点','笔迹','线条','折线','留白','色块')]
         obj=(visual_objects[0] if visual_objects else objects[-1])
-        candidates.extend([
-            (f'你提到「{obj}」，哪一个具体细节最想让我先留意？','detail'),
-            (f'关于{quoted}，你想让我把哪一处看得更清楚？','detail'),
-        ])
+        if visual_objects:
+            candidates.append((f'你提到{obj}，最想让我先看哪一个细节？','detail'))
+        else:
+            candidates.append((f'关于{obj}，最想先说哪一个细节？','detail'))
+        candidates.append((f'关于{quoted}，你想让我把哪一处听得更清楚？','detail'))
     if feelings:
         candidates.extend([
-            (f'你刚说{quoted}，愿意多说说哪一部分？','feeling'),
-            (f'关于{quoted}，你最想让我先听见哪一部分？','meaning'),
+            (f'你提到{quoted}，最想让我先听哪一部分？','feeling'),
+            (f'关于{quoted}，接下来最想说哪一点？','meaning'),
         ])
     candidates.extend([
-        (f'你刚说{quoted}，你想从哪儿接着聊？','open'),
-        (f'说到{quoted}，你最想让我先记住哪一点？','keep'),
-        (f'关于{quoted}，此刻最想留下的是哪句话？','keep'),
+        (f'你刚才提到{quoted}，接下来最想说哪一点？','open'),
+        (f'说到{quoted}，最想让我先记住哪一点？','keep'),
+        (f'关于{quoted}，最想留下哪一句？','keep'),
     ])
     return candidates
 

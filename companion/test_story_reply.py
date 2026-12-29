@@ -252,6 +252,9 @@ class RecoverySafety(unittest.TestCase):
         story='我终于搬出来独居，晚上不用再担心打扰室友了。'
         self.assertTrue(g.unsupported_reason_issue(story,'你终于搬出来了，这事儿挺有分量的。'))
         self.assertTrue(g.unsupported_reason_issue(story,'晚上不用再担心打扰室友了，这种自由感确实不一样。'))
+        self.assertTrue(g.unsupported_reason_issue(story,'你终于搬出来独居了，这步走得很稳。'))
+        self.assertTrue(g.unsupported_reason_issue(story,'晚上不用再担心打扰室友了，是种自由，也是种责任。'))
+        self.assertTrue(g.unsupported_reason_issue(story,'你已经走出来了，这份选择很勇敢。'))
         self.assertFalse(g.unsupported_reason_issue('我搬出来后特别有安全感。','搬出来后特别有安全感。'))
 
     def test_no_unstated_exoneration_or_motive(self):

@@ -996,3 +996,12 @@ class V385FollowupSpecificityContracts(TestCase):
         self.assertNotIn('这段时间',question)
         self.assertTrue(any(term in question for term in ('打扰室友','接着聊')))
         self.assertTrue(follow_issues(q,'你说「晚上不用再担心打扰室友了」，现在最想怎么过这段时间？',{},lambda _:False))
+
+    def test_followup_uses_a_fresh_surface_for_story_and_correction_anchors(self):
+        q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertIn('打扰室友',question)
+        self.assertNotIn('说到「晚上不用再担心打扰室友了」',question)
+        q=request(story='它一直在抽屉里，今天我把它画出来了。',mode='ask',corrections=['这个不是杯子，是外婆拿过的手铃。'])
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertEqual(question,'关于手铃，最想先说哪一个细节？')

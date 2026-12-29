@@ -1243,8 +1243,11 @@ def attach_story_observation(q,view,voice,screen):
     pigment_in_draft=match['color'] in text
     # Keep the measured pigment and location in one sentence. If the draft has
     # already named the pigment, remove the second occurrence from its prose.
-    first=f"我在{match['zone']}看到了你说的{match['color']}。"
-    if q.earlier:first=f"画面{match['zone']}有你刚提到的{match['color']}。"
+    # Keep the measured location in ordinary conversational wording. The old
+    # first-person receipt sounded like a separate system observation and made
+    # otherwise natural emotional replies feel assembled.
+    first=f"你说的{match['color']}在画面{match['zone']}。"
+    if q.earlier:first=f"这次画面{match['zone']}还是你刚提到的{match['color']}。"
     redundant=re.match(r'你说「(?:画里|画上|画中|画面里)?我?(?:添了|涂了|画了)'+re.escape(match['color'])+r'」。',text)
     if redundant and voice.get('fallbackReply'):
         text=text[redundant.end():]
@@ -2047,6 +2050,15 @@ def story_echoes(story,clauses):
     return [f'「{excerpt}」。我听到了。',f'我想在你说的「{excerpt}」这里停一下。']
 
 
+def _author_clause_without_leading_pronoun(clause):
+    """Make one author clause fit a natural second-person acknowledgement."""
+    text=str(clause or '').strip().strip('。！？!?，,')
+    text=re.sub(r'^(?:(?:但|而且|同时|也|又|还)\s*)+', '', text)
+    text=re.sub(r'^我(?:也|又|还)?', '', text)
+    text=re.sub(r'^(?:也|又|还)', '', text)
+    return text
+
+
 def _angle_fallback_options(story, clauses, angle):
     """Give grounded recovery a small, angle-specific voice.
 
@@ -2059,15 +2071,19 @@ def _angle_fallback_options(story, clauses, angle):
         mapping = emotion_clause_map(story)
         clauses_with_feelings = list(dict.fromkeys(item['clause'] for item in mapping))
         event_clauses = [clause for clause in clauses if clause not in clauses_with_feelings]
-        event_excerpt = '」、「'.join(event_clauses)
+        event_excerpt = '，'.join(event_clauses)
         if len(clauses_with_feelings) >= 2:
             first, second = clauses_with_feelings[:2]
+            # Prefer a plain sentence that sounds like a person following the
+            # author's thread. It keeps the original feeling words and avoids
+            # the repeated quote-and-receipt shell used by older recoveries.
+            natural = [
+                f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。两种感受一起在。',
+                f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。这两种感受没有互相盖过去。',
+            ]
             if event_excerpt:
-                return [
-                    f'「{event_excerpt}」，你又说到「{first}」和「{second}」。这两层感受可以同时在这里，我不急着替你分出先后。',
-                    f'你把「{first}」和「{second}」放在同一句里，也把「{event_excerpt}」带了进来。先让这几句话按你的顺序留着。',
-                ]
-            return [
+                natural.insert(0, f'{event_excerpt}。你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。')
+            return natural + [
                 f'「{first}」和「{second}」同时出现在你刚才的话里，我不急着替你分出先后。',
                 f'你把「{first}」和「{second}」一起说出来了，它们可以并着留在这里。',
             ]
@@ -2075,10 +2091,12 @@ def _angle_fallback_options(story, clauses, angle):
             feeling = clauses_with_feelings[-1]
             if event_excerpt:
                 return [
+                    f'{event_excerpt}。你说自己{_author_clause_without_leading_pronoun(feeling)}。',
+                    f'从{event_excerpt}到{feeling}，这次先按你说的停在这里。',
                     f'「{event_excerpt}」说完，你落在「{feeling}」上。这份感受先按你说的放在这里。',
-                    f'从「{event_excerpt}」到「{feeling}」，我跟着你这条线走，不替它加原因。',
                 ]
             return [
+                f'你说{feeling.replace("我", "", 1)}，这句话先保持原样。',
                 f'「{feeling}」这句已经很清楚了，先让它保持原来的样子。',
                 f'你把「{feeling}」说出来了，这句话先留在这里，不用马上解释。',
             ]
@@ -2133,10 +2151,10 @@ def grounded_fallback(q,view,screen):
         current_terms=explicit_emotion_terms(story,limit=3)
         if continuity and current_terms:
             previous='、'.join(continuity)
-            current='、'.join(current_terms)
+            current_clause=_author_clause_without_leading_pronoun(clauses[-1])
             options=[
-                f'上一轮你说到「{previous}」，这次又提到「{current}」。这两层感受我都按你的话接住。',
-                f'「{previous}」没有被这次的「{current}」盖过去，我把你前后说到的感受一起放在这里。',
+                f'上一轮你说过{previous}，这次又{current_clause}。两种感受叠在一起。',
+                f'{previous}还在，你这次又{current_clause}。前后两句放在一起，都是你说的感受。',
             ]
         else:
             options=_angle_fallback_options(story,clauses,angle)

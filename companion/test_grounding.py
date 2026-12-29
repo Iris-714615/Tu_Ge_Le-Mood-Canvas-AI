@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
 
@@ -1110,5 +1110,33 @@ class V417EmotionContinuityContracts(TestCase):
         self.assertIsNotNone(value)
         self.assertIn('开心', value['letter'])
         self.assertIn('舍不得', value['letter'])
+
+
+class V422NaturalEmotionAndVisualContracts(TestCase):
+    def test_two_feelings_use_plain_sentence_before_quote_shell(self):
+        q=request(story='今天终于忙完了，橙色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。')
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('轻松', value['letter'])
+        self.assertIn('舍不得', value['letter'])
+        self.assertNotIn('你把「', value['letter'])
+        self.assertNotIn('我不急着替你分出先后', value['letter'])
+
+    def test_continuation_keeps_both_feelings_without_system_receipt(self):
+        q=request(story='但我也有点舍不得离开同事。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('开心', value['letter'])
+        self.assertIn('舍不得', value['letter'])
+        self.assertNotIn('按你的话接住', value['letter'])
+        self.assertNotIn('我听到了', value['letter'])
+
+    def test_visual_location_is_joined_as_author_facing_sentence(self):
+        q=request(story='画里我添了橙色，画完有点轻松，也有点舍不得。')
+        voice={'letter':'画里我添了橙色，画完有点轻松，也有点舍不得。','fallbackReply':True}
+        value=attach_story_observation(q, {'pixelFacts':'右侧有橙色笔迹。','seen':'右侧有橙色笔迹。'}, voice, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('橙色在画面右侧', value['letter'])
+        self.assertNotIn('我在右侧看到了', value['letter'])
 
 if __name__=='__main__':main(verbosity=2)

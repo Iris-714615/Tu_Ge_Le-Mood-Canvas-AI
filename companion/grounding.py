@@ -1251,6 +1251,13 @@ def attach_story_observation(q,view,voice,screen):
     redundant=re.match(r'你说「(?:画里|画上|画中|画面里)?我?(?:添了|涂了|画了)'+re.escape(match['color'])+r'」。',text)
     if redundant and voice.get('fallbackReply'):
         text=text[redundant.end():]
+    elif voice.get('fallbackReply') and re.search(r'画里我(?:添了|涂了|画了)'+re.escape(match['color'])+r'(?:[。！？]|，)', text):
+        # The evidence sentence already confirms the author's named pigment.
+        # Remove the duplicate recovery clause instead of replacing it with a
+        # second, slightly awkward visual receipt.
+        text=re.sub(r'画里我(?:添了|涂了|画了)'+re.escape(match['color'])+r'(?:[。！？]|，)', '', text, count=1)
+    elif voice.get('fallbackReply') and re.search(r'画里我(?:添了|涂了|画了)这处颜色。', text):
+        text=re.sub(r'画里我(?:添了|涂了|画了)这处颜色。', '', text, count=1)
     elif pigment_in_draft:
         text=re.sub(re.escape(match['color']), '这处颜色', text, count=1)
     if not text:return voice

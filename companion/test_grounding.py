@@ -1138,5 +1138,6 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertIsNotNone(value)
         self.assertIn('橙色在画面右侧', value['letter'])
         self.assertNotIn('我在右侧看到了', value['letter'])
+        self.assertNotIn('这处颜色', value['letter'])
 
 if __name__=='__main__':main(verbosity=2)

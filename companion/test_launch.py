@@ -1,5 +1,6 @@
 import unittest
-from launch import ai_startup_message
+from pathlib import Path
+from launch import ai_startup_message, HEALTH_VERSION
 
 
 class LaunchDiagnosticsContracts(unittest.TestCase):
@@ -11,6 +12,11 @@ class LaunchDiagnosticsContracts(unittest.TestCase):
 
     def test_ready_ai_assets_message_is_empty(self):
         self.assertEqual(ai_startup_message([]), "")
+
+    def test_launcher_uses_shared_health_version(self):
+        server_source = Path(__file__).with_name("server.py").read_text(encoding="utf-8")
+        self.assertIn("'version':HEALTH_VERSION", server_source)
+        self.assertEqual(HEALTH_VERSION, 51)
 
 
 if __name__ == "__main__":

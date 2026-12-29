@@ -1,3 +1,4 @@
+from runtime_version import HEALTH_VERSION
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
 from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut,correction_intent
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
@@ -152,7 +153,7 @@ def health():
  proc=app.state.proc
  ready=bool(app.state.ready and proc and proc.poll() is None)
  missing=list(getattr(app.state,'missing',[]))
- return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':51}
+ return {'ready':ready,'recovering':app.state.recovering,'missing':missing,'message':unavailable_message(missing),'version':HEALTH_VERSION}
 class Turn(BaseModel):
  reply:str=Field(default='',max_length=200)
  corrected:bool=False

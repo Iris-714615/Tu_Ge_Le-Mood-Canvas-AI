@@ -1,5 +1,6 @@
 import os,subprocess,sys,time,json,urllib.request,webbrowser
 from pathlib import Path
+from runtime_version import HEALTH_VERSION
 base=Path(__file__).resolve().parents[1]
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def check(url,kind):
@@ -7,7 +8,7 @@ def check(url,kind):
   with opener.open(url,timeout=3) as r:
    data=r.read()
    if kind=='web':return '涂个乐' in data.decode('utf-8')
-   info=json.loads(data);return info.get('version')==48
+   info=json.loads(data);return info.get('version')==HEALTH_VERSION
  except Exception:return False
 def ai_state(url):
  try:
@@ -40,7 +41,7 @@ def main():
   child=None
   if state is not None:
    # If our existing service is recovering, wait for it instead of racing its supervisor.
-   if not state.get('recovering') or state.get('version')!=48:
+   if not state.get('recovering') or state.get('version')!=HEALTH_VERSION:
     child=subprocess.Popen(['powershell.exe','-NoProfile','-File',str(base/'companion'/'restart.ps1')],cwd=base,creationflags=subprocess.CREATE_NO_WINDOW)
   else:
    with open(base/'companion'/(kind+'-startup.log'),'ab') as log:

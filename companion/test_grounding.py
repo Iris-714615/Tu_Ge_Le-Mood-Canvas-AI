@@ -791,6 +791,17 @@ class V385UnsupportedReasonContracts(TestCase):
         self.assertFalse(unsupported_reason_issue('我一直很舍不得用它，因为怕它旧了。','你一直舍不得用它，因为怕它旧了。'))
 
 
+class V388MeaningOverreachContracts(TestCase):
+    def test_rejects_unstated_life_meaning_shell(self):
+        story='我终于搬出来独居，晚上不用再担心打扰室友了。'
+        reply='你终于搬出来独居了，晚上不用再担心打扰室友了。这感觉像是把生活节奏重新调回自己手里。'
+        self.assertTrue(any('生活意义' in issue for issue in reply_integrity(story,reply)))
+
+    def test_allows_authors_own_meaning_phrase(self):
+        story='我终于搬出来独居，这感觉像是把生活节奏重新调回自己手里。'
+        reply='你说这感觉像是把生活节奏重新调回自己手里。'
+        self.assertFalse(any('生活意义' in issue for issue in reply_integrity(story,reply)))
+
 class V387FollowupAssumptionContracts(TestCase):
     def test_rejects_reason_and_special_moment_presupposition(self):
         q=request(story='我一直很舍不得用它。',mode='ask')

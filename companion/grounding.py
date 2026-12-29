@@ -679,6 +679,7 @@ def reply_integrity(story,letter):
         issues.append('不要写出画者的第一人称台词')
     if re.search(r'(?:画面|画里|笔迹|位置).{0,35}(?:故意|呼吸空间)',text) and not re.search(r'故意|呼吸空间',story):issues.append('不要从布局揣测作者用意')
     if re.search(r'我懂这种|你肯定|那会儿肯定|像被刻意|确实想把.{0,8}留|你一直想让|心里有数了',text) and not re.search(r'刻意|肯定|一直想|心里有数',story):issues.append('不要加入未经说明的动机、身体感受或确定判断')
+    if re.search(r'这(?:种)?感觉像是',text) and not re.search(r'这(?:种)?感觉像是',story):issues.append('不要把作者没有说过的生活意义包装成“感觉像是”')
     if re.search(r'(?:爸妈|家里人|家人|妈妈|爸爸|姐姐|妹妹).{0,6}(?:反应|听了|听完|听后|听到后)',text) and not re.search(r'反应|听了|听完|听后|听到后',story):issues.append('不能捏造对话对象的反应')
     if re.search(r'烂摊子|没憋着|没憋住|总有人(?:守着|等着)',text) and not re.search(r'烂摊子|憋着|憋住|总有人|一直有人|每次都有人',story):issues.append('不要把一次事件扩展为长期状态或擅自评价后果')
     if re.search(r'那段时间|这些天|那几天|最近这段时间',text) and not re.search(r'那段时间|这些天|那几天|最近|这段时间|很久|很长时间',story):issues.append('不要自行指定作者感受的持续时间')

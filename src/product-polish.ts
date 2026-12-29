@@ -1,7 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
-  { version: "2.308.0", title: "首次三步上手与更具体的安全回信" },
+  { version: "2.309.0", title: "更严格的情绪与生活后果边界" },
   { version: "2.303.0", title: "追问不补造场景条件" },
   { version: "2.304.0", title: "不补写未说出的情绪标签" },
   { version: "2.305.0", title: "不补写现场状态与关键判断" },

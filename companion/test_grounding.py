@@ -142,6 +142,12 @@ class ReplyIntegrityContracts(TestCase):
         self.assertFalse(unsupported_emotion_claim('妈妈很担心，我反倒很轻松。','妈妈担心，你倒觉得轻松。'))
         self.assertFalse(unsupported_emotion_claim('半年欠的钱终于还完了。','真替你开心，这笔钱今天还完了。'))
 
+    def test_rejects_same_sentence_emotion_expansion(self):
+        story='门卡今天还回去了，终于没人再等我加班了，我挺轻松的。'
+        self.assertTrue(unsupported_emotion_claim(story,'门卡今天还回去了，我挺轻松的，这感觉真踏实。'))
+        self.assertTrue(unsupported_emotion_claim(story,'门卡还回去了，这下可以安心了。'))
+        self.assertFalse(unsupported_emotion_claim(story,'你说自己挺轻松的。'))
+
 class ShapeVocabularyContracts(TestCase):
     def test_no_object_names_in_factual_observation(self):
         self.assertTrue(literal_shape_description('橙色矩形框内有蓝色折线。'))
@@ -847,6 +853,17 @@ class V385UnsupportedReasonContracts(TestCase):
         self.assertTrue(unsupported_reason_issue('我一直很舍不得用它。','你舍不得用它，总怕动了它就变了。'))
         self.assertFalse(unsupported_reason_issue('我一直很舍不得用它，因为怕它旧了。','你一直舍不得用它，因为怕它旧了。'))
 
+    def test_rejects_plausible_but_unspoken_life_consequences(self):
+        story='我终于搬出来独居，晚上不用再担心打扰室友了。'
+        for phrase in ('按自己的节奏睡','总惦记室友会不会被吵醒','不用再顾虑室友','终于能安心睡了'):
+            self.assertTrue(unsupported_reason_issue(story, phrase), phrase)
+        self.assertFalse(unsupported_reason_issue(story, '晚上不用再担心打扰室友了。'))
+
+    def test_rejects_soft_value_judgment_added_to_an_event(self):
+        story='它一直在抽屉里，今天我把它画出来了。'
+        self.assertTrue(unsupported_reason_issue(story, '你今天画了它，这动作本身挺郑重的。'))
+        self.assertFalse(unsupported_reason_issue(story, '你今天把它画出来了。'))
+
 
 class V389FallbackAndStartupContracts(TestCase):
     def test_event_fallback_does_not_add_a_vague_second_story(self):
@@ -958,3 +975,13 @@ class V385FollowupSpecificityContracts(TestCase):
         self.assertIn('小点',terms)
         question=_choose_followup(request(story='我画的那个小点才是主角。',mode='ask'),'我画的那个小点才是主角。',{'replyAngle':'art'},lambda _:False)
         self.assertIn('小点',question)
+
+    def test_followup_keeps_confirmed_object_name_when_story_uses_pronoun(self):
+        q=request(
+            story='它一直在抽屉里，今天我把它画出来了。',
+            mode='ask',
+            corrections=['这个不是杯子，是外婆拿过的手铃。'],
+        )
+        question=_choose_followup(q,q.story,{'replyAngle':'feeling'},lambda _:False)
+        self.assertIn('手铃',question)
+        self.assertNotIn('杯子',question)

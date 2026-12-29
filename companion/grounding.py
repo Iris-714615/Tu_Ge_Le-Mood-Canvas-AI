@@ -498,7 +498,15 @@ def unsupported_emotion_claim(story,letter):
         if re.search(r'(?:替你|为你|我也|我听|我觉得|我能|我真替|能理解)',clause):continue
         subject=re.sub(r'你(?!们|(?:妈|爸|姐|妹|爷爷|奶奶|同事|朋友|同学|家人))','我',clause)
         inner_claim=bool(re.search(r'没说出口|藏在|藏着|压在|咽下|心底|心里.{0,5}(?:其实|早就|还在)',clause)) and not _OTHER_SUBJECT.search(clause)
-        if not inner_claim and not re.search(r'我|(?:心里|那一刻|当时|说完|说出来|之后).{0,6}(?:挺|很|确实|有点|真的|也|反而|就|挺有)',subject):continue
+        # A model often attributes an emotion through a neutral-looking shell such as
+        # “这感觉真踏实” or “这下能安心了”. Those shells still describe the
+        # author's state, so they must obey the same source-category check.
+        attributed=bool(re.search(
+            r'我|(?:心里|那一刻|当时|说完|说出来|之后|现在|此刻|这(?:种|个|份)?感觉|这下|这样|听起来|整件事|回去后).{0,8}'
+            r'(?:挺|很|确实|有点|真的|也|反而|就|挺有|真|更)?',
+            subject,
+        ))
+        if not inner_claim and not attributed:continue
         if any(emotion not in source for emotion in explicit_emotions(subject)):
             return True
     return False
@@ -732,10 +740,19 @@ def unsupported_reason_issue(story,text):
     if any(term in text and term not in story for term in ('事情过去了','的事过去了','没拖着','没再拖','终于放下了','想再留一会儿','翻篇','放下了','走出来了','挺突然','真真切切','没负担的样子','带点忐忑','没让你今天更重','也真实','是真的','很真切')):return '不要补写未说明的结果或愿望'
     # Broad labels such as “自由感” or “这事很有分量” turn a concrete
     # event into an interpretation. Keep them only when the author used them.
-    if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量')):
+    if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量','郑重','认真','重要','特别')):
         return '不要给作者补写未说出的情绪标签或价值判断'
     if any(term in text and term not in story for term in ('空着','空无一物','没放东西','没有东西','没人等','没有人等','没人坐','没有人坐')):
         return '不要补写作者没有说明的物件状态或现场结果'
+    # Plausible everyday consequences are still inventions when the author did
+    # not say them. Keep the reply with the stated event and feeling instead of
+    # completing a lifestyle narrative on the author's behalf.
+    if any(term in text and term not in story for term in (
+        '按自己节奏','按自己的节奏','惦记','总惦记','被吵醒','怕被吵醒',
+        '不用再顾虑','不用顾虑','顾虑室友','安心睡','睡得更','终于能睡',
+        '不用再顾及','不必顾及','不会被打扰','不再被打扰','自己的作息',
+    )):
+        return '不要补写作者没有说出的生活后果或心理状态'
     if any(term in text and term not in story for term in ('电梯','楼道','走廊','门口','赶着走','安静了','安静下来')):
         return '不要补写作者没有说明的环境、声音或动作细节'
     # Responsibility and exoneration are claims about a relationship, not a warm paraphrase.
@@ -1789,10 +1806,18 @@ def _specific_followups(q,story):
     the next turn a concrete handhold without turning a visual guess into a fact.
     """
     latest,terms=_followup_anchor(story)
+    # A confirmed correction is part of the current conversational object even
+    # when the newest sentence uses a pronoun such as “它”. Keep the author's
+    # chosen name available to the next question so the correction survives.
+    confirmed_name=object_name(q) if hasattr(q, 'earlier') else ''
+    if confirmed_name and confirmed_name not in terms:
+        terms=[confirmed_name,*terms]
     feelings=[item['term'] for item in emotion_clause_map(story) if item['clause'].endswith(latest)]
     people={'爷爷','奶奶','外公','外婆','爸爸','妈妈','哥哥','姐姐','弟弟','妹妹','朋友','同学','同事','室友','邻居','老板','同桌','伴侣','爱人','孩子','女儿','儿子','客户','老师','医生'}
     relation_people=[term for term in terms if term in people and re.search(r'(?:打扰|离开|想起|想念|等|送|拿过|用过|陪|见到|告诉|提到).{0,8}'+re.escape(term),latest)]
     objects=[term for term in terms if term not in feelings and term not in people and term not in ('今天','昨天','明天','后来','现在','刚才')]
+    if confirmed_name and confirmed_name not in objects:
+        objects.insert(0,confirmed_name)
     quoted=f'「{latest}」'
     candidates=[]
     if feelings and len(latest)<=24:
@@ -1849,7 +1874,10 @@ def followup_should_rotate(q,text):
     if any(similar(text,old) for old in previous if old):return True
     if re.search(r'还有什么细节是你特别想让我理解|其中哪一点最想让我听见|你希望我再留意画里的哪一处|这幅画里还有哪处细节是你特别想说的',text):return True
     latest,terms=_followup_anchor(getattr(q,'story','') or '')
+    confirmed_name=object_name(q) if hasattr(q, 'earlier') else ''
     stable=[term for term in terms if len(clean(term))>=2 and term not in ('今天','昨天','明天','后来','现在','刚才')]
+    if confirmed_name and confirmed_name not in stable:
+        stable.insert(0,confirmed_name)
     # If a question has no trace of the newest concrete noun or feeling, it is
     # probably still carrying a previous turn's topic.
     if stable and not any(term in text for term in stable):return True

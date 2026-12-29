@@ -22,7 +22,7 @@ CASES = [
         "mode": "listen",
         "extra": {},
         "must": ("轻松",),
-        "forbid": ("离职原因", "同事觉得", "电梯", "赶着走", "安静了"),
+        "forbid": ("离职原因", "同事觉得", "电梯", "赶着走", "安静了", "踏实", "安心"),
     },
     {
         "id": "F2",
@@ -125,6 +125,8 @@ def run(base_url: str, timeout: float) -> list[dict]:
                         problems.append("正文未命中实测橙色位置")
                 if case["id"]=="F19" and not data.get("next"):
                     problems.append("双画叙事缺少追问")
+                if case["id"]=="F4" and data.get("next") and "手铃" not in data.get("next", ""):
+                    problems.append("F4 追问丢失已确认对象 手铃")
                 if "echo" in case:
                     echo=(data.get("qualitySignals") or {}).get("emotionEcho",[])
                     if [item["text"] for item in echo]!=case["echo"] or not all(item["mentioned"] for item in echo):

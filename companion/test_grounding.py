@@ -989,3 +989,10 @@ class V385FollowupSpecificityContracts(TestCase):
         question=_choose_followup(q,q.story,{'replyAngle':'feeling'},lambda _:False)
         self.assertIn('手铃',question)
         self.assertNotIn('杯子',question)
+
+    def test_followup_does_not_invent_a_time_span_for_independence(self):
+        q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertNotIn('这段时间',question)
+        self.assertTrue(any(term in question for term in ('打扰室友','接着聊')))
+        self.assertTrue(follow_issues(q,'你说「晚上不用再担心打扰室友了」，现在最想怎么过这段时间？',{},lambda _:False))

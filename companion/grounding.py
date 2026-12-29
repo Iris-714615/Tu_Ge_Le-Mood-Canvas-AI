@@ -1745,6 +1745,7 @@ def follow_issues(q,text,view,screen):
     if any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
     if q.mode=='ask' and re.search(r'(?:为什么|怎么会|是什么让你|什么(?:使|让)你|(?:哪一部分|哪种具体的|哪种原因|哪种事情|哪种部分)[^，。！？?？]{0,16}(?:让|使).{0,12}(?:你|我).{0,10}(?:舍不得|难过|担心|害怕|开心|孤单|庆幸|失落|紧张|生气|有这种感觉|觉得|感到|这样))',text):return ['不追问作者情绪的原因']
     if q.mode=='ask' and re.search(r'还没说完|还没有被你说完|不愿面对|没说出口|藏在心里|一直压着',text) and not re.search(r'没说完|不愿面对|没说出口|藏在心里|一直压着',q.story):return ['不预设还有没说完的事']
+    if q.mode=='ask' and re.search(r'这段时间|这段日子|最近这段|现在最想怎么过|怎么安排这段时间',text) and not re.search(r'这段时间|这段日子|最近这段|怎么过|怎么安排',q.story):return ['不预设作者没有说过的时间跨度或生活安排']
     if q.mode=='ask' and re.search(r'意识到.{0,14}(?:关键|重要|特别)',text) and not re.search(r'意识到|关键|重要|特别',q.story):return ['不预设作者已经把画面判断为关键或重要']
     # A narrated object or place does not prove lighting, temperature, sound or
     # other scene conditions. Ask about those only when the author named them.
@@ -1829,7 +1830,7 @@ def _specific_followups(q,story):
         elif re.search(r'舍不得|不舍',latest):
             candidates.append((f'说起{quoted}，你想让我记住什么？','keep'))
     if relation_people and re.search('不用|不必|不需要',latest):
-        candidates.append((f'你说{quoted}，现在最想怎么过这段时间？' if re.search('晚上|早上|周末',latest) else f'说到{quoted}，现在有什么不同？','open'))
+        candidates.append((f'说到{quoted}，你最想从哪一部分接着聊？','open'))
     if relation_people:
         person=relation_people[-1]
         candidates.append((f'你提到「{person}」，这件事里哪一部分最想让我先听见？','meaning'))

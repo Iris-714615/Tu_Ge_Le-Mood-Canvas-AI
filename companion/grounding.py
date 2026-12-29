@@ -2154,6 +2154,7 @@ def grounded_fallback(q,view,screen):
                 and len(clean(text))<=110
                 and not correction_lock_issue(q,text)
                 and not emotion_clause_issue(story,text)
+                and not repeated_reply_shell_issue(q,text)
                 and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old)):
             followup=''
             if q.mode=='ask':

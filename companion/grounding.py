@@ -1097,19 +1097,35 @@ def _visual_detail_mentioned(text,detail):
     detail_features=_visual_features(detail)
     detail_attributes=_visual_attributes(detail)
     clauses=[part for sentence in re.split(r'[。！？；\n]',str(text or '')) for part in re.split(r'[，、,]',sentence) if clean(part)]
+    if detail_attributes.get('position') and detail_attributes.get('color'):
+        positioned=re.search(r'(?:放在|位于|落在|在)(左侧|右侧|左边|右边|上方|下方|中央|中间)', str(text or ''))
+        if positioned and detail_attributes.get('color') in str(text or '') and _visual_attributes(positioned[1]).get('position') != detail_attributes.get('position'):
+            return False
+        for part in clauses:
+            attrs=_visual_attributes(part)
+            if attrs.get('color') == detail_attributes.get('color') and attrs.get('position') and attrs.get('position') != detail_attributes.get('position'):
+                return False
     if not clauses: clauses=[str(text or '')]
     for clause in clauses:
         negative=r'没有|并非|不是|没看到|没画|看不到|无法确认|暂无'
         if re.search(negative,clause) or re.search(negative,detail):
             if phrase and phrase==clean(clause):return True
             continue
+        if detail_attributes.get('position') and re.search(r'别处|另一边|其他位置|不在(?:这里|左侧|右侧|上方|下方)',clause):
+            continue
         if phrase and phrase in clean(clause) and not detail_features:return True
         clause_features=_visual_features(clause)
         if not detail_features:continue
-        if 'position' in detail_attributes and 'color' in detail_attributes and not {'position','color'}<=_visual_attributes(clause).keys():continue
-        if any(_visual_attributes(clause).get(k) not in (None,v) for k,v in detail_attributes.items() if k in ('color','position')):continue
+        clause_attributes=_visual_attributes(clause)
+        # A color named by the author is enough to count the color-backed visual cue.
+        # Require position only when the reply itself asserts a position, preventing
+        # a right/left mismatch while still crediting a safe color-only reference.
+        if 'position' in detail_attributes and 'color' in detail_attributes and 'position' in clause_attributes and 'color' not in clause_attributes:continue
+        if any(clause_attributes.get(k) not in (None,v) for k,v in detail_attributes.items() if k in ('color','position')):continue
         shared=detail_features & clause_features
         if phrase and phrase in clean(clause):return True
+        if detail_attributes.get('color') and clause_attributes.get('color') == detail_attributes.get('color') and 'position' not in clause_attributes:
+            return True
         if len(detail_features)==1 and shared:
             return True
         clause_attributes=_visual_attributes(clause)

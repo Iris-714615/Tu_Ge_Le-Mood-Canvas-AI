@@ -2004,6 +2004,67 @@ def story_echoes(story,clauses):
     return [f'「{excerpt}」。我听到了。',f'我想在你说的「{excerpt}」这里停一下。']
 
 
+def _angle_fallback_options(story, clauses, angle):
+    """Give grounded recovery a small, angle-specific voice.
+
+    The safety fallback used to return the same quotation shell for most
+    rejected model drafts. Keep every phrase tied to the author's words, while
+    allowing a feeling, relationship, or choice turn to sound different from an
+    event turn.
+    """
+    if angle == 'feeling':
+        mapping = emotion_clause_map(story)
+        clauses_with_feelings = list(dict.fromkeys(item['clause'] for item in mapping))
+        event_clauses = [clause for clause in clauses if clause not in clauses_with_feelings]
+        event_excerpt = '」、「'.join(event_clauses)
+        if len(clauses_with_feelings) >= 2:
+            first, second = clauses_with_feelings[:2]
+            if event_excerpt:
+                return [
+                    f'你先说「{event_excerpt}」，又说「{first}」和「{second}」。这两种感受，我都按你的话记着。',
+                    f'「{event_excerpt}」把事情说在前面，后面是「{first}」和「{second}」。我先不替它们排先后。',
+                ]
+            return [
+                f'你先说「{first}」，又说「{second}」。这两种感受，我都按你的话记着。',
+                f'「{first}」和「{second}」都在你刚才的话里，我先不替它们排先后。',
+            ]
+        if clauses_with_feelings:
+            feeling = clauses_with_feelings[-1]
+            if event_excerpt:
+                return [
+                    f'你先说「{event_excerpt}」，最后落在「{feeling}」。我先把这份感受按你的原话记着。',
+                    f'从「{event_excerpt}」到「{feeling}」，我先跟着你这句话听，不替你补别的解释。',
+                ]
+            return [
+                f'你说「{feeling}」。我先把这份感受按你的原话记着。',
+                f'这次最清楚的是你说的「{feeling}」，我先跟着这句话听。',
+            ]
+    elif angle == 'relation':
+        people = ('爷爷','奶奶','外公','外婆','爸爸','妈妈','哥哥','姐姐','弟弟','妹妹',
+                  '朋友','同学','同事','室友','邻居','老板','同桌','伴侣','爱人','孩子','女儿','儿子','客户','老师','医生')
+        relation_clause = next((clause for clause in clauses if any(person in clause for person in people)), '')
+        if relation_clause:
+            return [
+                f'你提到「{relation_clause}」。这部分我先按你说的人和关系记着。',
+                f'「{relation_clause}」是这段话里的人与关系，我先不替你加别的解释。',
+            ]
+    elif angle == 'choice':
+        choice_clause = next((clause for clause in clauses if re.search(r'我(?:想|不想|决定|选择|就要)|想(?:留下|保留)|画下来|删掉|留着|放在|不需要|只希望|只想', clause)), '')
+        if choice_clause:
+            return [
+                f'你已经说清楚「{choice_clause}」。我先沿着这个选择听。',
+                f'这次你想留下的是「{choice_clause}」，我按你的说法记着。',
+            ]
+    elif angle == 'future':
+        future_clause = next((clause for clause in clauses if re.search(r'明天|以后|接下来|未来|担心|期待|等着|还会|下一步|将来|之后|回头', clause)), '')
+        if future_clause:
+            return [
+                f'你提到「{future_clause}」。我先记住你说的这一步，不替你往后猜。',
+                f'「{future_clause}」是你现在说到的下一步，我先按原话放在这里。',
+            ]
+    return []
+
+
 def grounded_fallback(q,view,screen):
     """Keep a rejected/failed model turn useful without inventing meaning."""
     story=story_content(getattr(q,'story','') or '')
@@ -2025,7 +2086,9 @@ def grounded_fallback(q,view,screen):
         else:
             options=[f'把两张画放在一起看，{shift}。',f'{shift}。这是两张画里能核对的变化。']
     else:
-        options=story_echoes(story,clauses)
+        options=_angle_fallback_options(story,clauses,angle)
+        if not options:
+            options=story_echoes(story,clauses)
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
     # Rotate equally valid fallback phrasings across turns. This keeps the safe
     # grounded lane warm without making every recovery sound like one macro.
@@ -2241,6 +2304,11 @@ def needs_grounded_recovery(q, out, view=None):
     if out and out.get('confirmation'):
         return True
     if getattr(q, 'replyDepth', 'brief') == 'full' and reply_depth_issues(q, out or {}):
+        return True
+    # Brief mode may stay concise, but it cannot drop a whole independent
+    # clause such as the other person in a relationship story. Recover only
+    # when there are multiple author clauses and the current reply misses one.
+    if len(_coverage_clauses(getattr(q, 'story', '') or '')) >= 2 and signals.get('factCoverage', 0) < 1:
         return True
     if signals.get('factCoverage', 0) <= 0 and signals.get('emotionCoverage', 0) <= 0:
         return True

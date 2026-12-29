@@ -245,6 +245,21 @@ class GroundingContracts(TestCase):
         self.assertIn('门卡今天还回去了',value['letter'])
         self.assertIn('轻松',value['letter'])
 
+    def test_fallback_uses_feeling_angle_without_the_event_shell(self):
+        q=request(story='今天终于忙完了，我很轻松，但也有点舍不得这一天结束。')
+        value=grounded_fallback(q,{'replyAngle':'feeling'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('轻松',value['letter'])
+        self.assertIn('舍不得',value['letter'])
+        self.assertNotIn('我也想把这句和你的',value['letter'])
+
+    def test_fallback_uses_choice_angle_when_author_named_a_choice(self):
+        q=request(story='我想把这一笔留在画里。')
+        value=grounded_fallback(q,{'replyAngle':'choice'},lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('这一笔',value['letter'])
+        self.assertNotIn('我听到了',value['letter'])
+
     def test_event_fallback_varies_by_coexisting_feeling(self):
         first=request(story='门卡今天还回去了，有点失落，还是想回原来的工位看看。')
         first.replyDepth='full'
@@ -797,6 +812,11 @@ class V379EmotionRecoveryContracts(TestCase):
         q=request(story='我觉得挺痛快，又怕妈妈嫌太空。', mode='ask')
         out={'letter':'你说这次画得挺痛快，也提到怕妈妈嫌太空。','next':'哪一部分最想留下？'}
         self.assertFalse(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
+
+    def test_brief_multi_clause_reply_recovers_a_dropped_relationship_fact(self):
+        q=request(story='同事挺生气的，我反倒有一点庆幸今天说清楚了。', mode='ask')
+        out={'letter':'今天这事没拖成模糊状态，确实有点小庆幸。','next':'这份庆幸，最想从哪一个具体瞬间说起？'}
+        self.assertTrue(needs_grounded_recovery(q,out,{'seen':'中央有笔迹。'}))
 
     def test_full_story_with_only_last_clause_requires_recovery(self):
         q=request(story='手铃一直安静地放在抽屉里，今天我终于把它认真画出来了。', mode='ask', replyDepth='full')

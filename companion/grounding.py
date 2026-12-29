@@ -1697,7 +1697,7 @@ def grounded_fallback(q,view,screen):
             ]
         else:
             options=[
-                f'你说「{clauses[0][:30]}」，那件事也许还牵着发生了。我先把这件事情本身记住，不替你补原因。',
+                f'你说「{clauses[0][:30]}」，我先把这件事情本身记住，不替你补原因。',
                 f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，先按你说的顺序放在一起，不把它改成别的故事。',
             ]
     elif angle=='relation' and _angle_story_terms(story,'relation'):

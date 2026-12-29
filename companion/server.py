@@ -57,6 +57,34 @@ async def await_engine(proc):
    await asyncio.sleep(1)
  raise RuntimeError('local startup timeout')
 
+async def warm_engine():
+ # The engine is started with --no-warmup to keep process launch predictable.
+ # Run one tiny local vision request before advertising the companion as ready.
+ try:
+  with io.BytesIO() as out:
+   Image.new('RGB',(64,64),(255,255,255)).save(out,'JPEG',quality=70)
+   encoded=base64.b64encode(out.getvalue()).decode()
+  payload={
+   'messages':[
+    {'role':'system','content':'只返回 JSON，字段 seen，内容写“白色画布”。'},
+    {'role':'user','content':[
+     {'type':'text','text':'这是本地启动预热。只确认你能读取图像。'},
+     {'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+encoded}},
+    ]},
+   ],
+   'max_tokens':12,
+   'temperature':0,
+   'response_format':{'type':'json_object','schema':{'type':'object','properties':{'seen':{'type':'string'}},'required':['seen'],'additionalProperties':False}},
+   'cache_prompt':False,
+  }
+  async with httpx.AsyncClient(timeout=120,trust_env=False) as c:
+   response=await c.post(engine+'/v1/chat/completions',json=payload,headers={'Authorization':'Bearer '+auth_key()})
+   response.raise_for_status()
+  return True
+ except (httpx.HTTPError,ValueError,TypeError,KeyError,OSError):
+  return False
+
+
 async def supervise_engine(app,path):
  # At most one automatic restart every ten minutes. Never stop another process.
  last_attempt=-600.0
@@ -76,8 +104,9 @@ async def supervise_engine(app,path):
    await asyncio.sleep(5)
    app.state.proc=spawn_engine(path)
    await await_engine(app.state.proc)
+   warmed=await warm_engine()
    app.state.ready=True
-   print('Local visual engine is ready again.',flush=True)
+   print('Local visual engine is ready again.' if warmed else 'Local visual engine recovered without warmup.',flush=True)
   except (RuntimeError,OSError):
    if app.state.proc and app.state.proc.poll() is None:app.state.proc.terminate()
    print('Local visual engine recovery failed; drawings remain available.',flush=True)
@@ -93,7 +122,9 @@ async def lifetime(app):
    if not app.state.missing:
     app.state.proc=spawn_engine(path)
     await await_engine(app.state.proc)
+    warmed=await warm_engine()
     app.state.ready=True
+    print('Local visual engine warmed.' if warmed else 'Local visual engine ready without warmup.',flush=True)
     watcher=asyncio.create_task(supervise_engine(app,path))
    yield
   finally:

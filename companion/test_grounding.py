@@ -791,6 +791,14 @@ class V385UnsupportedReasonContracts(TestCase):
         self.assertFalse(unsupported_reason_issue('我一直很舍不得用它，因为怕它旧了。','你一直舍不得用它，因为怕它旧了。'))
 
 
+class V389FallbackAndStartupContracts(TestCase):
+    def test_event_fallback_does_not_add_a_vague_second_story(self):
+        q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。')
+        out=grounded_fallback(q, {'replyAngle':'event'}, lambda _:False)
+        self.assertIsNotNone(out)
+        self.assertNotIn('也许还牵着发生了', out['letter'])
+        self.assertIn('我先把这件事情本身记住', out['letter'])
+
 class V388MeaningOverreachContracts(TestCase):
     def test_rejects_unstated_life_meaning_shell(self):
         story='我终于搬出来独居，晚上不用再担心打扰室友了。'

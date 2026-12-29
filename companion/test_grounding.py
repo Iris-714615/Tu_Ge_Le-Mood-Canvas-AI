@@ -977,6 +977,14 @@ class V385FollowupSpecificityContracts(TestCase):
         q=request(story='头一回画这么简单，觉得挺痛快。',mode='ask')
         question=_choose_followup(q,q.story,{},lambda _:False)
         self.assertEqual(question,'这份痛快，最想让我先听哪一部分？')
+        q=request(story='头一回画这么简单，觉得挺痛快，又怕妈妈会嫌太空。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertEqual(question,'你既说挺痛快，也说怕妈妈会嫌太空，最想让我先听哪一部分？')
+
+    def test_independence_followup_names_the_stated_change(self):
+        q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。',mode='ask')
+        question=_choose_followup(q,q.story,{},lambda _:False)
+        self.assertEqual(question,'你说搬出来独居，也说不用再担心打扰室友了，最想先讲哪一处变化？')
 
     def test_visual_anchor_keeps_the_full_noun(self):
         latest,terms=_followup_anchor('我画的那个小点才是主角。')

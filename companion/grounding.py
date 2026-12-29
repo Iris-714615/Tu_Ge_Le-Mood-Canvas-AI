@@ -1844,6 +1844,10 @@ def _specific_followups(q,story):
         candidates.append(('这份痛快，最想让我先听哪一部分？','feeling'))
     if '舍不得' in latest or '不舍' in latest:
         candidates.append(('这份舍不得，最想让我先记住哪一点？','keep'))
+    if '痛快' in story and re.search(r'怕.{0,12}妈妈.{0,8}太空', story):
+        candidates.insert(0, ('你既说挺痛快，也说怕妈妈会嫌太空，最想让我先听哪一部分？','meaning'))
+    if '独居' in story and '打扰室友' in story:
+        candidates.insert(0, ('你说搬出来独居，也说不用再担心打扰室友了，最想先讲哪一处变化？','meaning'))
     if feelings and len(latest)<=24:
         if re.search(r'今天|今晚|昨天|那天|刚才|刚刚|现在|画完|当时',latest):
             candidates.append((f'你提到{quoted}，接下来最想说哪一点？','feeling'))

@@ -238,6 +238,12 @@ class RecoverySafety(unittest.TestCase):
         self.assertIn('手铃',out['letter'])
         self.assertIn('「它还在」',out['letter'])
 
+    def test_unstated_scene_state_and_importance_are_rejected(self):
+        story='门卡今天还回去了，有点失落，还是想回原来的工位看看。'
+        self.assertTrue(g.unsupported_reason_issue(story,'原来的位置现在空着，没放东西，但你还是想坐一坐。'))
+        q=request('右边这个小点才是主角。',mode='ask')
+        self.assertTrue(g.follow_issues(q,'右边这个小点才是主角，你是在什么时候意识到它的位置如此关键的？',{},safe))
+
     def test_unsupported_emotional_labels_are_rejected(self):
         story='我终于搬出来独居，晚上不用再担心打扰室友了。'
         self.assertTrue(g.unsupported_reason_issue(story,'你终于搬出来了，这事儿挺有分量的。'))

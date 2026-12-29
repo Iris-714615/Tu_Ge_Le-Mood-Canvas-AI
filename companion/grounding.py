@@ -734,6 +734,8 @@ def unsupported_reason_issue(story,text):
     # event into an interpretation. Keep them only when the author used them.
     if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量')):
         return '不要给作者补写未说出的情绪标签或价值判断'
+    if any(term in text and term not in story for term in ('空着','空无一物','没放东西','没有东西','没人等','没有人等','没人坐','没有人坐')):
+        return '不要补写作者没有说明的物件状态或现场结果'
     # Responsibility and exoneration are claims about a relationship, not a warm paraphrase.
     responsibility=re.compile(r'(?:没|没有|并没有|不算|不是|无需|不用).{0,5}(?:责任|错|干系|关你的事|你的事)|(?:跟|和|与)你.{0,5}(?:无关|没关系|没有关系)')
     if responsibility.search(text) and not responsibility.search(story):
@@ -1723,6 +1725,7 @@ def follow_issues(q,text,view,screen):
     if any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
     if q.mode=='ask' and re.search(r'(?:为什么|怎么会|是什么让你|什么(?:使|让)你|(?:哪一部分|哪种具体的|哪种原因|哪种事情|哪种部分)[^，。！？?？]{0,16}(?:让|使).{0,12}(?:你|我).{0,10}(?:舍不得|难过|担心|害怕|开心|孤单|庆幸|失落|紧张|生气|有这种感觉|觉得|感到|这样))',text):return ['不追问作者情绪的原因']
     if q.mode=='ask' and re.search(r'还没说完|还没有被你说完|不愿面对|没说出口|藏在心里|一直压着',text) and not re.search(r'没说完|不愿面对|没说出口|藏在心里|一直压着',q.story):return ['不预设还有没说完的事']
+    if q.mode=='ask' and re.search(r'意识到.{0,14}(?:关键|重要|特别)',text) and not re.search(r'意识到|关键|重要|特别',q.story):return ['不预设作者已经把画面判断为关键或重要']
     # A narrated object or place does not prove lighting, temperature, sound or
     # other scene conditions. Ask about those only when the author named them.
     if q.mode=='ask' and re.search(r'光线|光亮|亮不亮|明暗|阴影|温度|冷不冷|声音|安静不安静',text) and not re.search(r'光线|光亮|明亮|昏暗|很暗|阴影|阳光|灯|窗|夜里|晚上|白天|温度|冷|热|声音|安静|嘈杂',q.story):return ['不能把作者未提到的场景条件当成事实']

@@ -3,6 +3,7 @@ export type QualityNote = { version: string; title: string };
 export const qualityLog: QualityNote[] = [
   { version: "2.303.0", title: "追问不补造场景条件" },
   { version: "2.304.0", title: "不补写未说出的情绪标签" },
+  { version: "2.305.0", title: "不补写现场状态与关键判断" },
   { version: "2.302.0", title: "纠正历史统一识别" },
   { version: "2.301.0", title: "自然纠正句式更完整" },
   { version: "2.300.0", title: "完整故事不再只回最后一句" },

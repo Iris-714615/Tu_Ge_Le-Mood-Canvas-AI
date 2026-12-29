@@ -2064,23 +2064,23 @@ def _angle_fallback_options(story, clauses, angle):
             first, second = clauses_with_feelings[:2]
             if event_excerpt:
                 return [
-                    f'你先说「{event_excerpt}」，又说「{first}」和「{second}」。这两种感受，我都按你的话记着。',
-                    f'「{event_excerpt}」把事情说在前面，后面是「{first}」和「{second}」。我先不替它们排先后。',
+                    f'「{event_excerpt}」，你又说到「{first}」和「{second}」。这两层感受可以同时在这里，我不急着替你分出先后。',
+                    f'你把「{first}」和「{second}」放在同一句里，也把「{event_excerpt}」带了进来。先让这几句话按你的顺序留着。',
                 ]
             return [
-                f'你先说「{first}」，又说「{second}」。这两种感受，我都按你的话记着。',
-                f'「{first}」和「{second}」都在你刚才的话里，我先不替它们排先后。',
+                f'「{first}」和「{second}」同时出现在你刚才的话里，我不急着替你分出先后。',
+                f'你把「{first}」和「{second}」一起说出来了，它们可以并着留在这里。',
             ]
         if clauses_with_feelings:
             feeling = clauses_with_feelings[-1]
             if event_excerpt:
                 return [
-                    f'你先说「{event_excerpt}」，最后落在「{feeling}」。我先把这份感受按你的原话记着。',
-                    f'从「{event_excerpt}」到「{feeling}」，我先跟着你这句话听，不替你补别的解释。',
+                    f'「{event_excerpt}」说完，你落在「{feeling}」上。这份感受先按你说的放在这里。',
+                    f'从「{event_excerpt}」到「{feeling}」，我跟着你这条线走，不替它加原因。',
                 ]
             return [
-                f'你说「{feeling}」。我先把这份感受按你的原话记着。',
-                f'这次最清楚的是你说的「{feeling}」，我先跟着这句话听。',
+                f'「{feeling}」这句已经很清楚了，先让它保持原来的样子。',
+                f'你把「{feeling}」说出来了，这句话先留在这里，不用马上解释。',
             ]
     elif angle == 'relation':
         people = ('爷爷','奶奶','外公','外婆','爸爸','妈妈','哥哥','姐姐','弟弟','妹妹',
@@ -2333,7 +2333,8 @@ def reply_quality_signals(q, out, view=None):
     angle_changed=not previous_angles or previous_angles[-1] != current_angle
     return {
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
-        'emotionCoverage':min(1.0, emotion_hits/max(1,len(terms))),
+        # Include carried feelings in the denominator so a continuation that drops the prior feeling cannot look complete.
+        'emotionCoverage':min(1.0, emotion_hits/max(1,len(required_terms))),
         'emotionEcho':emotion_echo,
         'emotionContinuity':[{'text':term,'mentioned':term in mentioned_terms} for term in continuity],
         'emotionClauseMap':emotion_clause_map(story),

@@ -680,7 +680,6 @@ class VisualDepthContracts(TestCase):
         q=request(correction=True, corrections=['这是拐杖，不是树。'], earlier=[N(reply='按你的话记着。'), N(reply='按你的说法来。')])
         self.assertEqual(repeated_reply_shell_issue(q, '按你的更正，现在是拐杖。'), '')
 
-if __name__=='__main__':main(verbosity=2)
 
 class V359FallbackContracts(TestCase):
     def test_rich_fallback_keeps_event_and_coexisting_feelings(self):
@@ -1058,6 +1057,31 @@ class V419FallbackShellContracts(TestCase):
         self.assertNotIn('我听到了', value['letter'])
 
 
+class V420NaturalFallbackContracts(TestCase):
+    def test_fallback_uses_a_natural_feeling_sentence_after_shell_repetition(self):
+        q=request(
+            story='今天终于忙完了，我很轻松。',
+            earlier=[
+                N(reply='你说的轻松我听到了。', answer='上一轮', question='', corrected=False),
+                N(reply='你提到的期待我听到了。', answer='再上一轮', question='', corrected=False),
+            ],
+        )
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('轻松', value['letter'])
+        self.assertNotIn('我听到了', value['letter'])
+        self.assertNotIn('我先把这份感受按你的原话记着', value['letter'])
+
+    def test_continuity_drop_is_reflected_in_emotion_coverage(self):
+        q=request(
+            story='但我也有点舍不得离开同事。',
+            earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)],
+        )
+        signals=reply_quality_signals(q, {'letter':'你有点舍不得离开同事。'}, {})
+        self.assertEqual(signals['emotionContinuity'], [{'text':'开心','mentioned':False}])
+        self.assertEqual(signals['emotionCoverage'], 0.5)
+
+
 class V418VisualEvidenceMatchContracts(TestCase):
     def test_color_only_author_reference_counts_without_inheriting_position(self):
         detail={'text':'右侧有紫色笔迹','source':'pixelFacts','attributes':{'color':'紫色','position':'右侧'}}
@@ -1086,3 +1110,5 @@ class V417EmotionContinuityContracts(TestCase):
         self.assertIsNotNone(value)
         self.assertIn('开心', value['letter'])
         self.assertIn('舍不得', value['letter'])
+
+if __name__=='__main__':main(verbosity=2)

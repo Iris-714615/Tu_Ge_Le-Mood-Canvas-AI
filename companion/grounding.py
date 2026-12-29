@@ -1520,7 +1520,13 @@ def confirmation(q,view,screen):
                 phrase=re.split(r'而是|其实是|画的是|那是|这是|[,，]是',note)[-1]
                 if name in phrase and len(phrase)<=40:label=re.split(r'[。！？，,]',phrase)[0].replace('我','你')
                 break
-        text=('我记下了：'+label+'。接下来按你确认的名字看这处。' if named_object(story) else '我记得你说的是'+label+'。你刚说：“'+story_content(story)[:75]+'”。')
+        if named_object(story):
+            text='我记下了：'+label+'。接下来按你确认的名字看这处。'
+        elif explicit_emotions(story):
+            terms=explicit_emotion_terms(story,limit=3)
+            text='我记得这是'+label+'。你这次说到'+ '、'.join(terms) +'，我按你的原词记着。'
+        else:
+            text='我记得你说的是'+label+'。这次我按你刚才补充的内容来听。'
         question='关于'+name+'，你此刻最想让我听见的是哪件事？'
     else:
         content=(story_content(story) or story)[:100]
@@ -1557,7 +1563,7 @@ def follow_issues(q,text,view,screen):
             return ['提问聚焦作者点名的主角，不预设其他元素的用意']
         if re.search(r'还记得.{0,12}那一刻|有没有特别|多久没这么|做了什么.{0,12}(?:放松|轻松|自在)|时.{0,12}有没有|你提到的.{0,16}(?:颜色|笔迹|折线|留白)',text) and not re.search(r'记得|那个时候|当时',q.story):return ['不要预设作者记得某个时刻，也不要把像素观察冒充作者原话']
         if text.count('？')+text.count('?')!=1 or not text.endswith(('？','?')) or text[:-1].rstrip().endswith('吗'):return ['只问一个开放问题']
-        if ADVICE.search(text) or re.search(r'哪一个更早|哪个更强|如何在心里|怎么容纳|为什么(?:会|要|想|同时)|对谁说|要不要|是不是|(?:对|是|可以)吗[？?]$|想做(?:点|些)?什么|打算做|怎么(?:缓解|改善|调整|让自己)|来缓解|来改善|给自己安排|第一次意识到|什么时候第一次|第一次.{0,20}(?:是什么|怎么)|还是.{0,15}[？?]$',text):return ['问题应邀请讲述，不能变成建议或预设答案']
+        if ADVICE.search(text) or re.search(r'哪一个更早|哪个更强|如何在心里|怎么容纳|为什么(?:会|要|想|同时)|是因为|承载.{0,12}(?:什么|哪)|特别的?时刻|背后(?:是什么|有)|来源于|真正原因|对谁说|要不要|是不是|(?:对|是|可以)吗[？?]$|想做(?:点|些)?什么|打算做|怎么(?:缓解|改善|调整|让自己)|来缓解|来改善|给自己安排|第一次意识到|什么时候第一次|第一次.{0,20}(?:是什么|怎么)|还是.{0,15}[？?]$',text):return ['问题应邀请讲述，不能变成建议或预设答案']
     elif q.mode=='act':
         if re.search(r'[？?]|鼠标|指针悬停|闭上眼|去找|擦掉|删掉|涂掉|撕掉|必须|一定要|圈出|圈起来|涂上|(?:在|沿着).{0,35}(?:写下|标上|涂上)|添加.{0,12}(?:线|色|圈)|(?:在|沿着).{0,16}(?:画|补|加)(?:一|两)',text):return ['行动应轻量、可选且能在画纸或当前处境完成']
         if re.search(r'画|笔迹|窗外|小点',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',text):return ['不能把画中位置当实际地点']

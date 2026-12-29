@@ -3,7 +3,7 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
 from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
 
@@ -790,6 +790,24 @@ class V385UnsupportedReasonContracts(TestCase):
         self.assertTrue(unsupported_reason_issue('我一直很舍不得用它。','你舍不得用它，总怕动了它就变了。'))
         self.assertFalse(unsupported_reason_issue('我一直很舍不得用它，因为怕它旧了。','你一直舍不得用它，因为怕它旧了。'))
 
+
+class V387FollowupAssumptionContracts(TestCase):
+    def test_rejects_reason_and_special_moment_presupposition(self):
+        q=request(story='我一直很舍不得用它。',mode='ask')
+        issue=follow_issues(q,'你舍不得用它，是因为它承载了什么样的特别时刻？',{},lambda _:False)
+        self.assertTrue(issue)
+
+    def test_confirmation_with_corrections_echoes_emotion_terms_without_full_quote(self):
+        q=request(
+            story='我很开心，也有点担心，还很舍不得用它。',
+            corrections=['蓝色的不是山，是妈妈给我织的围巾。'],
+            mode='ask',
+        )
+        out=confirmation(q,{},lambda _:False)
+        self.assertIsNotNone(out)
+        self.assertTrue(all(term in out['letter'] for term in ('开心','担心','舍不得')))
+        self.assertNotIn('我很开心，也有点担心，还很舍不得用它',out['letter'])
+        self.assertNotIn('承载',out.get('next',''))
 
 class V386EmotionClauseGroundingContracts(TestCase):
     def test_emotion_clause_map_keeps_source_clause_and_order(self):

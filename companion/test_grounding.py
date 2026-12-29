@@ -1141,6 +1141,82 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertNotIn('这处颜色', value['letter'])
 
 
+class V428InterpretationBoundaryContracts(TestCase):
+    def test_rejects_unspoken_contrast_label_after_two_explicit_feelings(self):
+        q=request(story='同事挺生气的，我反倒有一点庆幸今天说清楚了。')
+        out={'letter':'同事生气，你倒有点庆幸今天说清楚了，这事儿确实挺有反差。','next':''}
+        self.assertTrue(any('价值判断' in issue for issue in faults(out, q, lambda _:False, {})))
+
+    def test_keeps_author_word_when_contrast_is_explicit(self):
+        q=request(story='同事挺生气的，我反倒有一点庆幸，反差很明显。')
+        self.assertFalse(unsupported_reason_issue(q.story, '同事挺生气，你有一点庆幸，反差很明显。'))
+
+
+class V427RoleAndDetailContracts(TestCase):
+    def test_added_face_to_face_detail_is_rejected_when_author_only_said_cleared_up(self):
+        q=request(story='同事挺生气的，我反倒有一点庆幸今天说清楚了。')
+        out={'letter':'同事挺生气的，你今天当面说清楚，还有一点庆幸。','next':''}
+        self.assertTrue(any('当面' in issue for issue in faults(out, q, lambda _:False, {})))
+
+    def test_other_person_feeling_and_author_feeling_keep_separate_owners(self):
+        q=request(story='妈妈有点担心，我却特别紧张。')
+        out={'letter':'你有点担心，也特别紧张。','next':''}
+        self.assertTrue(any('其他人物' in issue or '其他人的情绪' in issue for issue in faults(out, q, lambda _:False, {})))
+
+
+class V426NaturalMultiFactContracts(TestCase):
+    def test_event_color_meaning_and_worry_are_joined_without_quote_listing(self):
+        q=request(story='我今天画了一个角落，蓝色是我想留下的安静，但我也有点怕明天又乱起来。')
+        value=grounded_fallback(q, {'replyAngle':'art'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('角落', value['letter'])
+        self.assertIn('蓝色', value['letter'])
+        self.assertIn('安静', value['letter'])
+        self.assertIn('怕', value['letter'])
+        self.assertNotIn('你先说「', value['letter'])
+        self.assertNotIn('最后落在', value['letter'])
+        self.assertFalse(faults(value, q, lambda _:False, {}))
+
+    def test_mild_worry_stays_mild_in_natural_multi_fact_fallback(self):
+        q=request(story='我画了一个角落，蓝色是我想留下的安静，但我也有点怕明天又乱起来。')
+        value=grounded_fallback(q, {'replyAngle':'art'}, lambda _:False)
+        self.assertNotIn('害怕', value['letter'])
+        self.assertIn('有点怕', value['letter'])
+        self.assertLessEqual(value['letter'].count('有点怕'), 1)
+
+
+class V425RelationEmotionContracts(TestCase):
+    def test_relation_clause_does_not_steal_author_feelings_from_heart_continuation(self):
+        story='我把外婆拿过的手铃画进去了，心里有点开心，也有点舍不得。'
+        self.assertEqual(explicit_emotion_terms(story, 9), ['开心', '舍不得'])
+        self.assertEqual(set(explicit_emotions(story)), {'开心', '不舍'})
+
+    def test_relation_fallback_keeps_relationship_and_all_author_feelings(self):
+        q=request(story='我把外婆拿过的手铃画进去了，心里有点开心，也有点舍不得。')
+        value=grounded_fallback(q, {'replyAngle':'relation'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('外婆', value['letter'])
+        self.assertIn('手铃', value['letter'])
+        self.assertIn('开心', value['letter'])
+        self.assertIn('舍不得', value['letter'])
+        self.assertNotIn('我先按你说的人和关系记着', value['letter'])
+        self.assertFalse(faults(value, q, lambda _:False, {}))
+
+    def test_relation_fallback_keeps_author_worry_separate_from_mothers_worry(self):
+        q=request(story='我把妈妈担心的事情画下来了，我有点紧张。')
+        value=grounded_fallback(q, {'replyAngle':'relation'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('妈妈', value['letter'])
+        self.assertIn('紧张', value['letter'])
+
+    def test_relation_reply_quality_counts_quoted_author_phrase_and_following_feelings(self):
+        q=request(story='我把外婆拿过的手铃画进去了，心里有点开心，也有点舍不得。', replyDepth='full')
+        value=grounded_fallback(q, {'replyAngle':'relation'}, lambda _:False)
+        signals=reply_quality_signals(q, value, {})
+        self.assertEqual(signals['emotionCoverage'], 1.0)
+        self.assertEqual([item['text'] for item in signals['emotionEcho']], ['开心', '舍不得'])
+
+
 class V424CorrectionMemoryContracts(TestCase):
     def test_explicit_not_but_is_correction_locks_old_label_across_turns(self):
         q=request(

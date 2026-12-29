@@ -218,7 +218,11 @@ def subject_action_issue(story, text):
     """Keep actions attached to the person who performed them in the author's words."""
     if not re.search(r'(?:爷爷|奶奶|外公|外婆|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|朋友|同学|同事|他|她).{0,12}(?:用过|拿过|戴过|穿过|拄过|留下)', story or ''):
         return ''
-    if re.search(r'你.{0,10}(?:用|拿|戴|穿|拄着|带着)', text):
+    # Quoted author wording is an echo of the source, not a new claim by the reply.
+    # Mask it before checking for a second-person action so grounded fallbacks can
+    # safely retain a short exact phrase without tripping role confusion.
+    unquoted = re.sub(r'[「“"][^」”"]*[」”"]', '', text or '')
+    if re.search(r'你.{0,10}(?:用|拿|戴|穿|拄着|带着)', unquoted):
         return '动作归属不清，不能把他人的经历写成画者做过的事'
     return ''
 
@@ -419,6 +423,15 @@ def emotion_clause_map(story):
     for index,part in enumerate(re.finditer(r'[^，,。；;！？!?\n]+',masked)):
         clause=part.group();original=source[part.start():part.end()].strip()
         negated=_NEGATION.sub(lambda m:' '*len(m[0]),clause)
+        # A relation mentioned in the previous clause must not own a later
+        # first-person feeling. Short Chinese continuations such as
+        # “心里有点开心” omit 我, so make their ownership explicit before
+        # applying the carry-over owner from the prior clause.
+        first_feeling = _FEELING.search(clause)
+        subject_probe = clause[:first_feeling.start()] if first_feeling else clause
+        clause_owner = _subject_at(subject_probe, owner)
+        if re.search(r'^(?:心里|心中|对我来说|对我而言|我这边|我也|我现在|我此刻|我的)', clause):
+            clause_owner = 'self'
         for hit in _FEELING.finditer(negated):
             term=hit[0];prefix=clause[:hit.start()]
             if term=='累' and (prefix.endswith(('积','累','连','拖')) or clause[hit.end():].startswith(('积','计'))):continue
@@ -430,11 +443,11 @@ def emotion_clause_map(story):
             if re.search(r'(?:没|未|不)(?:有|再|觉得|感到|那么|很|太|特别|非常|一点|丝毫|怎么|多么|真的|能|会|需要|用){0,5}$',prefix):continue
             if re.search(r'(?:并非|不是|谈不上|算不上|没有|不)(?:真的|感到|觉得|特别|非常|那么|有点|太|很)?$',prefix):continue
             if re.search(r'(?:怕|担心|担忧|害怕)'+_OTHER+r'(?:可能|会|也许|又|很|再|也){0,4}$',prefix):continue
-            if _subject_at(prefix,owner)!='self':continue
+            if _subject_at(prefix,clause_owner)!='self':continue
             degree=_DEGREE.search(prefix)
             result.append(dict(emotion=_TERM_CATEGORY[term],term=term,clause=original,
                                clauseIndex=index,degree=degree[0] if degree else ''))
-        owner=_subject_at(clause,owner)
+        owner=clause_owner
     return result
 
 
@@ -472,7 +485,23 @@ def continuity_emotion_terms(q, limit=3):
 
 
 def _reply_emotions(text):
-    return emotion_clause_map(re.sub(r'你(?!们)','我',text))
+    # Replies may quote one short author phrase. Parse the surrounding sentence
+    # and the quoted phrase separately so a relation inside the quote cannot
+    # steal ownership of the feeling that follows it.
+    raw = re.sub(r'你(?!们)', '我', str(text or ''))
+    quoted = re.findall(r'[「“"]([^」”"]*)[」”"]', raw)
+    unquoted = re.sub(r'[「“"][^」”"]*[」”"]', '', raw)
+    entries = emotion_clause_map(unquoted)
+    for phrase in quoted:
+        entries.extend(emotion_clause_map(phrase))
+    unique=[]
+    seen=set()
+    for entry in entries:
+        key=(entry.get('emotion'), entry.get('term'), entry.get('degree'))
+        if key in seen: continue
+        seen.add(key)
+        unique.append(entry)
+    return unique
 
 
 def emotion_clause_issue(story,text):
@@ -774,7 +803,7 @@ def unsupported_reason_issue(story,text):
     if any(term in text and term not in story for term in ('事情过去了','的事过去了','没拖着','没再拖','终于放下了','想再留一会儿','翻篇','放下了','走出来了','挺突然','真真切切','没负担的样子','带点忐忑','没让你今天更重','也真实','是真的','很真切')):return '不要补写未说明的结果或愿望'
     # Broad labels such as “自由感” or “这事很有分量” turn a concrete
     # event into an interpretation. Keep them only when the author used them.
-    if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量','郑重','认真','重要','特别')):
+    if any(term in text and term not in story for term in ('自由感','安全感','踏实感','成就感','归属感','满足感','轻松感','挺有分量','很有分量','有分量','郑重','认真','重要','特别','反差','对比','矛盾','复杂')):
         return '不要给作者补写未说出的情绪标签或价值判断'
     # A concrete life change must not be completed with the assistant's
     # approval, moral framing, or a finished-life conclusion. These phrases
@@ -799,6 +828,8 @@ def unsupported_reason_issue(story,text):
         return '不要补写作者没有说出的生活后果或心理状态'
     if any(term in text and term not in story for term in ('电梯','楼道','走廊','门口','赶着走','安静了','安静下来')):
         return '不要补写作者没有说明的环境、声音或动作细节'
+    if any(term in text and term not in story for term in ('当面','面对面','亲口','现场','在场')):
+        return '不要把作者说清楚一件事扩写成当面、现场或亲口发生的细节'
     # Responsibility and exoneration are claims about a relationship, not a warm paraphrase.
     responsibility=re.compile(r'(?:没|没有|并没有|不算|不是|无需|不用).{0,5}(?:责任|错|干系|关你的事|你的事)|(?:跟|和|与)你.{0,5}(?:无关|没关系|没有关系)')
     if responsibility.search(text) and not responsibility.search(story):
@@ -2033,6 +2064,19 @@ def story_echoes(story,clauses):
     if len(clauses)==2 and re.match(r'^我(?!们|的|妈|爸|朋友|同事|家人|孩子)',first) and re.match(r'(?:晚上|早上|现在|后来|以后|今天|明天|这下)?(?:我)?(?:再也)?(?:不用|不必|不需要)(?:再)?',last) and len(clean(story))<=70:
         return [f'你{first[1:]}。我尤其留意到你说的「{last}」。',
                 f'读到「{first}」，我注意到你紧接着写的是「{last}」。']
+    # When an author gives an event, a chosen visual meaning and a feeling,
+    # join them in one author-facing sentence instead of enumerating excerpts.
+    # The wording stays inside the author's own verbs and degree markers.
+    if len(clauses) >= 3 and len(mapping) == 1 and not _OTHER_SUBJECT.search(story) and len(clean(story)) <= 110:
+        feeling_clause = mapping[-1]['clause']
+        meaning_clause = next((item for item in clauses if re.search(r'(?:颜色|蓝色|橙色|红色|绿色|紫色|黄色|黑色|白色|安静|平静|轻松|自在).{0,18}(?:我想|我希望|我想要|我只想|想留下|想保留)', item)), '')
+        event_clause = next((item for item in clauses if item not in (meaning_clause, feeling_clause) and re.search(r'(?:画|添|画了|画出|画进|留下)', item)), '')
+        if meaning_clause and event_clause and feeling_clause:
+            feeling = mapping[-1]['degree'] + mapping[-1]['term']
+            return [
+                f'{_author_clause_to_second_person(event_clause)}。{_author_clause_to_second_person(meaning_clause)}，同时{_author_clause_without_leading_pronoun(feeling_clause)}。这两句放在一起，你想留下的和你担心的都还在。',
+                f'{_author_clause_to_second_person(meaning_clause)}，而你又说{_author_clause_without_leading_pronoun(feeling_clause)}。这句话里的选择和{feeling}，先一起留在这里。',
+            ]
     # When the author gives an event, a concrete consequence and a feeling, keep
     # all three visible in the recovery reply. This is still a quotation-based
     # acknowledgment, so it can add detail without inventing a scene or cause.
@@ -2071,6 +2115,15 @@ def _author_clause_without_leading_pronoun(clause):
     text=re.sub(r'^(?:(?:但|而且|同时|也|又|还)\s*)+', '', text)
     text=re.sub(r'^我(?:也|又|还)?', '', text)
     text=re.sub(r'^(?:也|又|还)', '', text)
+    return text
+
+
+def _author_clause_to_second_person(clause):
+    """Rephrase a first-person clause without adding a new fact or motive."""
+    text=str(clause or '').strip().strip('。！？!?，,')
+    text=re.sub(r'我(?=(?:想|希望|要|也|很|有点|有些|怕|担心|舍不得|开心|难过|紧张|庆幸))', '你', text)
+    if text.startswith('我'):
+        text='你'+text[1:]
     return text
 
 
@@ -2120,6 +2173,15 @@ def _angle_fallback_options(story, clauses, angle):
                   '朋友','同学','同事','室友','邻居','老板','同桌','伴侣','爱人','孩子','女儿','儿子','客户','老师','医生')
         relation_clause = next((clause for clause in clauses if any(person in clause for person in people)), '')
         if relation_clause:
+            feeling_clauses = list(dict.fromkeys(item['clause'] for item in emotion_clause_map(story)))
+            if feeling_clauses:
+                feeling_text = '，'.join(_author_clause_without_leading_pronoun(item) for item in feeling_clauses[:3])
+                feeling_count = len(feeling_clauses)
+                closing = '这些感受都没有被这层关系盖过去。' if feeling_count > 1 else '这份感受没有被这层关系盖过去。'
+                return [
+                    f'你说「{relation_clause}」，也说到{feeling_text}。{closing}',
+                    f'「{relation_clause}」和你说的{feeling_text}放在一起，关系与感受各自留在原来的位置。',
+                ]
             return [
                 f'你提到「{relation_clause}」。这部分我先按你说的人和关系记着。',
                 f'「{relation_clause}」是这段话里的人与关系，我先不替你加别的解释。',

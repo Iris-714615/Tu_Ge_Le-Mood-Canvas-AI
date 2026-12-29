@@ -1681,6 +1681,8 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 
 .invite { margin-top: 20px; padding: 18px; border-radius: 18px; border: 1px solid #d5decb; background: #f0f3e7; }
 .invite p { margin: 5px 0 12px; font-size: 14px; line-height: 1.6; }
+.invite-promises { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.invite-promises li { padding: 4px 8px; border-radius: 999px; background: #fffdf8; color: #35624c; font-size: 12px; }
 .invite button { color: white; background: #235d48; padding: 10px 16px; font-size: 15px; }
 .letter .letter-head { flex-wrap: wrap; }
 

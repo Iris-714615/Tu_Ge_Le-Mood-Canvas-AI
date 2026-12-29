@@ -1,6 +1,11 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.293.0", title: "deeper first story reply and clear first-read value" },
+  { version: "2.292.0", title: "warm local vision before ready" },
+  { version: "2.291.0", title: "block unstated life meaning" },
+  { version: "2.290.0", title: "ground follow-up questions" },
+  { version: "2.289.0", title: "preserve emotion clause order" },
   { version: "2.287.0", title: "show first-read visual evidence" },
   { version: "2.286.0", title: "echo exact author feelings" },
   { version: "2.285.0", title: "preserve author emotion order" },

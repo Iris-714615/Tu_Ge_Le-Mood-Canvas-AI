@@ -40,8 +40,11 @@ type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; mes
 function shouldUseFullReply(text: string, retry: false | "visual" | "voice") {
   if (retry === "visual") return false;
   const compact = text.replace(/\s/g, "");
-  if (compact.length < 18) return false;
-  return compact.length >= 22 || /[，,。！？!?]/.test(text) || /(?:也|却|但|又|后来|现在|同时|反而|而是)/.test(text);
+  if (compact.length < 14) return false;
+  const clauses = text.split(/[，,。！？!?；;]/).map((part) => part.trim()).filter(Boolean);
+  const hasTurn = /(?:也|却|但|又|后来|现在|同时|反而|而是|还|终于|只是)/.test(text);
+  const hasFeeling = /(?:开心|轻松|安心|踏实|担心|害怕|舍不得|失落|难过|生气|期待|疲惫|委屈|庆幸|孤单)/.test(text);
+  return compact.length >= 18 || clauses.length >= 2 || hasTurn || hasFeeling;
 }
 
 type Reply = {

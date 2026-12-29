@@ -1256,6 +1256,9 @@ async def compose(q,view,generate,screen,modes):
                 "时间照原话说，发生在今天不等于特意选了今天；保持动词的双方、否定、程度和先后。保留意思有差别的词，可以只省略次要的事。"
                 "没有说出内心时，不猜对方做事的态度，不猜其他人反应。只想听时可以用一句确认对方愿意说多少，再回到那件具体的事。"
                 "语气像微信聊天，平等、有针对性。可以接住一句话里的转折，也可以把事情和作者亲口说的感受放在一起。说到具体处就停，无需用很正常、很真实、值得来评价对方。")
+            if getattr(q,'replyDepth','brief')=='full':
+                direction=direction.replace('写一句可以直接发给对方的微信。','写两句可以直接发给对方的微信。')
+                direction=direction.replace('最多55字。第一句说清楚就停下来。','控制在30到75字，第一句接住具体事件或变化，第二句接住另一处事实或作者亲口说出的感受。')
             angles=['先看清两处信息各自属于谁，再用自然的次序把它们连起来。','换成更口语的表达，从最具体的事件进入。','把注意力落在作者说到的具体人、物、时间点或变化上；避免只换同义词复述。','简单一些，接住作者说出的事实，不作进一步推测。','认真听完，避免空泛总结。']
             if repeated:direction+=' 对方重复说起一件事时可以接着说，但不得揣测重复的原因；不要复读前一封回信。'
             if not art_discussion and visual_topic(q):direction+=' 这轮在回应作者自己的画法或用意。只有作者提过的画面细节可用于正文，别补写颜色、布局、画外的经历。'
@@ -1696,10 +1699,16 @@ def grounded_fallback(q,view,screen):
                 f'从「{clauses[0][:30]}」到「{clauses[-1][:30]}」，你提到的「{joined}」没有被我略过去。我先按你说的顺序接住。',
             ]
         else:
-            options=[
-                f'你说「{clauses[0][:30]}」，我先把这件事情本身记住，不替你补原因。',
-                f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，先按你说的顺序放在一起，不把它改成别的故事。',
-            ]
+            if getattr(q,'replyDepth','brief')=='full':
+                options=[
+                    f'你说到「{clauses[0][:32]}」，后面又提到「{clauses[-1][:32]}」。这两处我都按你的原话先留着。',
+                    f'「{clauses[0][:32]}」和「{clauses[-1][:32]}」是你这次说出的两处具体内容，我先一起记住，不替它们补上没有说的关系。',
+                ]
+            else:
+                options=[
+                    f'你说「{clauses[0][:30]}」，我先把这件事情本身记住，不替你补原因。',
+                    f'从「{clauses[0][:30]}」到「{clauses[1][:30]}」，先按你说的顺序放在一起，不把它改成别的故事。',
+                ]
     elif angle=='relation' and _angle_story_terms(story,'relation'):
         relation=_angle_story_terms(story,'relation')[0]
         options=[

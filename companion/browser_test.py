@@ -48,7 +48,7 @@ with sync_playwright() as pw:
   else:
    click('看看我的画')
   with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as first:
-   click('邀请本机 AI 读画')
+   click('开始第一次读画')
   assert first.value.status==200,first.value.status
   first_result=first.value.json()
   assert first_result.get('qualitySignals',{}).get('visualDetailCount',0)>=2
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
   p.get_by_text('编辑手记', exact=True).click()
   p.locator('.invite').wait_for(timeout=30000)
   with p.expect_response(lambda r:r.url.endswith('/read') and r.request.method=='POST',timeout=100000) as reopened:
-   p.get_by_text('邀请本机 AI 读画', exact=True).click()
+   p.get_by_text('开始第一次读画', exact=True).click()
   assert reopened.value.status==200,reopened.value.status
   reopened_payload=payloads[-1]
   assert '围巾' in ' '.join(reopened_payload.get('corrections',[]))

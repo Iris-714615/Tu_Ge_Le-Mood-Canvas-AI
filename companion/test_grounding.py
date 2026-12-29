@@ -499,6 +499,25 @@ class V307V320Contracts(TestCase):
         self.assertIn('具体', concrete_ack_issue('我今天画了一只小船。', '听起来你需要被理解。'))
 
 
+class V390DepthAndValueContracts(TestCase):
+    def test_full_fallback_keeps_two_explicit_facts_when_no_feeling_word_exists(self):
+        q=request(story='今天把画挂到新房间，晚上第一次一个人吃饭。', replyDepth='full')
+        value=grounded_fallback(q, {'replyAngle':'event'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('今天把画挂到新房间', value['letter'])
+        self.assertIn('晚上第一次一个人吃饭', value['letter'])
+
+    def test_full_fallback_does_not_invent_relation_between_two_facts(self):
+        q=request(story='今天把画挂到新房间，晚上第一次一个人吃饭。', replyDepth='full')
+        value=grounded_fallback(q, {'replyAngle':'event'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertNotIn('因为', value['letter'])
+        self.assertNotIn('所以', value['letter'])
+
+    def test_feedback_depth_promotes_short_multi_clause_feelings(self):
+        self.assertEqual(feedback_depth_hint(request(story='我很开心，也有点担心。')), 'full')
+
+
 class QualitySignalContracts(TestCase):
     def test_v311_quality_signals_are_bounded(self):
         q=request(story='今天画了小船，也有点期待。', replyDepth='full')

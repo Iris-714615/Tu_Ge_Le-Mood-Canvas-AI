@@ -240,9 +240,9 @@ try {
   await page.getByLabel("私密手记").fill("仅自己可见");
   await page.getByLabel("编辑标题").fill("云和海");
   await click("期待");
-  await button("邀请本机 AI 读画").waitFor();
+  await button("开始第一次读画").waitFor();
   assert.equal(requests,0);
-  await click("邀请本机 AI 读画");
+  await click("开始第一次读画");
   await page.getByText(/本机 AI 暂时不可用/).waitFor();
   assert.equal(requests,1);
   assert.ok(body.image);
@@ -252,7 +252,7 @@ try {
   await click("返回手记");
   assert.equal(await page.getByLabel("私密手记").inputValue(),"仅自己可见");
   await page.getByLabel("同时附上标题、心情和愿望").check();
-  await click("邀请本机 AI 读画");
+  await click("开始第一次读画");
   await page.getByText(/本机 AI 暂时不可用/).waitFor();
   assert.equal(body.title,"云和海");
   assert.equal(body.mood,"期待");

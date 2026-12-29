@@ -1295,10 +1295,13 @@ export function Sketchbook() {
                 <>
                   <Reflection card={card} edit={K} />
                   {canRead && <div className="invite">
-                    <strong>想听听这幅画的回信吗？</strong>
-                    <p>本机服务会收到画面、笔迹摘要和已保留的更正。私密手记始终留在画册里。</p>
+                    <strong>让 AI 先看画面，再听你说的事</strong>
+                    <p>你会先看到可核对的画面细节，再收到一封回应你原话和情绪的短回信。哪里看错了，可以直接纠正。</p>
+                    <ul className="invite-promises" aria-label="AI 读画会做什么">
+                      <li>看见画面</li><li>记住原话</li><li>不替你猜</li>
+                    </ul>
                     <label><input type="checkbox" checked={shareContext} onChange={e => setShareContext(e.target.checked)} /> 同时附上标题、心情和愿望</label>
-                    <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>邀请本机 AI 读画 <ArrowRight /></button>
+                    <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>开始第一次读画 <ArrowRight /></button>
                   </div>}
                 </>
               )

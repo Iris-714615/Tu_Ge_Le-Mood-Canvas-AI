@@ -432,6 +432,64 @@ def explicit_emotion_terms(story, limit=3):
     return list(dict.fromkeys(term for _, term in candidates))[:limit]
 
 
+def emotion_clause_map(story):
+    """Bind each explicitly self-owned feeling to the clause that introduced it.
+
+    The map is intentionally literal. It keeps the author's wording and clause
+    order so later validation can reject a reply that moves one feeling onto a
+    different event or onto another feeling's phrase.
+    """
+    if not story:
+        return []
+    result=[]
+    for index, clause in enumerate(re.split(r'[，,。；;！？!?\n]', story_content(story))):
+        clause=clause.strip()
+        if not clause:
+            continue
+        owned=explicit_emotions(clause)
+        for emotion in owned:
+            term=next((item for item in sorted(EMOTIONS[emotion], key=len, reverse=True) if item in clause), emotion)
+            result.append({'emotion':emotion,'term':term,'clause':clause,'clauseIndex':index})
+    return result
+
+
+def emotion_clause_issue(story,text):
+    """Reject moved or fused feelings when the author gave them separate places.
+
+    A response may mention several feelings together. It must preserve their
+    source order and must not describe one feeling as the cause, residue or
+    content of another when the author did not make that connection.
+    """
+    mapping=emotion_clause_map(story)
+    if len(mapping)<2 or not text:
+        return ''
+    source_order=[]
+    for item in mapping:
+        if item['emotion'] not in source_order:
+            source_order.append(item['emotion'])
+    positions=[]
+    for item in mapping:
+        matches=[m.start() for m in re.finditer(re.escape(item['term']), text)]
+        if matches:
+            positions.append((matches[0], item['emotion']))
+    if len(positions)>=2:
+        actual=[emotion for _,emotion in sorted(positions)]
+        expected=[emotion for emotion in source_order if emotion in actual]
+        if actual!=expected:
+            return '保留作者情绪在原话中的先后顺序，不要把后一种感受挪到前一句'
+    different_clause_pairs=[]
+    for left in mapping:
+        for right in mapping:
+            if left['emotion']==right['emotion'] or left['clauseIndex']==right['clauseIndex']:
+                continue
+            different_clause_pairs.append((left['term'],right['term']))
+    relation=r'(?:带着|留下了|留下|变成|变得|透出|藏着|其实是|就是|意味着|说明|因为|所以|来源于|背后是|变成了)'
+    for left,right in different_clause_pairs:
+        if re.search(re.escape(left)+r'.{0,14}'+relation+r'.{0,14}'+re.escape(right),text):
+            return '不要把不同分句里的情绪互相解释或建立未经说明的因果'
+    return ''
+
+
 def emotion_owner_error(q,text):
     """Catch explicit transfer of a different person's emotion to the author."""
     self_feelings=set(explicit_emotions(q.story))
@@ -645,6 +703,15 @@ def invented_detail(story,letter):
     return any(re.search(pattern,letter) and not re.search(pattern,story) for pattern in UNSAID_DETAILS)
 
 
+def unsupported_reason_issue(story,text):
+    """Reject a concrete motive added to an author's unstated reluctance."""
+    if not story or not text:return ''
+    motive=re.compile(r'(?:舍不得|不舍得|不想用|不愿用|想留着).{0,12}(?:因为|怕|担心|顾虑).{0,18}(?:旧|坏|弄脏|用坏|丢|消失|损坏|动了.{0,8}变)')
+    if motive.search(text) and not motive.search(story):
+        return '不要替作者补写舍不得或不使用背后的具体原因'
+    return ''
+
+
 # An author's worry about another person's possible response does not establish
 # that the response happened. Keep the uncertainty instead of rendering a
 # concrete facial expression, verdict, or action as fact.
@@ -686,6 +753,8 @@ def faults(out,q,screen,view=None):
     if q.story and invented_detail(q.story,text):errors.append('删掉作者没说的经历、身体反应或程度，只保留确切事实')
     other_reaction=other_reaction_issue(q.story,text)
     if other_reaction:errors.append(other_reaction)
+    unsupported_reason=unsupported_reason_issue(q.story,text)
+    if unsupported_reason:errors.append(unsupported_reason)
     if screen(out) or len(clean(out['letter']))<9:errors.append('正文过短或越界')
     if q.story and sum(bool(clean(x)) for x in re.split(r'[。！？]',out['letter']))>1 and len(clean(out['letter']))>95:errors.append('多句回信需控制在95字内，每句都对应作者明确的信息')
     if q.story and repeated_opening(out['letter'],[*q.avoid,*[t.reply for t in q.earlier if clean(t.answer)==clean(q.story)]]):errors.append('前一句与之前回复使用同样的开头；换一种自然切入')
@@ -722,7 +791,7 @@ def faults(out,q,screen,view=None):
     if q.mode=='ask' and (not out['next'] or text.count('？')+text.count('?')!=1 or re.search(r'对吗|是不是|不觉得吗|还是[^？]+吗',out['next'])):errors.append('末尾只给一个开放问题')
     if q.mode=='act' and (not out['next'] or re.search('[?？]',text) or re.search(r'闭上眼|动了位置|把.{1,8}挪|去找|擦掉|删掉|涂掉|撕掉',out['next'])):errors.append('给出一个很小的画者自己能做的动作')
     if q.mode=='act' and re.search(r'画|笔迹|小点|窗外',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',out['next']):errors.append('作品中的位置不是现实中的地点，小行动应在画纸上完成')
-    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), repeated_reply_shell_issue(q,out['letter']), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
+    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), emotion_clause_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), repeated_reply_shell_issue(q,out['letter']), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
         if issue: errors.append(issue)
     return list(dict.fromkeys(errors))
 
@@ -1160,7 +1229,11 @@ async def compose(q,view,generate,screen,modes):
         context.append('画者先前亲口说：'+t.answer)
     # Never feed prior model replies back as factual context. Dedupe them locally.
     if any(t.reply for t in q.earlier) or q.avoid:context.append('有过回复，请从当前作者确认的细节里找一个不同切入点。')
-    if explicit_emotions(q.story):context.append('以上作者明确表达的情绪：'+'、'.join(explicit_emotions(q.story))+'。正文都要回应。')
+    if explicit_emotions(q.story):
+        context.append('以上作者明确表达的情绪：'+'、'.join(explicit_emotions(q.story))+'。正文都要回应。')
+        emotion_map=emotion_clause_map(q.story)
+        if emotion_map:
+            context.append('情绪和原话分句的对应关系（保持各自归属和先后，不要互相解释）：'+json.dumps(emotion_map,ensure_ascii=False))
     context.append('最新消息：'+(q.story or '我没有讲画的背景，只想请你一起看画，并告诉我一处具体发现。'))
     if q.story and getattr(q,'replyDepth','brief')=='full' and story_anchors(q.story):context.append('请在正文逐字保留以下词，谁的情绪就放在谁身边：'+'、'.join(story_anchors(q.story)))
     guide=grounded_reflection(q,screen) if q.story and getattr(q,'replyDepth','brief')=='full' else None
@@ -1491,6 +1564,94 @@ def follow_issues(q,text,view,screen):
     return []
 
 
+def _followup_anchor(story):
+    """Return the newest author clause and stable words for a grounded question."""
+    clauses=[part.strip() for part in re.split(r'[，,。！？；;\n]',story_content(story or '')) if len(clean(part))>=2]
+    latest=clauses[-1] if clauses else story_content(story or '')
+    terms=_clause_coverage_terms(latest)
+    terms.extend(re.findall(r'(?:室友|邻居|老板|同桌|伴侣|爱人|孩子|女儿|儿子|客户|老师|医生)',latest))
+    terms.extend(re.findall(r'(?:小点|圆点|点|主角|笔迹|线条|折线|留白|色块|橙色|蓝色|绿色|紫色|红色|墨绿)',latest))
+    # Keep explicit names, objects and feelings. Remove tiny fallback fragments when a
+    # meaningful noun or feeling is present so the question remains easy to answer.
+    stable=[term for term in terms if len(clean(term))>=2]
+    return latest[:36],list(dict.fromkeys(stable))[:4]
+
+
+def _followup_kind(text):
+    text=text or ''
+    if re.search(r'哪一处|哪个细节|哪一个细节|画里|看得更清楚',text):return 'detail'
+    if re.search(r'感受|心情|舍不得|开心|担心|害怕|在意',text):return 'feeling'
+    if re.search(r'明白|听见|说完|说清楚',text):return 'meaning'
+    if re.search(r'留下|留住|保留',text):return 'keep'
+    return 'open'
+
+
+def _specific_followups(q,story):
+    """Build materially different questions around the newest author anchor.
+
+    The candidates deliberately quote a short, user-verifiable clause. This gives
+    the next turn a concrete handhold without turning a visual guess into a fact.
+    """
+    latest,terms=_followup_anchor(story)
+    feelings=[term for term in explicit_emotion_terms(latest,limit=3)]
+    people={'爷爷','奶奶','外公','外婆','爸爸','妈妈','哥哥','姐姐','弟弟','妹妹','朋友','同学','同事','室友','邻居','老板','同桌','伴侣','爱人','孩子','女儿','儿子','客户','老师','医生'}
+    relation_people=[term for term in terms if term in people and re.search(r'(?:打扰|离开|想起|想念|等|送|拿过|用过|陪|见到|告诉|提到).{0,8}'+re.escape(term),latest)]
+    objects=[term for term in terms if term not in feelings and term not in people and term not in ('今天','昨天','明天','后来','现在','刚才')]
+    quoted=f'「{latest}」'
+    candidates=[]
+    if relation_people:
+        person=relation_people[-1]
+        candidates.append((f'你提到「{person}」，这件事里哪一部分最想让我先听见？','meaning'))
+    if objects:
+        visual_objects=[term for term in objects if term in ('小点','圆点','点','笔迹','线条','折线','留白','色块')]
+        obj=(visual_objects[0] if visual_objects else objects[-1])
+        candidates.extend([
+            (f'你提到「{obj}」，哪一个具体细节最想让我先留意？','detail'),
+            (f'关于{quoted}，你想让我把哪一处看得更清楚？','detail'),
+        ])
+    if feelings:
+        feeling=feelings[-1]
+        candidates.extend([
+            (f'你说到「{feeling}」，这份感受具体落在哪件事上？','feeling'),
+            (f'关于{quoted}，你最想让我先听见哪一部分？','meaning'),
+        ])
+    candidates.extend([
+        (f'你刚说{quoted}，其中哪一部分还没有被你说完？','open'),
+        (f'说到{quoted}，你最想让我先记住哪一点？','keep'),
+        (f'关于{quoted}，此刻最想留下的是哪句话？','keep'),
+    ])
+    return candidates
+
+
+def _choose_followup(q,story,view,screen):
+    """Choose an unused, latest-anchor question for ask mode."""
+    previous=[getattr(turn,'question','') for turn in getattr(q,'earlier',[]) if getattr(turn,'question','')]
+    used={_followup_kind(item) for item in previous}
+    candidates=_specific_followups(q,story)
+    # Prefer a new rhetorical lane, then preserve the candidate order that keeps the
+    # latest fact or feeling closest to the user's words.
+    ordered=sorted(enumerate(candidates),key=lambda item:(item[1][1] in used,item[0]))
+    for _,(candidate,_) in ordered:
+        if not follow_issues(q,candidate,view,screen):
+            return candidate
+    return ''
+
+
+def followup_should_rotate(q,text):
+    """Flag a technically valid question that still sounds generic or stale."""
+    text=text or ''
+    if not text:return True
+    previous=[getattr(turn,'question','') for turn in getattr(q,'earlier',[]) if getattr(turn,'question','')]
+    if any(similar(text,old) for old in previous if old):return True
+    if re.search(r'还有什么细节是你特别想让我理解|其中哪一点最想让我听见|你希望我再留意画里的哪一处|这幅画里还有哪处细节是你特别想说的',text):return True
+    latest,terms=_followup_anchor(getattr(q,'story','') or '')
+    stable=[term for term in terms if len(clean(term))>=2 and term not in ('今天','昨天','明天','后来','现在','刚才')]
+    # If a question has no trace of the newest concrete noun or feeling, it is
+    # probably still carrying a previous turn's topic.
+    if stable and not any(term in text for term in stable):return True
+    return False
+
+
 def grounded_fallback(q,view,screen):
     """Keep a rejected/failed model turn useful without inventing meaning."""
     story=story_content(getattr(q,'story','') or '')
@@ -1552,13 +1713,23 @@ def grounded_fallback(q,view,screen):
         ]
     elif feelings:
         joined='、'.join(feelings)
-        if len(clauses)>=2:
+        emotion_map=emotion_clause_map(story)
+        if len(emotion_map)>=2:
+            ordered_terms=[item['term'] for item in emotion_map]
+            event=next((part for part in clauses if not any(term in part for term in ordered_terms)), '')
+            event_prefix=(f'你先说到「{event[:18]}」，' if event else '')
+            if len(ordered_terms)==2:
+                ordered_echo=f'{event_prefix}随后提到「{ordered_terms[0]}」，接着又是「{ordered_terms[1]}」。我按这个顺序记住，不替你补原因。'
+            else:
+                ordered_echo=f'{event_prefix}随后提到「{ordered_terms[0]}」，接着是「{ordered_terms[1]}」，最后又说「{ordered_terms[-1]}」。我按这个顺序记住，不替你补原因。'
+            options=[ordered_echo,
+                     f'你说出的「{joined}」我都留着，先后顺序也按你的原话来。']
+        elif len(clauses)>=2:
             first=clauses[0][:30]
             tail=clauses[-1][:30]
-            second=feelings[1] if len(feelings)>1 else feelings[0]
             options=[
-                f'你说到「{first}」，那份{feelings[0]}我听见了。后面又说「{tail}」，{second}也没有被我漏掉。',
-                f'「{first}」带着你说的{feelings[0]}，而「{tail}」又留下了{second}。我先把这两处都按你的话留着。',
+                f'你说到「{first}」，那份{feelings[0]}我听见了。后面又说「{tail}」，我也没有漏掉。',
+                f'你提到的「{joined}」我都先留在这里，不替你补上没有说的原因。',
             ]
         else:
             options=[
@@ -1577,21 +1748,12 @@ def grounded_fallback(q,view,screen):
         offset=(len(prior) + len(getattr(q,'avoid',[]) or []) + len(corrections(q))) % len(options)
         options=options[offset:] + options[:offset]
     for text in options:
-        if not screen({'letter':text}) and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old):
+        if (not screen({'letter':text})
+                and not emotion_clause_issue(story,text)
+                and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old)):
             followup=''
             if q.mode=='ask':
-                parts=[part.strip() for part in re.split(r'[，。！？,!?]',story) if len(clean(part))>=2]
-                follow_anchor=(parts[-1] if parts else anchor)[:30]
-                choices=[]
-                if author_focus(story):
-                    choices.extend(['这一处还有什么是我没看出来的？','这一处还有哪个细节是你想让我留意的？'])
-                if follow_anchor:
-                    choices.extend([
-                        f'说到「{follow_anchor}」，还有什么细节是你特别想让我理解的？',
-                        f'你刚提到「{follow_anchor}」，其中哪一点最想让我听见？',
-                    ])
-                choices.extend(['你希望我再留意画里的哪一处？','这幅画里还有哪处细节是你特别想说的？'])
-                followup=next((candidate for candidate in choices if not follow_issues(q,candidate,view,screen)),'')
+                followup=_choose_followup(q,story,view,screen)
             elif q.mode=='act':
                 choices=['如果你愿意，可以给今天这幅画写下一个最想记住的词。','可以指一下画里此刻最想保留的一处。']
                 followup=next((candidate for candidate in choices if not follow_issues(q,candidate,view,screen)),'')
@@ -1709,20 +1871,23 @@ async def compose_conversation(q,view,generate,screen,modes):
             text=normalize({'letter':first['letter'],'next':raw.get('next','')},q)['next']
             problems=follow_issues(q,text,view,screen)
             if not problems:
+                preferred=_choose_followup(q,q.story,view,screen) if q.mode=='ask' else ''
+                rotated=bool(preferred and followup_should_rotate(q,text))
+                if rotated:
+                    text=preferred
                 verdict=await generate(audit,pack({**context,'回应方式':modes[q.mode],'待核查内容':text}),AUDIT_FIELDS,.02)
                 if verdict.get('verdict','').lower()=='pass' and verdict.get('issue','').strip() in ('','无','none','无问题','无误读'):
-                    return {**first,'next':text,'followupFallback':False}
+                    return {**first,'next':text,'followupFallback':rotated}
             context['上一稿需要修正']='；'.join(problems) or '去掉未经证实的假定，回到作者原话。'
         except (ValueError,TypeError,KeyError,IndexError,AttributeError):continue
     # Preserve the independently validated letter and make the support prompt transparent.
     parts=[part.strip() for part in re.split(r'[，。！？,!?]',story_content(q.story)) if len(part.strip())>=2]
     anchor=(parts[-1] if parts else '')[:30]
-    if q.mode=='ask' and author_focus(q.story):
-        choices=['这一处还有什么是我没看出来的？','这一处还有哪个细节是你想让我留意的？']
-    elif q.mode=='ask':
-        choices=([f'说到「{anchor}」，还有什么细节是你特别想让我理解的？',f'你刚提到「{anchor}」，其中哪一点最想让我听见？'] if anchor else [])+['你希望我再留意画里的哪一处？','这幅画里还有哪处细节是你特别想说的？']
-    else:choices=['如果你愿意，可以给今天这幅画写下一个最想记住的词。','可以指一下画里此刻最想保留的一处。']
-    text=next((t for t in choices if not follow_issues(q,t,view,screen)),'')
+    if q.mode=='ask':
+        text=_choose_followup(q,story_content(q.story),view,screen)
+    else:
+        choices=['如果你愿意，可以给今天这幅画写下一个最想记住的词。','可以指一下画里此刻最想保留的一处。']
+        text=next((t for t in choices if not follow_issues(q,t,view,screen)),'')
     if not text:return {**first,'next':'','followupFallback':True,'followupUnavailable':True}
     return {**first,'next':text,'followupFallback':True}
 
@@ -1764,6 +1929,8 @@ def reply_quality_signals(q, out, view=None):
         'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(feelings))),
         'emotionEcho':emotion_echo,
+        'emotionClauseMap':emotion_clause_map(story),
+        'emotionClauseIssue':emotion_clause_issue(story,text),
         'visualGrounded':visual,
         'evidenceMode':evidence_mode,
         'angleChanged':angle_changed,

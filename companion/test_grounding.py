@@ -3,8 +3,9 @@ from types import SimpleNamespace as N
 from io import BytesIO
 import base64
 from PIL import Image,ImageDraw
-from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
+from grounding import explicit_emotions,explicit_emotion_terms,object_name,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
+from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
 
 def request(**kwargs):
     return N(**dict({'story':'','earlier':[],'correction':False,'corrections':[],'avoid':[],'mode':'listen','feedback':'','first':'','focus':None,'image':''},**kwargs))
@@ -781,3 +782,83 @@ class V382EmotionOrderContracts(TestCase):
         self.assertIsNotNone(out)
         for term in ('开心','担心','舍不得'):
             self.assertIn(term, out['letter'])
+
+
+class V385UnsupportedReasonContracts(TestCase):
+    def test_rejects_unspoken_reason_for_reluctance(self):
+        self.assertTrue(unsupported_reason_issue('我一直很舍不得用它。','你一直舍不得用它，怕它旧了。'))
+        self.assertTrue(unsupported_reason_issue('我一直很舍不得用它。','你舍不得用它，总怕动了它就变了。'))
+        self.assertFalse(unsupported_reason_issue('我一直很舍不得用它，因为怕它旧了。','你一直舍不得用它，因为怕它旧了。'))
+
+
+class V386EmotionClauseGroundingContracts(TestCase):
+    def test_emotion_clause_map_keeps_source_clause_and_order(self):
+        story='我很开心，也有点担心，还很舍不得用它。'
+        mapping=emotion_clause_map(story)
+        self.assertEqual([item['term'] for item in mapping], ['开心','担心','舍不得'])
+        self.assertEqual([item['clause'] for item in mapping], ['我很开心','也有点担心','还很舍不得用它'])
+
+    def test_rejects_moving_later_worry_onto_reluctance_clause(self):
+        story='我很开心，也有点担心，还很舍不得用它。'
+        reply='「我很开心」带着你说的开心，而「还很舍不得用它」又留下了担心。'
+        self.assertTrue(emotion_clause_issue(story, reply))
+
+    def test_rejects_emotion_order_inversion(self):
+        story='我很开心，也有点担心，还很舍不得用它。'
+        self.assertTrue(emotion_clause_issue(story, '你提到开心，也说舍不得用它，最后才说担心。'))
+
+    def test_allows_neutral_ordered_echo_without_causal_link(self):
+        story='我很开心，也有点担心，还很舍不得用它。'
+        self.assertFalse(emotion_clause_issue(story, '你说到开心，也提到担心和舍不得用它。'))
+
+class V385FollowupSpecificityContracts(TestCase):
+    def test_followup_uses_latest_clause_and_rotates_question_lane(self):
+        q=request(
+            story='我终于交完了拖了很久的报告，松了一口气，也担心明天的反馈。',
+            mode='ask',
+            earlier=[N(question='你希望我再留意画里的哪一处？',answer='上一轮',reply='',corrected=False)],
+        )
+        latest,terms=_followup_anchor(q.story)
+        self.assertIn('担心明天的反馈',latest)
+        self.assertIn('担心',terms)
+        question=_choose_followup(q,q.story,{'replyAngle':'feeling'},lambda _:False)
+        self.assertTrue(question.endswith('？'))
+        self.assertIn('担心',question)
+        self.assertNotEqual(_followup_kind(question),'detail')
+        self.assertNotIn('你希望我再留意画里的哪一处',question)
+
+    def test_followup_does_not_reuse_same_shell_when_new_fact_arrives(self):
+        first=request(story='这不是杯子，是外婆拿过的手铃。',mode='ask')
+        first_question=_choose_followup(first,first.story,{'replyAngle':'correction'},lambda _:False)
+        second=request(
+            story='它一直让我想起外婆，我还有点舍不得。',
+            mode='ask',
+            earlier=[N(question=first_question,answer=first.story,reply=first_question,corrected=False)],
+            corrections=['这不是杯子，是外婆拿过的手铃。'],
+        )
+        second_question=_choose_followup(second,second.story,{'replyAngle':'feeling'},lambda _:False)
+        self.assertTrue(second_question)
+        self.assertNotEqual(_followup_kind(first_question),_followup_kind(second_question))
+        self.assertIn('舍不得',second_question)
+        self.assertNotIn('杯子',second_question)
+        self.assertFalse(any(similar(second_question,old) for old in (first_question,)))
+
+
+
+    def test_followup_does_not_reduce_a_two_feeling_story_to_a_person(self):
+        q=request(story='头一回画这么简单，觉得挺痛快，又怕妈妈会嫌太空。',mode='ask')
+        question=_choose_followup(q,q.story,{'replyAngle':'feeling'},lambda _:False)
+        self.assertIn('怕',question)
+        self.assertNotIn('你提到「妈妈」',question)
+
+    def test_specific_candidates_keep_newest_author_words(self):
+        candidates=_specific_followups(request(story='妈妈送我的围巾让我安心。').story,'妈妈送我的围巾让我安心。')
+        self.assertTrue(candidates)
+        self.assertTrue(any('围巾' in text or '安心' in text for text,_ in candidates))
+        self.assertTrue(all(text.endswith('？') for text,_ in candidates))
+
+    def test_visual_anchor_keeps_the_full_noun(self):
+        latest,terms=_followup_anchor('我画的那个小点才是主角。')
+        self.assertIn('小点',terms)
+        question=_choose_followup(request(story='我画的那个小点才是主角。',mode='ask'),'我画的那个小点才是主角。',{'replyAngle':'art'},lambda _:False)
+        self.assertIn('小点',question)

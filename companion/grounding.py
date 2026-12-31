@@ -877,6 +877,7 @@ def faults(out,q,screen,view=None):
     if q.story and any(term in text and term not in q.story for term in ('毕竟','之所以','你可能也想','你大概也想','你内心其实','仪式感','你潜意识','你一定是','你在羡慕','都写在脸上','写在了脸上','藏在心底','未完成的重量','都写在了眼里')):errors.append('只说作者给出的感受，不猜测缘由、愿望或象征')
     if q.story and re.search(r'画成|画作|画了|画在|画里',q.story) and re.search(r'也?是.{0,14}的(?:结局|象征|缩影|写照|化身|隐喻)|象征着|心里的投影|命运的|藏着你',text) and not re.search(r'结局|象征|缩影|写照|化身|隐喻|投影|命运|藏着',q.story):errors.append('只回应画者亲口说的画法和感受，不替作品解释象征')
     if q.story and re.search(r'你说自己却', out['letter']):errors.append('多人情绪句不要使用生硬的“你说自己却”承接')
+    if q.story and re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', out['letter']):errors.append('双重情绪不要套用“唯一答案”式安慰模板')
     # Catch both the known visual-metaphor shells and open-ended variants such as
     # “像画中颜色刚落笔的温柔”. A visual fact may be described literally, but
     # its aesthetic or emotional interpretation needs the author's own wording.
@@ -2147,7 +2148,7 @@ def _angle_fallback_options(story, clauses, angle):
             # author's thread. It keeps the original feeling words and avoids
             # the repeated quote-and-receipt shell used by older recoveries.
             natural = [
-                f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。两种感受一起在。',
+                f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。这两种感受我都听见了。',
                 f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。这两种感受没有互相盖过去。',
             ]
             if event_excerpt:
@@ -2466,6 +2467,7 @@ def hard_grounding_fault(q, out):
     text=str(out.get('letter', ''))
     return bool(
         re.search(r'你说自己却', text)
+        or re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', text)
         or emotion_owner_error(q, text)
         or emotion_clause_issue(getattr(q, 'story', '') or '', text)
     )

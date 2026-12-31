@@ -1155,6 +1155,15 @@ class V431HardGroundingRecoveryContracts(TestCase):
         self.assertTrue(needs_grounded_recovery(q, out, {}))
 
 
+    def test_unique_answer_shell_triggers_recovery(self):
+        q=request(story='我今天有点轻松，也有点舍不得。', replyDepth='full')
+        out={'letter':'有点轻松和有点舍不得都在，你不用挑一个当作唯一的答案。','next':''}
+        self.assertTrue(hard_grounding_fault(q, out))
+        self.assertTrue(needs_grounded_recovery(q, out, {}))
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIn('听见了', value['letter'])
+
+
 class V430MultiPersonNaturalnessContracts(TestCase):
     def test_model_style_you_said_yourself_but_is_rejected(self):
         q=request(story='妈妈有点担心，我却特别紧张。')

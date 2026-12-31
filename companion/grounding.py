@@ -2390,8 +2390,10 @@ def visual_observation_reply(q,view):
         return {'letter':'目前能核对到的还是同一处。','next':'','visualNote':True,'noNewVisualEvidence':True}
     detail_items=fresh or visual_detail_inventory(view)
     detail_choices=[item['text'].rstrip('。') for item in detail_items]
-    if not detail_items and not any(view.get(key) for key in ('pixelFacts','composition','shift','seen')):
-        return {'letter':'这次我还看不清具体的笔迹。你可以指一下想让我看的地方。','next':'','visualNote':True,'noNewVisualEvidence':True}
+    evidence_text=' '.join(str(view.get(key,'') or '') for key in ('pixelFacts','composition','shift','seen'))
+    uncertain=bool(re.search(r'暂时无法确认|暂无(?:可确认|可靠)|看不清|无法确认', evidence_text))
+    if uncertain or not detail_items and not any(view.get(key) for key in ('pixelFacts','composition','shift','seen')):
+        return {'letter':'这次我还看不清具体的笔迹。你可以指一下想让我看的地方。','next':'','visualNote':True,'noNewVisualEvidence':True,'visualConfidence':'low'}
     if not prior_observation and q.focus and view.get('seen'):detail_choices.append(str(view['seen']).rstrip('。'))
     if not prior_observation and view.get('shift') and not q.focus:
         change=str(view['shift']).rstrip('。')
@@ -2422,6 +2424,17 @@ def visual_observation_reply(q,view):
     for text in unique:
         if text:
             return {'letter':text.rstrip('。')+'。','next':'','visualNote':True}
+    # When every measured detail has already appeared, keep the reply useful and
+    # honest instead of falling through to a generic clarification shell.
+    if detail_items and blocked:
+        honest_options=[
+            '我又核对了一遍，暂时没有比刚才更可靠的新细节。',
+            '这次看到的还是刚才那几处，我不把重复内容说成新发现。',
+        ]
+        for text in honest_options:
+            if not any(similar(text,older) for older in blocked if older):
+                return {'letter':text,'next':'','visualNote':True,'noNewVisualEvidence':True,'visualConfidence':'stable'}
+        return {'letter':'目前能确认的还是同一处。','next':'','visualNote':True,'noNewVisualEvidence':True,'visualConfidence':'stable'}
     return None
 
 

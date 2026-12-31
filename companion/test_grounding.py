@@ -781,6 +781,21 @@ class V378VisualObservationDepthContracts(TestCase):
         self.assertIn('右上方',out['letter'])
         self.assertGreaterEqual(out.get('visualDetailCount',0),2)
 
+    def test_visual_only_uncertainty_is_admitted_without_raw_placeholder(self):
+        q=request(story='', mode='listen')
+        out=visual_observation_reply(q, {'pixelFacts':'暂时无法确认画面的细节。','observationBasis':'pixels'})
+        self.assertTrue(out['noNewVisualEvidence'])
+        self.assertEqual(out['visualConfidence'],'low')
+        self.assertIn('看不清',out['letter'])
+        self.assertNotIn('暂时无法确认画面的细节',out['letter'])
+
+    def test_visual_only_repeated_details_return_honest_no_new_reply(self):
+        q=request(story='', mode='listen', earlier=[N(reply='中央有蓝色线条。', answer='')])
+        out=visual_observation_reply(q, {'pixelFacts':'中央有蓝色线条。','observationBasis':'pixels'})
+        self.assertTrue(out['noNewVisualEvidence'])
+        self.assertEqual(out['visualConfidence'],'stable')
+        self.assertTrue('没有比刚才更可靠的新细节' in out['letter'] or '重复内容' in out['letter'])
+
     def test_visual_rotation_still_prefers_new_details(self):
         q=request(story='', mode='listen', priorObservation='中央有黑色弧线。')
         view={

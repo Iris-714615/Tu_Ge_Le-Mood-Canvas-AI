@@ -1203,6 +1203,13 @@ class V431HardGroundingRecoveryContracts(TestCase):
         text='你今天画的那个角落，蓝色确实留住了安静。但怕明天又乱起来。'
         self.assertTrue(author_wish_completion_issue(story, text))
         self.assertTrue(hard_grounding_fault(request(story=story), {'letter':text,'next':''}))
+
+    def test_author_marked_focus_is_a_hard_priority_fault(self):
+        story='右边这个小点才是主角。'
+        text='右侧的橙色笔迹最显眼。'
+        self.assertTrue(hard_grounding_fault(request(story=story), {'letter':text,'next':''}))
+        value=grounded_fallback(request(story=story,mode='ask'), {'replyAngle':'art'}, lambda _:False)
+        self.assertIn('小点才是主角', value['letter'])
 class V430MultiPersonNaturalnessContracts(TestCase):
     def test_model_style_you_said_yourself_but_is_rejected(self):
         q=request(story='妈妈有点担心，我却特别紧张。')

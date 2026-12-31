@@ -2213,6 +2213,14 @@ def _angle_fallback_options(story, clauses, angle):
     allowing a feeling, relationship, or choice turn to sound different from an
     event turn.
     """
+    priority=author_focus(story)
+    if priority:
+        subject=priority.group('subject').strip()
+        exact=priority.group(0).strip()
+        return [
+            f'你说「{exact}」。我先按你点名的主角看这幅画。',
+            f'你点名的{subject}才是主角，我先把这个重点留在这里。',
+        ]
     if angle == 'feeling':
         mapping = emotion_clause_map(story)
         clauses_with_feelings = list(dict.fromkeys(item['clause'] for item in mapping))
@@ -2549,6 +2557,7 @@ def hard_grounding_fault(q, out):
         or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
         or temporal_emotion_inference_issue(getattr(q, 'story', '') or '', text)
         or author_wish_completion_issue(getattr(q, 'story', '') or '', text)
+        or focal_issue(getattr(q, 'story', '') or '', text)
         or emotion_owner_error(q, text)
         or emotion_clause_issue(getattr(q, 'story', '') or '', text)
     )

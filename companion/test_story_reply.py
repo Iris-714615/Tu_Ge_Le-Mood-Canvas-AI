@@ -57,6 +57,18 @@ class StoryVisual(unittest.TestCase):
         for term in ('轻松','舍不得'):self.assertIn(term,result['letter'])
 
 
+    def test_fallback_surfaces_color_mismatch_without_merging_meaning(self):
+        q=request('我今天画了一个角落，蓝色是我想留下的安静，但我也有点怕明天又乱起来。')
+        view=dict(seen='左侧有墨绿色笔迹，右侧有橙色笔迹。', observationBasis='model', pixelFacts='左侧有墨绿色笔迹，右侧有橙色笔迹', shift='')
+        voice={'letter':'你今天画了一个角落。蓝色是你想留下的安静，同时有点怕明天又乱起来。', 'next':'', 'fallbackReply':True}
+        out=g.attach_story_observation(q,view,voice,safe)
+        self.assertTrue(out.get('visualMismatch'))
+        self.assertIn('蓝色是我想留下的安静',out['letter'])
+        self.assertIn('左侧有墨绿色笔迹',out['letter'])
+        self.assertLessEqual(out['letter'].count('想留下的安静'),1)
+        self.assertNotIn('蓝色就是左侧',out['letter'])
+
+
 
 
     def test_duplicate_visual_fact_and_open_metaphor_are_rejected(self):

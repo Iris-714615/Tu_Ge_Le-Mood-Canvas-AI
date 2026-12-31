@@ -1299,6 +1299,23 @@ def _safe_story_visual_cue(q,view,text):
     return None
 
 
+def _story_visual_mismatch(q, view):
+    """Return an author-named color and measured detail when they do not match."""
+    story=story_content(getattr(q,'story',''))
+    if not story or not view or getattr(q,'correction',False) or getattr(q,'focus',None):
+        return None
+    story_colors=list(dict.fromkeys(re.findall(_INK_COLOR, story)))
+    if not story_colors:
+        return None
+    details=visual_detail_inventory(view,limit=6)
+    measured_colors={color for item in details for color in re.findall(_INK_COLOR, item.get('text',''))}
+    unmatched=next((color for color in story_colors if color not in measured_colors),None)
+    measured=next((item for item in details if re.search(r'pixelFacts|seen',item.get('source',''))),None)
+    if not unmatched or not measured:
+        return None
+    return unmatched, measured['text']
+
+
 def attach_story_observation(q,view,voice,screen):
     """Add a single literal observation without rewriting or rejecting a good letter."""
     voice=resolve_corrected_reference(q,voice,screen)
@@ -1308,7 +1325,17 @@ def attach_story_observation(q,view,voice,screen):
     if not text or re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text):return voice
     if not anchor:
         cue=_safe_story_visual_cue(q,view,text)
-        if not cue:return voice
+        if not cue:
+            mismatch=_story_visual_mismatch(q,view) if voice.get('fallbackReply') else None
+            if not mismatch:return voice
+            color,detail=mismatch
+            clause=next((part.strip() for part in re.split(r'[，,。！？；;]',story_content(q.story)) if color in part), f'你说到{color}')
+            text=re.sub(re.escape(color)+r'[^，,。！？；;]{0,24}(?:想留下|想保留)[^，,。！？；;]{0,12}[，,。！？；;]?', '', text, count=1)
+            text=text.lstrip(' ，,。')
+            text=re.sub(r'^同时也?', '也', text)
+            letter=f'你说“{clause}”。画面里我更确定的是{detail}，先把画面看到的和你想留下的分开。'+text
+            if len(clean(letter))>110 or screen({'letter':letter}) or any(similar(letter,t.reply) for t in q.earlier):return voice
+            return {**voice,'letter':letter,'visualMismatch':True}
         letter=f'我也核对到{cue["text"]}。'+text
         if len(clean(letter))>110 or screen({'letter':letter}) or any(similar(letter,t.reply) for t in q.earlier):return voice
         updated={**voice,'letter':letter,'visualAnchor':cue['text']}

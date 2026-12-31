@@ -1141,6 +1141,14 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertNotIn('这处颜色', value['letter'])
 
 
+    def test_visual_coverage_only_marks_turns_that_request_visual_reading(self):
+        visual=request(story='我在画里添了橙色，今天有点轻松。')
+        event=request(story='我今天搬出来独居了。')
+        visual_signals=reply_quality_signals(visual, {'letter':'橙色在画面右侧。'}, {'pixelFacts':'右侧有橙色笔迹。'})
+        event_signals=reply_quality_signals(event, {'letter':'你今天搬出来独居了。'}, {'pixelFacts':'右侧有橙色笔迹。'})
+        self.assertTrue(visual_signals['visualRequested'])
+        self.assertFalse(event_signals['visualRequested'])
+
     def test_pixel_fact_can_ground_author_color_even_when_model_seen_is_untrusted(self):
         q=request(story='我在画里添了橙色，画完有点轻松。')
         voice={'letter':'你在画里添了橙色，画完有点轻松。','fallbackReply':True}

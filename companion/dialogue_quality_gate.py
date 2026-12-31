@@ -163,6 +163,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
                     "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"),
                     "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"),
                     "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal"),
+                    "visualRequested": (data.get("qualitySignals") or {}).get("visualRequested"),
                 })
             except Exception as exc:
                 rows.append({
@@ -196,7 +197,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append("回信没有展开测得的画面变化")
             if "也许还牵着发生了" in text:
                 problems.append("画面变化请求落入泛化故事兜底")
-            rows.append({"id": "F11", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal")})
+            rows.append({"id": "F11", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal"), "visualRequested": (data.get("qualitySignals") or {}).get("visualRequested")})
     except Exception as exc:
         rows.append({"id": "F11", "status": 0, "seconds": round(time.perf_counter() - started, 2), "problems": [f"请求失败: {type(exc).__name__}: {exc}"]})
 
@@ -222,7 +223,7 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append("主角回信使用机械评价")
             if any(term in data.get("next", "") for term in ("意识到", "位置如此关键", "为什么这么重要")):
                 problems.append("追问预设作者已经判断主角位置关键")
-            rows.append({"id": "F12", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal")})
+            rows.append({"id": "F12", "status": response.status_code, "seconds": round(time.perf_counter() - started, 2), "problems": problems, "letter": data.get("letter", ""), "next": data.get("next", ""), "paused": bool(data.get("paused")), "factCoverage": (data.get("qualitySignals") or {}).get("factCoverage"), "emotionCoverage": (data.get("qualitySignals") or {}).get("emotionCoverage"), "visualDetailCount": (data.get("qualitySignals") or {}).get("visualDetailCount"), "visualDetailsTotal": (data.get("qualitySignals") or {}).get("visualDetailsTotal"), "visualRequested": (data.get("qualitySignals") or {}).get("visualRequested")})
     except Exception as exc:
         rows.append({"id": "F12", "status": 0, "seconds": round(time.perf_counter() - started, 2), "problems": [f"请求失败: {type(exc).__name__}: {exc}"]})
 
@@ -466,7 +467,7 @@ def main() -> int:
     def average(key):
         values = [float(row[key]) for row in scored if row.get(key) is not None]
         return round(sum(values) / len(values), 3) if values else None
-    visual_rows = [row for row in scored if row.get("visualDetailsTotal")]
+    visual_rows = [row for row in scored if row.get("visualRequested") and row.get("visualDetailsTotal")]
     visual_coverage = None
     if visual_rows:
         ratios = [float(row.get("visualDetailCount") or 0) / float(row["visualDetailsTotal"]) for row in visual_rows]

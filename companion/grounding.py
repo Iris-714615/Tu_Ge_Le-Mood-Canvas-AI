@@ -2527,6 +2527,13 @@ def reply_quality_signals(q, out, view=None):
     mapped=[{**item,'mentioned':_visual_detail_mentioned(text,item['text']),'new':clean(item['text']) in fresh_keys} for item in details]
     visual_hits=sum(1 for item in mapped if item['mentioned'])
     evidence_mode='visual+author' if visual and bool(story.strip()) else 'visual' if visual else 'author' if story.strip() else 'none'
+    # Visual coverage is meaningful only when the turn actually asks the companion
+    # to inspect the drawing. A story about an event or feeling should not be
+    # scored as a missed visual citation simply because pixels were available.
+    visual_request=bool(
+        not story.strip()
+        or (cite_visible_details(q) and re.search(r'画里|画上|画面|画中|这[幅张]画|画了|添了|涂了|笔迹|线条|色块|这一笔|小点|圆点', story))
+    )
     previous_angles=[getattr(turn,'angle','') for turn in getattr(q,'earlier',[]) if getattr(turn,'angle','')]
     current_angle=str(out.get('replyAngle') or (view or {}).get('replyAngle',''))
     angle_changed=not previous_angles or previous_angles[-1] != current_angle
@@ -2540,6 +2547,7 @@ def reply_quality_signals(q, out, view=None):
         'emotionClauseIssue':emotion_clause_issue(story,text),
         'visualGrounded':visual,
         'evidenceMode':evidence_mode,
+        'visualRequested':visual_request,
         'angleChanged':angle_changed,
         'visualDetailCount':visual_hits,
         'visualDetailsTotal':len(mapped),

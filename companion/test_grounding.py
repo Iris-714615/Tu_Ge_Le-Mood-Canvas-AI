@@ -1141,6 +1141,39 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertNotIn('这处颜色', value['letter'])
 
 
+    def test_pixel_fact_can_ground_author_color_even_when_model_seen_is_untrusted(self):
+        q=request(story='我在画里添了橙色，画完有点轻松。')
+        voice={'letter':'你在画里添了橙色，画完有点轻松。','fallbackReply':True}
+        value=attach_story_observation(q, {
+            'observationBasis':'model',
+            'pixelFacts':'左侧有橙色笔迹。',
+            'seen':'橙色圆环在右侧。',
+        }, voice, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('橙色在画面左侧', value['letter'])
+        self.assertNotIn('右侧', value['letter'])
+
+    def test_generic_visual_phrase_does_not_block_measured_location(self):
+        q=request(story='画里我添了橙色，画完有点轻松。')
+        voice={'letter':'画里我添了橙色，画完有点轻松。','fallbackReply':False}
+        value=attach_story_observation(q, {
+            'observationBasis':'pixels',
+            'pixelFacts':'右侧有橙色笔迹。',
+        }, voice, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('橙色在画面右侧', value['letter'])
+
+    def test_unmatched_author_color_does_not_import_model_location(self):
+        q=request(story='我在画里添了紫色，今天有点开心。')
+        voice={'letter':'你在画里添了紫色，今天有点开心。','fallbackReply':False}
+        value=attach_story_observation(q, {
+            'observationBasis':'model',
+            'pixelFacts':'右侧有橙色笔迹。',
+            'seen':'紫色圆点在左侧。',
+        }, voice, lambda _:False)
+        self.assertEqual(value, voice)
+
+
 class V431HardGroundingRecoveryContracts(TestCase):
     def test_wrong_owner_triggers_recovery_even_with_full_word_coverage(self):
         q=request(story='妈妈有点担心，我却特别紧张。', replyDepth='full')

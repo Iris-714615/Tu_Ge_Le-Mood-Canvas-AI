@@ -1280,7 +1280,7 @@ def _safe_story_visual_cue(q,view,text):
     source is pixel-backed, so a model-only guess never enters the reply.
     """
     story=story_content(getattr(q,'story','') or '')
-    if not story or not text or not view or view.get('observationBasis')=='model':return None
+    if not story or not text or not view:return None
     if not re.search(r'画里|画上|画面|画中|这[幅张]画|画了|画出|添了|涂了|笔迹|线条|色块|这一笔|小点|圆点',story):return None
     if not cite_visible_details(q) or getattr(q,'correction',False) or getattr(q,'focus',None) or getattr(q,'feedback',''):
         return None
@@ -1289,9 +1289,15 @@ def _safe_story_visual_cue(q,view,text):
     # A visual addition must share the author's explicit surface anchor.
     # An unrelated but real pixel fact can still derail the emotional thread.
     if not story_colors and not story_marks:return None
-    details=visual_detail_inventory(view,limit=6)
+    # A model-written `seen` description is only a candidate. When it is present,
+    # keep this cue search on measured pixel facts so an author-named color can be
+    # joined to a position without importing the model's unsupported shape guess.
+    evidence_view=view
+    if view.get('observationBasis')=='model':
+        evidence_view={key:view.get(key,'') for key in ('pixelFacts','shift') if view.get(key)}
+    details=visual_detail_inventory(evidence_view,limit=6)
     for item in details:
-        if not re.search(r'pixelFacts|seen',item.get('source','')):continue
+        if 'pixelFacts' not in item.get('source',''):continue
         detail=item['text']
         if story_colors and not any(color in detail for color in story_colors):continue
         if story_marks and not any(mark in detail for mark in story_marks):continue
@@ -1322,7 +1328,13 @@ def attach_story_observation(q,view,voice,screen):
     if not voice or any(voice.get(k) for k in ('paused','confirmation','clarify','correctionAcknowledgment','contextualAcknowledgment','authorOnly')):return voice
     anchor=story_visual_anchor(q,view)
     text=voice.get('letter','').strip()
-    if not text or re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text):return voice
+    if not text:return voice
+    # A generic phrase such as “画里添了橙色” still benefits from the measured
+    # location. Skip only when the reply already carries a matching visual detail,
+    # or when it asserts a different concrete visual statement that we should not
+    # splice into.
+    if anchor and re.search(_INK_ZONE,text) and _visual_detail_mentioned(text,anchor):return voice
+    if anchor and re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text) and re.search(_INK_ZONE,text):return voice
     if not anchor:
         cue=_safe_story_visual_cue(q,view,text)
         if not cue:

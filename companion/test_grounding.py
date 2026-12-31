@@ -5,7 +5,7 @@ import base64
 from PIL import Image,ImageDraw
 from grounding import explicit_emotions,explicit_emotion_terms,object_name,named_object,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
-from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue,hard_grounding_fault,needs_grounded_recovery,degree_preservation_error
+from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue,hard_grounding_fault,needs_grounded_recovery,degree_preservation_error,temporal_emotion_inference_issue,author_wish_completion_issue
 
 def request(**kwargs):
     return N(**dict({'story':'','earlier':[],'correction':False,'corrections':[],'avoid':[],'mode':'listen','feedback':'','first':'','focus':None,'image':''},**kwargs))
@@ -1178,10 +1178,31 @@ class V431HardGroundingRecoveryContracts(TestCase):
         value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
         self.assertNotIn('昨天我', value['letter'])
         self.assertIn('昨天你', value['letter'])
+
+    def test_other_person_fallback_drops_mechanical_self_report(self):
+        q=request(story='妈妈有些担心，我只是有点不安。', replyDepth='full')
         value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
-        self.assertIn('听见了', value['letter'])
+        self.assertNotIn('你说自己', value['letter'])
+        self.assertIn('而你只是有点不安', value['letter'])
 
+    def test_temporal_feelings_are_joined_without_mechanical_conjunction(self):
+        q=request(story='昨天我有点难过，今天只是有点轻松。', replyDepth='full')
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertNotIn('同时也今天', value['letter'])
+        self.assertNotIn('你说昨天你', value['letter'])
+        self.assertIn('昨天你有点难过，今天只是有点轻松', value['letter'])
 
+    def test_temporal_metaphor_triggers_recovery(self):
+        story='昨天我有点难过，今天只是有点轻松。'
+        text='这变化像从压着的石头松开了一点，但没全放下来。'
+        self.assertTrue(temporal_emotion_inference_issue(story, text))
+        self.assertTrue(hard_grounding_fault(request(story=story), {'letter':text,'next':''}))
+
+    def test_wish_is_not_rewritten_as_completed_visual_result(self):
+        story='我今天画了一个角落，蓝色是我想留下的安静，但我也有点怕明天又乱起来。'
+        text='你今天画的那个角落，蓝色确实留住了安静。但怕明天又乱起来。'
+        self.assertTrue(author_wish_completion_issue(story, text))
+        self.assertTrue(hard_grounding_fault(request(story=story), {'letter':text,'next':''}))
 class V430MultiPersonNaturalnessContracts(TestCase):
     def test_model_style_you_said_yourself_but_is_rejected(self):
         q=request(story='妈妈有点担心，我却特别紧张。')

@@ -232,6 +232,29 @@ def time_order_issue(story, text):
         return '不能把作者的愿望或计划改写成已经发生的事情'
     return ''
 
+
+def temporal_emotion_inference_issue(story, text):
+    """Keep explicit time changes literal instead of turning them into a metaphor."""
+    story=str(story or '')
+    text=str(text or '')
+    if len(re.findall(r'昨天|今天|后来|现在|当时|明天', story)) < 2:
+        return ''
+    inferred=re.findall(r'变化|过渡|转为|转成|变成|像|仿佛|好像|松开|放下|释然|翻篇|走出来|缓过来|轻了|石头|压着|放下来|比昨天|全放下', text)
+    if any(token not in story for token in inferred):
+        return '时间顺序只按作者原话并列，不把情绪变化补成隐喻或心理过渡'
+    return ''
+
+
+def author_wish_completion_issue(story, text):
+    """Do not turn an author's intended meaning into a completed result."""
+    story=str(story or '')
+    text=str(text or '')
+    if not re.search(r'(?:我|你|蓝色|橙色|红色|绿色|紫色|黑色|白色).{0,18}(?:想|希望|只想|想要).{0,12}(?:留下|保留)', story):
+        return ''
+    if re.search(r'(?:确实|已经|终于|成功)?(?:留住|留下了|保住|保留下来)', text) and not re.search(r'(?:想|希望|只想|想要).{0,12}(?:留下|保留)', text):
+        return '作者说的是想留下的愿望，不要改写成已经实现的结果'
+    return ''
+
 def visual_author_split_issue(q, text):
     """Visual facts can describe marks, while meaning must remain author-owned."""
     if not getattr(q, 'story', '') and re.search(r'(?:说明你|代表你|证明你|你的潜意识|你内心)', text):
@@ -596,7 +619,7 @@ def degree_preservation_error(story,text):
     for item in emotion_clause_map(story):
         degree=item.get('degree','')
         term=item.get('term','')
-        if degree in {'一点点','有一点点','有一点'} and term in text and (degree + term) not in text:
+        if degree in {'一点点','有一点点','有一点','有点','有点儿','有些','稍微','略微'} and term in text and (degree + term) not in text:
             return True
     return False
 
@@ -888,7 +911,7 @@ def faults(out,q,screen,view=None):
     if q.story and re.search(r'担心|担忧|顾虑',q.story) and not re.search(r'害怕|怕|恐惧|恐慌',q.story) and re.search(r'怕|恐惧|恐慌',text):errors.append('担心不能擅自加重为害怕，保留担心的对象和原词')
     if q.story and any(term in text and term not in q.story for term in ('毕竟','之所以','你可能也想','你大概也想','你内心其实','仪式感','你潜意识','你一定是','你在羡慕','都写在脸上','写在了脸上','藏在心底','未完成的重量','都写在了眼里')):errors.append('只说作者给出的感受，不猜测缘由、愿望或象征')
     if q.story and re.search(r'画成|画作|画了|画在|画里',q.story) and re.search(r'也?是.{0,14}的(?:结局|象征|缩影|写照|化身|隐喻)|象征着|心里的投影|命运的|藏着你',text) and not re.search(r'结局|象征|缩影|写照|化身|隐喻|投影|命运|藏着',q.story):errors.append('只回应画者亲口说的画法和感受，不替作品解释象征')
-    if q.story and re.search(r'你说自己却', out['letter']):errors.append('多人情绪句不要使用生硬的“你说自己却”承接')
+    if q.story and re.search(r'你说自己(?:也|又|却|只是|有点|有些|很|特别|仍然|还是)', out['letter']):errors.append('多人情绪句不要使用生硬的“你说自己却”承接')
     if q.story and re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', out['letter']):errors.append('双重情绪不要套用“唯一答案”式安慰模板')
     if q.story and degree_preservation_error(q.story, out['letter']):errors.append('保留作者明确说出的情绪程度，不把“一点点”改成更宽的“有点”')
     if q.story and re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', out['letter']):errors.append('时间变化只按作者原话说，不替作者总结成状态过渡或心理结论')
@@ -957,7 +980,7 @@ def faults(out,q,screen,view=None):
     if q.mode=='ask' and (not out['next'] or text.count('？')+text.count('?')!=1 or re.search(r'对吗|是不是|不觉得吗|还是[^？]+吗',out['next'])):errors.append('末尾只给一个开放问题')
     if q.mode=='act' and (not out['next'] or re.search('[?？]',text) or re.search(r'闭上眼|动了位置|把.{1,8}挪|去找|擦掉|删掉|涂掉|撕掉',out['next'])):errors.append('给出一个很小的画者自己能做的动作')
     if q.mode=='act' and re.search(r'画|笔迹|小点|窗外',q.story) and re.search(r'去(?:窗边|窗外|外面|楼下|阳台)',out['next']):errors.append('作品中的位置不是现实中的地点，小行动应在画纸上完成')
-    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), emotion_clause_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), repeated_reply_shell_issue(q,out['letter']), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
+    for issue in (repeated_correction_issue(q,text), negation_preservation_issue(q.story,text), subject_action_issue(q.story,text), time_order_issue(q.story,text), temporal_emotion_inference_issue(q.story,text), author_wish_completion_issue(q.story,text), visual_author_split_issue(q,text), abstention_issue({},text), emotion_pair_issue(q.story,out['letter']), emotion_clause_issue(q.story,out['letter']), relation_emotion_issue(q.story,text), reply_length_issue(out['letter']), template_surface_issue(out['letter'],[t.reply for t in q.earlier]), semantic_overlap_issue(out['letter'],[t.reply for t in q.earlier]), repeated_reply_shell_issue(q,out['letter']), overcomfort_issue(text), psychology_overreach_issue(text), ('' if (object_name(q) and object_name(q) in out['letter']) else concrete_ack_issue(q.story,out['letter']))):
         if issue: errors.append(issue)
     return list(dict.fromkeys(errors))
 
@@ -1819,7 +1842,7 @@ async def compose(q,view,generate,screen,modes):
 
 def grounded_reflection(q,screen):
     """Keep the artist's concrete choice and emotion together after failed audits."""
-    if q.mode!='listen' or q.correction or q.feedback or q.focus or q.personalMeaning or corrections(q) or q.explorationId or q.priorObservation:return None
+    if (getattr(q,'mode','')!='listen' or getattr(q,'correction',False) or getattr(q,'feedback','') or getattr(q,'focus',None) or getattr(q,'personalMeaning','') or corrections(q) or getattr(q,'explorationId','') or getattr(q,'priorObservation','')):return None
     story=q.story.strip()
     if re.search(r'不想|不是|如果|假如|没有|别把|没把|他说|她说|不要|并非|其实|你说|听说|也许|可能|据说|难道|说过|似乎|好像',story):return None
     options=[]
@@ -2135,6 +2158,17 @@ def _author_clause_without_leading_pronoun(clause):
     return text
 
 
+def _temporal_author_sequence(clauses):
+    """Join author clauses that each carry their own explicit time cue."""
+    normalized=[_author_clause_without_leading_pronoun(item) for item in clauses if str(item or '').strip()]
+    if len(normalized)<2:
+        return ''
+    temporal=re.compile(r'^(?:昨天|今天|后来|现在|当时|这次|明天|早上|晚上)')
+    if not all(temporal.search(item) for item in normalized[:2]):
+        return ''
+    return f'{normalized[0]}，{normalized[1]}。这两种感受我都听见了。'
+
+
 def _author_clause_to_second_person(clause):
     """Rephrase a first-person clause without adding a new fact or motive."""
     text=str(clause or '').strip().strip('。！？!?，,')
@@ -2162,7 +2196,8 @@ def _angle_fallback_options(story, clauses, angle):
             # Prefer a plain sentence that sounds like a person following the
             # author's thread. It keeps the original feeling words and avoids
             # the repeated quote-and-receipt shell used by older recoveries.
-            natural = [
+            temporal_sequence=_temporal_author_sequence([first, second])
+            natural = ([temporal_sequence] if temporal_sequence else []) + [
                 f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。这两种感受我都听见了。',
                 f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。这两种感受没有互相盖过去。',
             ]
@@ -2177,7 +2212,7 @@ def _angle_fallback_options(story, clauses, angle):
             if event_excerpt:
                 if _OTHER_SUBJECT.search(event_excerpt):
                     return [
-                        f'{event_excerpt}，而你说自己{_author_clause_without_leading_pronoun(feeling)}。两边的感受各自留在原来的位置。',
+                        f'{event_excerpt}，而你{_author_clause_without_leading_pronoun(feeling)}。两边的感受各自留在原来的位置。',
                         f'{event_excerpt}。你自己的感受是{_author_clause_without_leading_pronoun(feeling)}，不和前面的情绪混在一起。',
                     ]
                 return [
@@ -2481,10 +2516,12 @@ def hard_grounding_fault(q, out):
         return False
     text=str(out.get('letter', ''))
     return bool(
-        re.search(r'你说自己却', text)
+        re.search(r'你说自己(?:也|又|却|只是|有点|有些|很|特别|仍然|还是)', text)
         or re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', text)
         or degree_preservation_error(getattr(q, 'story', '') or '', text)
         or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
+        or temporal_emotion_inference_issue(getattr(q, 'story', '') or '', text)
+        or author_wish_completion_issue(getattr(q, 'story', '') or '', text)
         or emotion_owner_error(q, text)
         or emotion_clause_issue(getattr(q, 'story', '') or '', text)
     )

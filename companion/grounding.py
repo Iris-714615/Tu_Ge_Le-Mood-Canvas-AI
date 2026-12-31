@@ -589,6 +589,18 @@ def role_claim_error(q,text):
     return bool(re.search(r'你.{0,12}(?:使用|用了?|拄着?|靠着|戴着|穿着|带着)(?:这根|那根|这个|那件|它|'+re.escape(name)+r')|(?:用|拄着|靠着|戴着|穿着|带着)(?:它|这根|那根|'+re.escape(name)+r').{0,10}(?:散步|走过|走路|旅行|出门)',text))
 
 
+def degree_preservation_error(story,text):
+    """Keep an explicitly fine-grained degree when the author supplied one."""
+    if not story or not text:
+        return False
+    for item in emotion_clause_map(story):
+        degree=item.get('degree','')
+        term=item.get('term','')
+        if degree in {'一点点','有一点点','有一点'} and term in text and (degree + term) not in text:
+            return True
+    return False
+
+
 def intensity_error(story,text):
     """A paraphrase must not silently escalate the degree of an author's feeling."""
     if not story:return False
@@ -878,6 +890,8 @@ def faults(out,q,screen,view=None):
     if q.story and re.search(r'画成|画作|画了|画在|画里',q.story) and re.search(r'也?是.{0,14}的(?:结局|象征|缩影|写照|化身|隐喻)|象征着|心里的投影|命运的|藏着你',text) and not re.search(r'结局|象征|缩影|写照|化身|隐喻|投影|命运|藏着',q.story):errors.append('只回应画者亲口说的画法和感受，不替作品解释象征')
     if q.story and re.search(r'你说自己却', out['letter']):errors.append('多人情绪句不要使用生硬的“你说自己却”承接')
     if q.story and re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', out['letter']):errors.append('双重情绪不要套用“唯一答案”式安慰模板')
+    if q.story and degree_preservation_error(q.story, out['letter']):errors.append('保留作者明确说出的情绪程度，不把“一点点”改成更宽的“有点”')
+    if q.story and re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', out['letter']):errors.append('时间变化只按作者原话说，不替作者总结成状态过渡或心理结论')
     # Catch both the known visual-metaphor shells and open-ended variants such as
     # “像画中颜色刚落笔的温柔”. A visual fact may be described literally, but
     # its aesthetic or emotional interpretation needs the author's own wording.
@@ -2115,6 +2129,7 @@ def _author_clause_without_leading_pronoun(clause):
     """Make one author clause fit a natural second-person acknowledgement."""
     text=str(clause or '').strip().strip('。！？!?，,')
     text=re.sub(r'^(?:(?:但|而且|同时|也|又|还|却)\s*)+', '', text)
+    text=re.sub(r'^(昨天|今天|后来|现在|当时|这次)我', r'\1你', text)
     text=re.sub(r'^我(?:也|又|还|却)?', '', text)
     text=re.sub(r'^(?:也|又|还)', '', text)
     return text
@@ -2468,6 +2483,8 @@ def hard_grounding_fault(q, out):
     return bool(
         re.search(r'你说自己却', text)
         or re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', text)
+        or degree_preservation_error(getattr(q, 'story', '') or '', text)
+        or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
         or emotion_owner_error(q, text)
         or emotion_clause_issue(getattr(q, 'story', '') or '', text)
     )

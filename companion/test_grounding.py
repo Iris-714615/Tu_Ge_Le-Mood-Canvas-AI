@@ -5,7 +5,7 @@ import base64
 from PIL import Image,ImageDraw
 from grounding import explicit_emotions,explicit_emotion_terms,object_name,named_object,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
-from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue,hard_grounding_fault,needs_grounded_recovery
+from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue,hard_grounding_fault,needs_grounded_recovery,degree_preservation_error
 
 def request(**kwargs):
     return N(**dict({'story':'','earlier':[],'correction':False,'corrections':[],'avoid':[],'mode':'listen','feedback':'','first':'','focus':None,'image':''},**kwargs))
@@ -1160,6 +1160,24 @@ class V431HardGroundingRecoveryContracts(TestCase):
         out={'letter':'有点轻松和有点舍不得都在，你不用挑一个当作唯一的答案。','next':''}
         self.assertTrue(hard_grounding_fault(q, out))
         self.assertTrue(needs_grounded_recovery(q, out, {}))
+
+    def test_fine_grained_degree_is_not_widened(self):
+        q=request(story='我有一点点紧张，也有一点点期待。', replyDepth='full')
+        out={'letter':'你有点紧张，也有一点点期待。','next':''}
+        self.assertTrue(degree_preservation_error(q.story, out['letter']))
+        self.assertTrue(hard_grounding_fault(q, out))
+
+    def test_time_change_is_not_rewritten_as_state_transition(self):
+        q=request(story='昨天我有点难过，今天只是有点轻松。', replyDepth='full')
+        out={'letter':'你从难过的状态过渡到轻松，是真实发生的事。','next':''}
+        self.assertTrue(hard_grounding_fault(q, out))
+        self.assertTrue(needs_grounded_recovery(q, out, {}))
+
+    def test_temporal_author_clause_uses_second_person(self):
+        q=request(story='昨天我有点难过，今天只是有点轻松。', replyDepth='full')
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertNotIn('昨天我', value['letter'])
+        self.assertIn('昨天你', value['letter'])
         value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
         self.assertIn('听见了', value['letter'])
 

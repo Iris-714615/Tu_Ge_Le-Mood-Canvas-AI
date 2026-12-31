@@ -1,6 +1,6 @@
 from runtime_version import HEALTH_VERSION
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,listening_shortcut,correction_intent
+from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,hard_grounding_fault,listening_shortcut,correction_intent
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -356,10 +356,12 @@ async def read(req:Request):
      signals=reply_quality_signals(q,voice,view)
      weak=needs_grounded_recovery(q,voice,view)
      if weak:
+      hard_fault=hard_grounding_fault(q,voice)
       recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
       if recovered:
        candidate=reply_quality_signals(q,recovered,view)
-       if candidate['emotionCoverage']>=signals['emotionCoverage'] and (voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']):
+       candidate_hard_fault=hard_grounding_fault(q,recovered)
+       if candidate['emotionCoverage']>=signals['emotionCoverage'] and (hard_fault and not candidate_hard_fault or voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']):
         if voice.get('next'):
          recovered['next']=voice['next']
          recovered['followupFallback']=bool(voice.get('followupFallback'))

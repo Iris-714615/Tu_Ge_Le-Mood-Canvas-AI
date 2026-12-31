@@ -876,6 +876,7 @@ def faults(out,q,screen,view=None):
     if q.story and re.search(r'担心|担忧|顾虑',q.story) and not re.search(r'害怕|怕|恐惧|恐慌',q.story) and re.search(r'怕|恐惧|恐慌',text):errors.append('担心不能擅自加重为害怕，保留担心的对象和原词')
     if q.story and any(term in text and term not in q.story for term in ('毕竟','之所以','你可能也想','你大概也想','你内心其实','仪式感','你潜意识','你一定是','你在羡慕','都写在脸上','写在了脸上','藏在心底','未完成的重量','都写在了眼里')):errors.append('只说作者给出的感受，不猜测缘由、愿望或象征')
     if q.story and re.search(r'画成|画作|画了|画在|画里',q.story) and re.search(r'也?是.{0,14}的(?:结局|象征|缩影|写照|化身|隐喻)|象征着|心里的投影|命运的|藏着你',text) and not re.search(r'结局|象征|缩影|写照|化身|隐喻|投影|命运|藏着',q.story):errors.append('只回应画者亲口说的画法和感受，不替作品解释象征')
+    if q.story and re.search(r'你说自己却', out['letter']):errors.append('多人情绪句不要使用生硬的“你说自己却”承接')
     # Catch both the known visual-metaphor shells and open-ended variants such as
     # “像画中颜色刚落笔的温柔”. A visual fact may be described literally, but
     # its aesthetic or emotional interpretation needs the author's own wording.
@@ -2112,8 +2113,8 @@ def story_echoes(story,clauses):
 def _author_clause_without_leading_pronoun(clause):
     """Make one author clause fit a natural second-person acknowledgement."""
     text=str(clause or '').strip().strip('。！？!?，,')
-    text=re.sub(r'^(?:(?:但|而且|同时|也|又|还)\s*)+', '', text)
-    text=re.sub(r'^我(?:也|又|还)?', '', text)
+    text=re.sub(r'^(?:(?:但|而且|同时|也|又|还|却)\s*)+', '', text)
+    text=re.sub(r'^我(?:也|又|还|却)?', '', text)
     text=re.sub(r'^(?:也|又|还)', '', text)
     return text
 
@@ -2158,6 +2159,11 @@ def _angle_fallback_options(story, clauses, angle):
         if clauses_with_feelings:
             feeling = clauses_with_feelings[-1]
             if event_excerpt:
+                if _OTHER_SUBJECT.search(event_excerpt):
+                    return [
+                        f'{event_excerpt}，而你说自己{_author_clause_without_leading_pronoun(feeling)}。两边的感受各自留在原来的位置。',
+                        f'{event_excerpt}。你自己的感受是{_author_clause_without_leading_pronoun(feeling)}，不和前面的情绪混在一起。',
+                    ]
                 return [
                     f'{event_excerpt}。你说自己{_author_clause_without_leading_pronoun(feeling)}。',
                     f'从{event_excerpt}到{feeling}，这次先按你说的停在这里。',
@@ -2230,8 +2236,8 @@ def grounded_fallback(q,view,screen):
             previous='、'.join(continuity)
             current_clause=_author_clause_without_leading_pronoun(clauses[-1])
             options=[
-                f'上一轮你说过{previous}，这次又{current_clause}。两种感受叠在一起。',
-                f'{previous}还在，你这次又{current_clause}。前后两句放在一起，都是你说的感受。',
+                f'前一句是{previous}，这次又{current_clause}。两种感受一起在。',
+                f'你前面说{previous}，现在又说{current_clause}。我把这两句放在一起听。',
             ]
         else:
             options=_angle_fallback_options(story,clauses,angle)
@@ -2448,11 +2454,30 @@ def reply_quality_signals(q, out, view=None):
     }
 
 
+def hard_grounding_fault(q, out):
+    """Return whether a reply has a hard ownership or ordering fault.
+
+    Coverage can still look complete when a model assigns a companion's feeling to
+    the author. These faults need deterministic recovery even when every emotion
+    word appears in the draft.
+    """
+    if not out or not getattr(q, 'story', ''):
+        return False
+    text=str(out.get('letter', ''))
+    return bool(
+        re.search(r'你说自己却', text)
+        or emotion_owner_error(q, text)
+        or emotion_clause_issue(getattr(q, 'story', '') or '', text)
+    )
+
+
 def needs_grounded_recovery(q, out, view=None):
     """Return whether a model reply should pass through the grounded recovery lane."""
     if not getattr(q, 'story', '') or getattr(q, 'correction', False):
         return False
     signals=reply_quality_signals(q, out or {}, view or {})
+    if hard_grounding_fault(q, out or {}):
+        return True
     feelings=explicit_emotions(getattr(q, 'story', '') or '')
     if out and out.get('confirmation'):
         return True

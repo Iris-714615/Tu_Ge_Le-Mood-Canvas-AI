@@ -5,7 +5,7 @@ import base64
 from PIL import Image,ImageDraw
 from grounding import explicit_emotions,explicit_emotion_terms,object_name,named_object,avoid,corrections,faults,confirmation,similar,effective_mode,validated_focus,role_claim_error,emotion_owner_error,visual_reply_issues,reply_integrity,intensity_error,repeated_opening,repeated_reply_shape,reply_coverage_issues,stale_correction_terms,correction_lock_issue,correction_history,repeated_correction_issue,negation_preservation_issue,subject_action_issue,time_order_issue,visual_author_split_issue,abstention_issue,change_scope_issue,emotion_pair_issue,reply_length_issue,template_surface_issue,angle_rotation_issue,semantic_overlap_issue,repeated_reply_shell_issue,overcomfort_issue,psychology_overreach_issue,concrete_ack_issue,reply_quality_signals,feedback_depth_hint,reply_depth_issues,visual_depth_issues,listening_shortcut,unsupported_emotion_claim,invented_detail,unsupported_reason_issue,follow_issues,focal_issue,trim_evaluative_tail,relation_issue,cite_visible_details,changed_palette_issue,unsupported_quote,choose_reply_angle,REPLY_ANGLE_LABELS,grounded_fallback,reply_angle_issues,visual_detail_inventory,_visual_detail_mentioned,continuity_emotion_terms,visual_rotation_details,correction_summary,_visual_detail_mentioned,other_reaction_issue,visual_observation_reply,needs_grounded_recovery,attach_story_observation
 from evidence import visual_facts,measure,compare_works,composition_fact,visible_colors,unsupported_colors,geometry_fact,literal_shape_description
-from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue
+from grounding import _followup_anchor,_followup_kind,_specific_followups,_choose_followup,emotion_clause_map,emotion_clause_issue,hard_grounding_fault,needs_grounded_recovery
 
 def request(**kwargs):
     return N(**dict({'story':'','earlier':[],'correction':False,'corrections':[],'avoid':[],'mode':'listen','feedback':'','first':'','focus':None,'image':''},**kwargs))
@@ -1139,6 +1139,47 @@ class V422NaturalEmotionAndVisualContracts(TestCase):
         self.assertIn('橙色在画面右侧', value['letter'])
         self.assertNotIn('我在右侧看到了', value['letter'])
         self.assertNotIn('这处颜色', value['letter'])
+
+
+class V431HardGroundingRecoveryContracts(TestCase):
+    def test_wrong_owner_triggers_recovery_even_with_full_word_coverage(self):
+        q=request(story='妈妈有点担心，我却特别紧张。', replyDepth='full')
+        out={'letter':'你有点担心，也特别紧张。','next':''}
+        self.assertTrue(hard_grounding_fault(q, out))
+        self.assertTrue(needs_grounded_recovery(q, out, {}))
+
+    def test_emotion_order_fault_triggers_recovery(self):
+        q=request(story='我今天有点轻松，也有点舍不得。', replyDepth='full')
+        out={'letter':'你有点舍不得，也有点轻松。','next':''}
+        self.assertTrue(hard_grounding_fault(q, out))
+        self.assertTrue(needs_grounded_recovery(q, out, {}))
+
+
+class V430MultiPersonNaturalnessContracts(TestCase):
+    def test_model_style_you_said_yourself_but_is_rejected(self):
+        q=request(story='妈妈有点担心，我却特别紧张。')
+        out={'letter':'妈妈有点担心。你说自己却特别紧张。','next':''}
+        self.assertTrue(any('生硬' in issue for issue in faults(out, q, lambda _:False, {})))
+
+    def test_feeling_fallback_separates_other_person_and_author_naturally(self):
+        q=request(story='妈妈有点担心，我却特别紧张。')
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('妈妈有点担心', value['letter'])
+        self.assertIn('特别紧张', value['letter'])
+        self.assertIn('各自留在原来的位置', value['letter'])
+        self.assertNotIn('你说自己却', value['letter'])
+
+
+class V429ContinuityNaturalnessContracts(TestCase):
+    def test_continuity_fallback_does_not_sound_like_emotion_state_tracking(self):
+        q=request(story='但我也有点舍不得离开同事。', earlier=[N(answer='我很开心，终于收到录用通知。', reply='', question='', corrected=False)])
+        value=grounded_fallback(q, {'replyAngle':'feeling'}, lambda _:False)
+        self.assertIsNotNone(value)
+        self.assertIn('开心', value['letter'])
+        self.assertIn('舍不得', value['letter'])
+        self.assertNotIn('开心还在', value['letter'])
+        self.assertNotIn('前后两句放在一起', value['letter'])
 
 
 class V428InterpretationBoundaryContracts(TestCase):

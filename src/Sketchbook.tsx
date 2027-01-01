@@ -20,12 +20,15 @@ import {
   Download,
   Trash2,
   Check,
+  Sparkles,
   PenLine,
   X,
 } from "lucide-react";
 import { inspect, difference, colors, names } from "./vision";
 import { latestQualityNote } from "./product-polish";
 import { AccountButton, AccountDialog, type AccountUser } from "./components/AccountDialog";
+import { consumeProductCredits, readProductEntitlement, SubscriptionDialog } from "./components/SubscriptionDialog";
+import type { ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
@@ -286,7 +289,9 @@ function Compare({ card }: { card: Card }) {
 export function Sketchbook() {
   const [locale, setLocale] = useState<ProductLocale>(() => getProductLocale());
   const [accountOpen, setAccountOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
   const [migrationBusy, setMigrationBusy] = useState(false);
   const [migrationNotice, setMigrationNotice] = useState('');
@@ -309,6 +314,37 @@ export function Sketchbook() {
     setProductLocale(locale);
     document.title = locale === "en" ? "Tu Ge Le · Draw this moment" : "涂个乐 · 画下今天的心情";
   }, [locale]);
+  useEffect(() => {
+    setEntitlement(readProductEntitlement(accountUser?.id || 'guest'));
+  }, [accountUser]);
+  async function consumeReadingCredit(units = 1) {
+    if (accountUser) {
+      try {
+        const response = await fetch('/api/account/credits/consume', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ units, idempotencyKey: crypto.randomUUID() }),
+        });
+        const body = await response.json().catch(() => ({})) as { entitlement?: ProductEntitlement; error?: string };
+        if (response.ok && body.entitlement) {
+          setEntitlement(body.entitlement);
+          return true;
+        }
+        if (response.status === 402 || body.error === 'insufficient_credits') setSubscriptionOpen(true);
+        return false;
+      } catch {
+        return false;
+      }
+    }
+    const next = consumeProductCredits('guest', units);
+    if (!next) {
+      setSubscriptionOpen(true);
+      return false;
+    }
+    setEntitlement(next);
+    return true;
+  }
   useEffect(() => {
     let active = true;
     fetch("/api/account/me", { credentials: "same-origin", cache: "no-store" })
@@ -1346,29 +1382,25 @@ export function Sketchbook() {
   return (
     <>
       <header hidden={focused && step < 2}>
-        <strong>
-          <svg
-            aria-hidden="true" viewBox="0 0 44 44"
-            width="42"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeWidth="3"
-          >
-            <path d="M7 32C-5 16 18 0 31 7s10 27-4 31S2 24 13 14q10-9 17 1" />
-            <path d="M16 24q7 8 13-1m-11-5v1m8-2v1" />
-          </svg>
-          涂个乐
-        </strong>
+        <div className="brand-lockup">
+          <strong>
+            <svg aria-hidden="true" viewBox="0 0 44 44" width="42" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3">
+              <path d="M7 32C-5 16 18 0 31 7s10 27-4 31S2 24 13 14q10-9 17 1" />
+              <path d="M16 24q7 8 13-1m-11-5v1m8-2v1" />
+            </svg>
+            <span><b>涂个乐</b><small>{uiCopy.appTagline}</small></span>
+          </strong>
+        </div>
         <div className="header-actions">
+          <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }}><Sparkles aria-hidden="true" /><span><b>{uiCopy.membership}</b><small>{entitlement ? `${entitlement.credits} ${locale === 'en' ? 'credits left' : '点可用'}` : uiCopy.trialBannerTitle}</small></span><ArrowRight aria-hidden="true" /></button>
           <label className="language-switcher">
             <span className="sr-only">{uiCopy.language}</span>
             <select value={locale} onChange={event => setLocale(event.target.value as ProductLocale)} aria-label={uiCopy.language}>
-              <option value="zh">{uiCopy.chinese}</option>
-              <option value="en">{uiCopy.english}</option>
+              <option value="zh">中文</option>
+              <option value="en">EN</option>
             </select>
           </label>
-          <AccountButton locale={locale} signedIn={accountUser} onClick={() => setAccountOpen(true)} />
+          <AccountButton locale={locale} signedIn={accountUser} onClick={() => { setSubscriptionOpen(false); setAccountOpen(true); }} />
         </div>
         <button type="button"
           className="book"
@@ -1467,6 +1499,7 @@ export function Sketchbook() {
                   autoRead
                   locale={locale}
                   onRequestAccount={() => setAccountOpen(true)}
+                  onConsume={consumeReadingCredit}
                   shareContext={shareContext}
                   onLeave={() => setReading(false)}
                 />
@@ -1910,10 +1943,11 @@ export function Sketchbook() {
           <p className="muted">{locale === "en" ? "Preferences stay in this browser and are not included in sketchbook backups." : "偏好只保存在当前浏览器，不会进入画册备份。"}</p>
         </dialog>
       )}
-      <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onSignedIn={user => {
+      <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onOpenMembership={() => { setAccountOpen(false); setSubscriptionOpen(true); }} onSignedIn={user => {
         setAccountUser(user);
         if (!user) { setMigrationOpen(false); setMigrationCards([]); }
       }} />
+      <SubscriptionDialog locale={locale} open={subscriptionOpen} accountUser={accountUser} onClose={() => setSubscriptionOpen(false)} onRequestAccount={() => { setSubscriptionOpen(false); setAccountOpen(true); }} onEntitlementChange={setEntitlement} />
       {migrationOpen && (
         <dialog className="account-dialog" open aria-label={uiCopy.cloudSavePrompt}>
           <div className="account-dialog-card migration-dialog">

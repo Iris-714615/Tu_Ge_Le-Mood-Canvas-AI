@@ -60,6 +60,8 @@ import type { D1DatabaseLike } from './kernel/runtime-config'
 import { loginAccount, logoutAccount, registerAccount, resolveAccountUser } from './account-auth'
 import { listArtworks, migrateArtworks, readArtworkImage } from './account-artworks'
 import type { Bucket } from './media/contracts'
+import { PRODUCT_PLANS } from './account-entitlements'
+import { consumeAccountCredits, ensureAccountTrial } from './account-entitlements-server'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -91,6 +93,7 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
   A7S_SITE_KEY?: string
   A7S_COOKIELESS?: string
   ACCOUNT_DB?: D1DatabaseLike
+  COMMERCE_DB?: D1DatabaseLike
   ARTWORK_BUCKET?: Bucket
 }
 
@@ -271,6 +274,58 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/account/me' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
     return user ? json({ configured: true, user }) : json({ configured: Boolean(env.ACCOUNT_DB), user: null }, 200)
+  }
+  if (path === '/api/account/entitlements' && request.method === 'GET') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    let entitlement = null
+    if (user && env.ACCOUNT_DB) {
+      try { entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id) } catch { entitlement = null }
+    }
+    return json({
+      configured: Boolean(env.ACCOUNT_DB),
+      billingConfigured: Boolean(env.COMMERCE_DB),
+      user,
+      entitlement,
+      plans: PRODUCT_PLANS.map(plan => ({
+        id: plan.id,
+        name: plan.name,
+        nameEn: plan.nameEn,
+        monthlyCredits: plan.monthlyCredits,
+        dailyDeepReads: plan.dailyDeepReads,
+        sketchbookLimit: plan.sketchbookLimit,
+        priceCents: plan.priceCents,
+        recommended: Boolean(plan.recommended),
+        features: plan.features,
+        featuresEn: plan.featuresEn,
+      })),
+    })
+  }
+  if (path === '/api/account/entitlements/trial' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    try {
+      const entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id)
+      return entitlement ? json({ entitlement }) : json({ error: 'entitlement_unavailable' }, 503)
+    } catch {
+      return json({ error: 'entitlement_storage_unavailable' }, 503)
+    }
+  }
+  if (path === '/api/account/credits/consume' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const body = await readJson(request)
+    const units = Number(body?.units)
+    const idempotencyKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
+    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.length > 160) return json({ error: 'invalid_request' }, 400)
+    try {
+      const result = await consumeAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
+      if (result.insufficient) return json({ error: 'insufficient_credits', entitlement: result.entitlement }, 402)
+      return json({ entitlement: result.entitlement, replayed: result.replayed })
+    } catch {
+      return json({ error: 'entitlement_storage_unavailable' }, 503)
+    }
   }
   if (path === '/api/account/register' && request.method === 'POST') {
     if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)

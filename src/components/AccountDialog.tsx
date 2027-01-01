@@ -1,4 +1,4 @@
-import { LogIn, LogOut, UserRound, X } from 'lucide-react'
+import { ArrowRight, Check, LogIn, LogOut, Sparkles, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { productCopy, type ProductLocale } from '../product-locale'
 
@@ -8,6 +8,7 @@ type AccountDialogProps = {
   open: boolean
   onClose: () => void
   onSignedIn?: (user: AccountUser | null) => void
+  onOpenMembership?: () => void
 }
 
 const ERROR_KEYS: Record<string, keyof typeof productCopy.zh> = {
@@ -21,15 +22,18 @@ const ERROR_KEYS: Record<string, keyof typeof productCopy.zh> = {
 
 export function AccountButton({ locale, onClick, signedIn, label }: { locale: ProductLocale; onClick: () => void; signedIn?: AccountUser | null; label?: string }) {
   const copy = productCopy[locale]
+  const name = signedIn?.displayName?.trim() || ''
+  const initials = name ? name.slice(0, 1).toUpperCase() : signedIn ? signedIn.email.slice(0, 1).toUpperCase() : ''
   return (
-    <button type="button" className="account-entry" onClick={onClick} aria-label={label || (signedIn ? copy.account : copy.signIn)}>
-      {signedIn ? <UserRound aria-hidden="true" /> : <LogIn aria-hidden="true" />}
-      <span>{signedIn ? signedIn.displayName || copy.account : copy.signIn}</span>
+    <button type="button" className={`account-entry ${signedIn ? 'is-signed-in' : ''}`} onClick={onClick} aria-label={label || (signedIn ? copy.account : copy.signIn)}>
+      {signedIn ? <span className="account-avatar" aria-hidden="true">{initials}</span> : <LogIn aria-hidden="true" />}
+      <span className="account-entry-copy"><strong>{signedIn ? name || copy.account : copy.signIn}</strong><small>{signedIn ? copy.membership : copy.accountValue}</small></span>
+      <ArrowRight aria-hidden="true" className="account-entry-arrow" />
     </button>
   )
 }
 
-export function AccountDialog({ locale, open, onClose, onSignedIn }: AccountDialogProps) {
+export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembership }: AccountDialogProps) {
   const copy = productCopy[locale]
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
@@ -92,28 +96,27 @@ export function AccountDialog({ locale, open, onClose, onSignedIn }: AccountDial
     <dialog className="account-dialog" open aria-label={copy.account}>
       <div className="account-dialog-card">
         <button type="button" className="dialog-close" onClick={onClose} aria-label={copy.close}><X aria-hidden="true" /></button>
+        <div className="account-dialog-brand"><span className="account-dialog-mark"><Sparkles aria-hidden="true" /></span><span>{locale === 'en' ? 'Tu Ge Le' : '涂个乐'}</span></div>
         {user ? (
           <div className="account-panel">
-            <div className="account-icon"><UserRound aria-hidden="true" /></div>
-            <h2>{user.displayName || copy.account}</h2>
-            <p>{user.email}</p>
-            <p className="account-value">{copy.accountValue}</p>
-            <button type="button" className="account-secondary" onClick={() => void logout()} disabled={busy}><LogOut aria-hidden="true" />{copy.logout}</button>
+            <div className="account-profile-head"><div className="account-profile-avatar">{(user.displayName || user.email).slice(0, 1).toUpperCase()}</div><div><span className="account-eyebrow">{copy.account}</span><h2>{user.displayName || copy.account}</h2><p>{user.email}</p></div></div>
+            <div className="account-value-card"><strong>{copy.accountValue}</strong><span>{locale === 'en' ? 'Your sketchbook can follow you across devices.' : '你的画册、回信和纠正记录可以随你走到下一台设备。'}</span><div><Check aria-hidden="true" />{locale === 'en' ? 'Local-first and private by default' : '默认本机优先，隐私由你决定'}</div></div>
+            <div className="account-panel-actions"><button type="button" className="account-primary" onClick={onOpenMembership}><Sparkles aria-hidden="true" />{copy.membership}<ArrowRight aria-hidden="true" /></button><button type="button" className="account-secondary" onClick={() => void logout()} disabled={busy}><LogOut aria-hidden="true" />{copy.logout}</button></div>
           </div>
         ) : (
           <>
-            <div className="account-icon"><UserRound aria-hidden="true" /></div>
-            <h2>{mode === 'login' ? copy.signIn : copy.signUp}</h2>
-            <p className="account-hint">{copy.accountHint}</p>
+            <div className="account-dialog-heading"><span className="account-eyebrow">{locale === 'en' ? 'Your private sketchbook' : '你的私密画册'}</span><h2>{mode === 'login' ? copy.signIn : copy.signUp}</h2><p>{copy.accountHint}</p></div>
+            <div className="account-benefits"><span><Check aria-hidden="true" />{locale === 'en' ? 'Keep every letter' : '保存每一封回信'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Continue across devices' : '跨设备继续对话'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Unlock membership later' : '以后解锁陪伴方案'}</span></div>
             <form onSubmit={submit}>
-              {mode === 'register' && <label>{copy.displayName}<input autoComplete="name" value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder={copy.displayNamePlaceholder} maxLength={80} /></label>}
+              {mode === 'register' && <label>{copy.displayName}<input autoComplete="name" value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder={copy.displayNamePlaceholder} maxLength={80} required /></label>}
               <label>{copy.email}<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder={copy.emailPlaceholder} maxLength={254} required /></label>
               <label>{copy.password}<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={event => setPassword(event.target.value)} placeholder={copy.passwordPlaceholder} minLength={8} maxLength={200} required /></label>
-              <button type="submit" className="account-primary" disabled={busy}>{busy ? '…' : copy.continue}</button>
+              <button type="submit" className="account-primary" disabled={busy}>{busy ? copy.continue + '…' : mode === 'login' ? copy.signIn : copy.signUp}<ArrowRight aria-hidden="true" /></button>
             </form>
             {notice && <p className="account-notice" role="status">{notice}</p>}
             <button type="button" className="account-link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice('') }}>{mode === 'login' ? copy.switchToSignUp : copy.switchToSignIn}</button>
-            <small className="account-privacy">{copy.accountPrivacy}</small>
+            <p className="account-privacy">{copy.accountPrivacy}</p>
+            <button type="button" className="account-guest-link" onClick={onClose}>{copy.anonymous}</button>
           </>
         )}
       </div>

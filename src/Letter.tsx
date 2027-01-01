@@ -169,6 +169,7 @@ export function Letter({
   autoRead = false,
   locale = "zh",
   onRequestAccount,
+  onConsume,
   onLeave,
 }: {
   card: Card;
@@ -180,6 +181,7 @@ export function Letter({
   autoRead?: boolean;
   locale?: ProductLocale;
   onRequestAccount?: () => void;
+  onConsume?: (units?: number) => Promise<boolean>;
   onLeave?: () => void;
 }) {
   const copy = productCopy[locale];
@@ -567,6 +569,10 @@ export function Letter({
     }
     if (correct && !words) {
       input.current?.focus();
+      return;
+    }
+    if (onConsume && !(await onConsume(1))) {
+      setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
       return;
     }
     const ctrl = new AbortController();

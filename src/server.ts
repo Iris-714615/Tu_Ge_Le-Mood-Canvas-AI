@@ -67,6 +67,7 @@ import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
+import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -306,6 +307,20 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         featuresEn: plan.featuresEn,
       })),
     })
+  }
+  if (path === '/api/reading/quality-feedback' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'quality_feedback_unavailable' }, 503)
+    const limit = await checkRateLimit(request, 'media_api', env, { scope: 'quality_feedback' })
+    if (!limit.allowed) return rateLimitResponse(limit)
+    const body = await readJson(request)
+    const parsed = parseQualityFeedbackSubmission(body, request.headers.get('Idempotency-Key'))
+    if (!parsed.ok) return json({ error: parsed.error }, 400)
+    try {
+      const result = await persistQualityFeedback(env.ACCOUNT_DB, parsed.value)
+      return json({ accepted: result.stored, replayed: result.replayed }, 200, { 'X-Idempotency-Key': result.idempotencyKey })
+    } catch {
+      return json({ error: 'quality_feedback_storage_unavailable' }, 503)
+    }
   }
   if (path === '/api/health/launch' && request.method === 'GET') {
     const readiness = evaluateLaunchReadiness({

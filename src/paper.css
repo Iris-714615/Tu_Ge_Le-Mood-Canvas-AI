@@ -2057,3 +2057,9 @@ header {
 .account-overview-strip small { display:block; color:#6b8072; font-size:10px; letter-spacing:0; }
 .account-overview-strip strong { display:block; margin-top:3px; color:#274d3d; font-size:14px; overflow-wrap:anywhere; }
 @media (max-width:560px) { .account-overview-strip { grid-template-columns:1fr; } .account-overview-strip div { border-right:0; border-bottom:1px solid #dce7d8; } .account-overview-strip div:last-child { border-bottom:0; } }
+
+.account-privacy-controls { margin:12px 0 16px; padding:11px 12px; border:1px solid #dde5d9; border-radius:13px; background:#fbfcf8; }
+.account-privacy-controls summary { cursor:pointer; color:#315d48; font-weight:800; }
+.account-privacy-controls label { display:flex; align-items:flex-start; gap:8px; margin-top:9px; color:#557263; font-size:12px; line-height:1.5; }
+.account-privacy-controls input { accent-color:#2e7055; margin-top:3px; }
+.account-privacy-controls small { display:block; margin-top:8px; color:#7d8b80; font-size:11px; letter-spacing:0; }

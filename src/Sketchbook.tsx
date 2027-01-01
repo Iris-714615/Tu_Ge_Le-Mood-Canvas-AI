@@ -1799,33 +1799,33 @@ export function Sketchbook() {
         >
           <div className="task">
             <strong>{locale === "en" ? "My sketchbook" : "我的画册"} · {book.length}</strong>
-            <button type="button" aria-label="关闭" disabled={archiveBusy || saving} onClick={() => A(false)}>
+            <button type="button" aria-label={locale === "en" ? "Close" : "关闭"} disabled={archiveBusy || saving} onClick={() => A(false)}>
               <X />
             </button>
           </div>
-          <details className="backup"><summary>备份与恢复</summary>
-          <p role="note">备份含私密手记、回信和画作。导入时跳过同编号作品。</p>
+          <details className="backup"><summary>{locale === "en" ? "Backup and restore" : "备份与恢复"}</summary>
+          <p role="note">{locale === "en" ? "Backups include private notes, letters and drawings. Existing IDs are skipped during import." : "备份含私密手记、回信和画作。导入时跳过同编号作品。"}</p>
           {storageEstimate && <small role="status">本机存储约 {Math.round(storageEstimate.usage / 1024 / 1024)} MB / {Math.round(storageEstimate.quota / 1024 / 1024)} MB 已使用</small>}
           <fieldset className="protection" disabled={archiveBusy}>
             <label><input type="checkbox" checked={protect} onChange={e => {
               resetSecret(); setProtect(e.target.checked); setVolumes([]); E(""); setArchiveNotice("");
             }} /> 使用密码保护备份</label>
             {protect ? <>
-              <input type="password" aria-label="备份密码" autoComplete="off" placeholder="备份密码（至少 10 个字符）" maxLength={256} value={password} onChange={e => setPassword(e.target.value)} />
-              <input type="password" aria-label="确认备份密码" autoComplete="off" placeholder="再次输入密码（仅导出时）" maxLength={256} value={repeat} onChange={e => setRepeat(e.target.value)} />
+              <input type="password" aria-label={locale === "en" ? "Backup password" : "备份密码"} autoComplete="off" placeholder={locale === "en" ? "Backup password (at least 10 characters)" : "备份密码（至少 10 个字符）"} maxLength={256} value={password} onChange={e => setPassword(e.target.value)} />
+              <input type="password" aria-label={locale === "en" ? "Confirm backup password" : "确认备份密码"} autoComplete="off" placeholder={locale === "en" ? "Repeat password (export only)" : "再次输入密码（仅导出时）"} maxLength={256} value={repeat} onChange={e => setRepeat(e.target.value)} />
               <p>导出为加密 .tgle 文件。导入时只填第一栏，再选择文件。忘记密码无法找回。本机画册和草稿仍由浏览器保存。</p>
             </> : <p>当前导出为未加密 JSON，请妥善保管。</p>}
           </fieldset>
           <div className="archive-actions">
-            <button type="button" onClick={() => exportBook()} disabled={!book.length || archiveBusy}>导出画册备份</button>
+            <button type="button" onClick={() => exportBook()} disabled={!book.length || archiveBusy}>{locale === "en" ? "Export sketchbook backup" : "导出画册备份"}</button>
             {visible.length > 0 && visible.length < book.length && <button type="button" disabled={archiveBusy} onClick={() => exportBook(visible)}>仅备份筛选的 {visible.length} 幅</button>}
-            <button type="button" disabled={archiveBusy} onClick={() => { checkOnly.current = true; archiveFile.current?.click(); }}>只检查备份</button>
+            <button type="button" disabled={archiveBusy} onClick={() => { checkOnly.current = true; archiveFile.current?.click(); }}>{locale === "en" ? "Check backup only" : "只检查备份"}</button>
             <button type="button" disabled={archiveBusy} onClick={() => { checkOnly.current = false; archiveFile.current?.click(); }}>{archiveBusy ? "正在处理…" : "导入画册备份"}</button>
             <input
               hidden
               ref={archiveFile}
               type="file"
-              accept="application/json,.json,.tgle" aria-label="选择画册备份文件"
+              accept="application/json,.json,.tgle" aria-label={locale === "en" ? "Choose sketchbook backup" : "选择画册备份文件"}
               onChange={(event) => {
                 const selectedFile = event.target.files?.[0];
                 event.target.value = "";
@@ -1852,8 +1852,8 @@ export function Sketchbook() {
             </div>
           )}
           {deleted && <div className="recover-bar" role="status">
-            <span>已删除《{deleted.title}》</span>
-            <button type="button" disabled={saving || archiveBusy} onClick={() => void restoreDeleted(deleted)}>撤销删除</button>
+            <span>{locale === "en" ? `Deleted “${deleted.title}”` : `已删除《${deleted.title}》`}</span>
+            <button type="button" disabled={saving || archiveBusy} onClick={() => void restoreDeleted(deleted)}>{locale === "en" ? "Undo delete" : "撤销删除"}</button>
           </div>}
           {archiveError && <output>{archiveError}</output>}
           {archiveNotice && <p className="archive-notice" role="status">{archiveNotice}</p>}
@@ -1863,19 +1863,19 @@ export function Sketchbook() {
               <div className="find">
                 <input
                   type="search"
-                  aria-label="搜索画册"
-                  placeholder="搜标题、心情、手记或回信"
+                  aria-label={locale === "en" ? "Search sketchbook" : "搜索画册"}
+                  placeholder={locale === "en" ? "Search titles, feelings, notes or letters" : "搜标题、心情、手记或回信"}
                   value={search}
                   onChange={(e) => Q(e.target.value)}
                 />
                 {search && <button type="button" onClick={() => Q("")}>清空</button>}
-                {filter && <button type="button" onClick={() => F("")}>全部日期</button>}
+                {filter && <button type="button" onClick={() => F("")}>{locale === "en" ? "All dates" : "全部日期"}</button>}
               </div>
               <div className="by-date">
-                <input type="date" aria-label="按日期查找" value={filter} onChange={e => F(e.target.value)} />
+                <input type="date" aria-label={locale === "en" ? "Find by date" : "按日期查找"} value={filter} onChange={e => F(e.target.value)} />
                 <select aria-label="按主色查找" value={paletteFilter} onChange={e => setPaletteFilter(e.target.value)}><option value="">全部主色</option>{paletteNames.map(name => <option key={name} value={name}>{name}</option>)}</select>
-                <select aria-label="按心情查找" value={moodFilter} onChange={e => setMoodFilter(e.target.value)}>
-                  <option value="">全部心情</option>
+                <select aria-label={locale === "en" ? "Find by feeling" : "按心情查找"} value={moodFilter} onChange={e => setMoodFilter(e.target.value)}>
+                  <option value="">{locale === "en" ? "All feelings" : "全部心情"}</option>
                   {moods.map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
@@ -1884,17 +1884,17 @@ export function Sketchbook() {
                   <button type="button" key={label} aria-pressed={kind === label} onClick={() => setKind(label)}>{label}</button>
                 )}
                 <button type="button" onClick={() => setAscending(!ascending)}>{ascending ? "最早优先 ↑" : "最新优先 ↓"}</button>
-                <button type="button" aria-pressed={titleOrder} onClick={() => { setTitleOrder(value => { localStorage.setItem("tugele-gallery-title-order", value ? "0" : "1"); return !value; }); }}>{titleOrder ? "标题排序 ✓" : "按标题"}</button>
+                <button type="button" aria-pressed={titleOrder} onClick={() => { setTitleOrder(value => { localStorage.setItem("tugele-gallery-title-order", value ? "0" : "1"); return !value; }); }}>{titleOrder ? (locale === "en" ? "Title order ✓" : "标题排序 ✓") : (locale === "en" ? "By title" : "按标题")}</button>
                 <button type="button" aria-pressed={galleryMode === "list"} onClick={() => setGalleryMode(value => { const next = value === "list" ? "cards" : "list"; localStorage.setItem("tugele-gallery-mode", next); return next; })}>{galleryMode === "list" ? "卡片视图" : "列表视图"}</button>
               </div>
               {(search || filter || moodFilter || paletteFilter || kind !== "全部") && <div className="by-date">
-                <small role="status" className="search-count">显示 {visible.length} / {book.length} 幅作品</small>
-                <button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); setPaletteFilter(""); }}>重置筛选</button>
+                <small role="status" className="search-count">{locale === "en" ? `Showing ${visible.length} / ${book.length} drawings` : `显示 ${visible.length} / ${book.length} 幅作品`}</small>
+                <button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); setPaletteFilter(""); }}>{locale === "en" ? "Reset filters" : "重置筛选"}</button>
               </div>}
-              {!visible.length && <div className="empty-search"><p>没有找到对应的作品。</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>查看全部作品</button></div>}
+              {!visible.length && <div className="empty-search"><p>{locale === "en" ? "No drawings matched your search." : "没有找到对应的作品。"}</p><button type="button" onClick={() => { F(""); Q(""); setKind("全部"); setMoodFilter(""); }}>{locale === "en" ? "View all drawings" : "查看全部作品"}</button></div>}
             </>
           )}
-          {!book.length && <p>画完后，点「存入画册」，就能在这里回看。</p>}
+          {!book.length && <p>{locale === "en" ? "After you finish, save the drawing to see it here again." : "画完后，点「存入画册」，就能在这里回看。"}</p>}
           <div className={galleryMode === "list" ? "gallery gallery-list" : "gallery"}>
             {visible.slice(0, pageSize).map(c => (
               <button key={c.id} aria-label={c.title + "，" + day(c.id) + "，" + (c.single ? "单幅" : "双幅")} disabled={archiveBusy || saving} type="button" onClick={() => setDetail(c.id)}>
@@ -1916,15 +1916,15 @@ export function Sketchbook() {
                 }
               }}
               onCancel={e => { e.stopPropagation(); setDetail(null); }}>
-              {visible.length > 1 && <nav className="browse" aria-label="翻看作品">
+              {visible.length > 1 && <nav className="browse" aria-label={locale === "en" ? "Browse drawings" : "翻看作品"}>
                 <button type="button" disabled={!position} onClick={() => setDetail(visible[position - 1].id)}>← 上一幅</button>
                 <span>{position + 1} / {visible.length}</span>
                 <button type="button" disabled={position === visible.length - 1} onClick={() => setDetail(visible[position + 1].id)}>下一幅 →</button>
               </nav>}
               <div className="task">
                 <strong>{c.title}</strong>
-                <button type="button" aria-label="收藏作品" disabled={saving} aria-pressed={!!c.starred} onClick={() => void toggleStar(c)}>{c.starred ? "★ 已收藏" : "☆ 收藏"}</button>
-                <button type="button" aria-label="返回画册" onClick={() => setDetail(null)}><X /></button>
+                <button type="button" aria-label={locale === "en" ? "Star drawing" : "收藏作品"} disabled={saving} aria-pressed={!!c.starred} onClick={() => void toggleStar(c)}>{c.starred ? (locale === "en" ? "★ Starred" : "★ 已收藏") : (locale === "en" ? "☆ Star" : "☆ 收藏")}</button>
+                <button type="button" aria-label={locale === "en" ? "Back to sketchbook" : "返回画册"} onClick={() => setDetail(null)}><X /></button>
               </div>
               {!c.single && c.palette && (
                 <strong className="afterLabel">添笔后的配色</strong>

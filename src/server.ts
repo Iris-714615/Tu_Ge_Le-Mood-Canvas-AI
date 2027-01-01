@@ -63,6 +63,7 @@ import type { Bucket } from './media/contracts'
 import { PRODUCT_PLANS } from './account-entitlements'
 import { consumeAccountCredits, ensureAccountTrial } from './account-entitlements-server'
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
+import { createAccountSnapshot } from './billing/account-snapshot'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -299,6 +300,25 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         features: plan.features,
         featuresEn: plan.featuresEn,
       })),
+    })
+  }
+  if (path === '/api/account/overview' && request.method === 'GET') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    let entitlement = null
+    if (user && env.ACCOUNT_DB) {
+      try { entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id) } catch { entitlement = null }
+    }
+    return json({
+      configured: Boolean(env.ACCOUNT_DB),
+      user,
+      entitlement,
+      snapshot: createAccountSnapshot({
+        signedIn: Boolean(user),
+        planId: entitlement?.planId,
+        credits: entitlement?.credits,
+        consumedCredits: entitlement?.consumedCredits,
+        trialActive: Boolean(entitlement?.trialEndsAt && entitlement.trialEndsAt > Date.now() && entitlement.planId === 'free'),
+      }),
     })
   }
   if (path === '/api/account/membership-interest' && request.method === 'GET') {

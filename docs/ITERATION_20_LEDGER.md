@@ -7,3 +7,4 @@
 | 1 | V450 | 统一计费状态契约 | `src/billing/domain.ts` | `tests/billing-domain.mjs` | 本地状态模型，未接真实支付 |
 | 2 | V451 | 匿名试用迁移规则 | `src/billing/trial-migration.ts`, `0005_trial_migrations.sql` | `tests/trial-migration.mjs` | 迁移算法已验证，未接真实 D1 并发压测 |
 | 3 | V452 | 订阅意向幂等键 | `src/billing/idempotency.ts`, `src/server.ts` | `tests/idempotency.mjs` | 重复意向请求稳定，未接支付网关 |
+| 4 | V453 | 账户中心概览快照 | `src/billing/account-snapshot.ts`, `/api/account/overview` | `tests/account-snapshot.mjs`, `pnpm typecheck` | 本地 API 契约已验证，未接真实账户 D1 |

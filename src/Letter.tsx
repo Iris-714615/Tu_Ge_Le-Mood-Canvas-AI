@@ -17,6 +17,7 @@ import { recordRating, type ReplyRatings, type RatingAxis, type RatingValue } fr
 import { productCopy, type ProductLocale } from "./product-locale";
 import { resultNudge } from "./billing/result-guidance";
 import { classifyResponseLayer } from "./billing/response-layer";
+import { mergeCorrections } from "./billing/correction-memory";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -433,7 +434,7 @@ export function Letter({
     [support, setSupport] = useState(false),
     [slow, setSlow] = useState(false);
   const [lastRetry, setLastRetry] = useState<false | "visual" | "voice" | "detail">(false);
-  const [names, setNames] = useState<string[]>(() => (card.aiCorrections || []).slice(-8));
+  const [names, setNames] = useState<string[]>(() => mergeCorrections([], card.aiCorrections || []));
   const [meaningSubject, setMeaningSubject] = useState("");
   const [meaningText, setMeaningText] = useState("");
   const [meaningChoice, setMeaningChoice] = useState("");
@@ -861,7 +862,7 @@ export function Letter({
               <div>
                 <button type="button" disabled={busy} onClick={() => {
                   const name = prev.candidate!;
-                  setNames((old) => [...old.filter((n) => n !== "这是" + name), "这是" + name].slice(-8));
+                  setNames((old) => mergeCorrections(old.filter((n) => n !== "这是" + name), ["这是" + name]));
                   setThread((old) => old.map((t,i)=>i===old.length-1 ? {...t, candidate:"", confirmedCandidate:name, observationReceipt:""} : t));
                 }}>{locale === "en" ? "Yes" : "是的"}</button>
                 <button type="button" disabled={busy} onClick={() => {

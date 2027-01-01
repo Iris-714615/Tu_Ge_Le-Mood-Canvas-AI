@@ -19,3 +19,4 @@
 | 13 | V462 | 视觉证据与情绪回应分层 | `src/billing/response-layer.ts`, `src/Letter.tsx` | `tests/response-layer.mjs`, `pnpm typecheck` | 分层规则已验证，未做真实模型语义评测 |
 | 14 | V463 | 用户更正的持续记忆 | `src/billing/correction-memory.ts`, `src/Letter.tsx` | `tests/correction-memory.mjs`, `pnpm typecheck` | 更正去重与上限已验证，未验证长期跨设备同步 |
 | 15 | V464 | 回复去重与模板检测 | `src/billing/reply-quality.ts`, `src/Letter.tsx` | `tests/reply-quality.mjs`, `pnpm typecheck` | 本地相似度规则已验证，未替代真实模型评测 |
+| 16 | V465 | 低置信度主动澄清 | `src/billing/clarify.ts`, `src/Letter.tsx` | `tests/clarify.mjs`, `pnpm typecheck` | 澄清触发规则已验证，未替代模型真实置信度 |

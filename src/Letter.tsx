@@ -19,6 +19,7 @@ import { resultNudge } from "./billing/result-guidance";
 import { classifyResponseLayer } from "./billing/response-layer";
 import { mergeCorrections } from "./billing/correction-memory";
 import { assessReplyQuality } from "./billing/reply-quality";
+import { clarificationDecision } from "./billing/clarify";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -475,6 +476,7 @@ export function Letter({
     nudge = prev ? resultNudge({ clarify: prev.clarify, visualDetailCount: prev.qualitySignals?.visualDetailCount, emotionCoverage: prev.qualitySignals?.emotionCoverage, correctionCount: prev.correctionCount }, locale) : "",
     layer = prev ? classifyResponseLayer({ clarify: prev.clarify, observationBasis: prev.observationBasis, visualGrounded: prev.qualitySignals?.visualGrounded, factCoverage: prev.qualitySignals?.factCoverage, emotionCoverage: prev.qualitySignals?.emotionCoverage }) : "clarify",
     quality = prev ? assessReplyQuality(prev.letter, recent.current) : "fresh",
+    clarification = prev ? clarificationDecision({ visualGrounded: prev.qualitySignals?.visualGrounded, visualDetailCount: prev.qualitySignals?.visualDetailCount, candidate: prev.candidate, correctionCount: prev.correctionCount }, locale) : { ask: false, reason: "none", prompt: "" },
     selected = old.find((c) => String(c.id) === compare);
   const meaningOptions = [card, ...old].flatMap((c) => (c.personalMeanings || []).map((m, i) => ({ key: `${c.id}-${i}`, label: c.title || "未命名画作", value: m })));
   const chosenMeaning = meaningOptions.find((m) => m.key === meaningChoice)?.value;
@@ -790,7 +792,7 @@ export function Letter({
         </details>
       )}
       {prev && (
-        <div className="letter-body" aria-live="polite" data-response-layer={layer} data-reply-quality={quality}>
+        <div className="letter-body" aria-live="polite" data-response-layer={layer} data-reply-quality={quality} data-clarify={clarification.ask ? clarification.reason : "none"}>
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
             <div className="feedback-heading"><span>✦</span> {prev.paused ? ui.paused : ui.yourLetter}<small className="reply-angle">{currentModeLabels[prev.mode]}</small></div>

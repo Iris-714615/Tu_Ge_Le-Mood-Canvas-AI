@@ -5,3 +5,4 @@
 | 轮次 | 版本 | 目标 | 代码变化 | 自动验证 | 证据边界 |
 |---|---|---|---|---|---|
 | 1 | V450 | 统一计费状态契约 | `src/billing/domain.ts` | `tests/billing-domain.mjs` | 本地状态模型，未接真实支付 |
+| 2 | V451 | 匿名试用迁移规则 | `src/billing/trial-migration.ts`, `0005_trial_migrations.sql` | `tests/trial-migration.mjs` | 迁移算法已验证，未接真实 D1 并发压测 |

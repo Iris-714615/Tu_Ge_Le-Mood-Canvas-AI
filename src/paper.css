@@ -2032,3 +2032,21 @@ header {
 .letter-body[data-response-layer="mixed"] { border-left: 3px solid #79a37e; }
 .letter-body[data-reply-quality="repeated"] .reply-first::before { content: "↻"; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-bottom: 4px; border-radius: 50%; background: #f4e8d8; color: #865a2b; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .subscription-plan, .subscription-interest-button { transition: none; } }
+.reading-studio { margin: 0 0 16px; padding: 15px 16px; border: 1px solid #d7e2d5; border-radius: 18px; background: linear-gradient(135deg, #fbfcf6 0%, #f2f7ed 100%); }
+.reading-studio-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.reading-studio-head span, .reading-studio-head small, .reading-studio-block > small, .reading-studio-next > small { display: block; }
+.reading-studio-head span { font-weight: 850; color: #244c3c; }
+.reading-studio-head small { margin-top: 2px; color: #6f8075; font-size: 11px; letter-spacing: 0; }
+.reading-studio-head strong { color: #2e7055; font-size: 19px; }
+.reading-studio-head em { display: block; margin-top: 1px; color: #789083; font-size: 10px; font-style: normal; letter-spacing: 0; text-align: right; }
+.reading-studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
+.reading-studio-block { min-height: 88px; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,.68); }
+.reading-studio-block > small, .reading-studio-next > small { color: #668070; font-size: 11px; letter-spacing: .04em; }
+.reading-studio-block strong { display: block; margin-top: 5px; color: #294e3e; }
+.reading-studio-block p { margin: 5px 0 0; color: #60766a; font-size: 12px; line-height: 1.55; }
+.reading-studio-block ul { margin: 5px 0 0; padding-left: 18px; color: #365a48; font-size: 13px; }
+.reading-studio-next { margin-top: 12px; }
+.reading-studio-next > div { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 7px; }
+.reading-studio-next button { padding: 7px 10px; border: 1px solid #cadacc; border-radius: 999px; color: #38624d; font-size: 12px; background: #fffefa; }
+.reading-studio-next button.is-suggested { border-color: #2e7055; background: #2e7055; color: #fffefa; }
+@media (max-width: 680px) { .reading-studio-grid { grid-template-columns: 1fr; } .reading-studio-head strong { font-size: 17px; } }

@@ -20,6 +20,7 @@ import { classifyResponseLayer } from "./billing/response-layer";
 import { mergeCorrections } from "./billing/correction-memory";
 import { assessReplyQuality } from "./billing/reply-quality";
 import { clarificationDecision } from "./billing/clarify";
+import { ReadingStudioPanel } from "./components/ReadingStudioPanel";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -791,6 +792,7 @@ export function Letter({
           ))}
         </details>
       )}
+      {prev && <ReadingStudioPanel locale={locale} reply={prev} recentAngles={thread.map(item => item.replyAngle).filter(Boolean) as import("./billing/reply-variation").ReplyAngle[]} />}
       {prev && (
         <div className="letter-body" aria-live="polite" data-response-layer={layer} data-reply-quality={quality} data-clarify={clarification.ask ? clarification.reason : "none"}>
           {prev.story && <div className="mywords">{prev.story}</div>}
@@ -1228,3 +1230,5 @@ export function Letter({
     </div>
   );
 }
+
+

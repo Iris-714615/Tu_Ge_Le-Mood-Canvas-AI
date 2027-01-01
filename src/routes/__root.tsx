@@ -9,15 +9,21 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width,initial-scale=1" },
       { title: siteSeo.title },
       { name: "description", content: siteSeo.description },
+      { name: "theme-color", content: "#1c3931" },
     ],
-    links: [{ rel: "stylesheet", href: css }],
+    links: [
+      { rel: "stylesheet", href: css },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/icon.svg" },
+      { rel: "manifest", href: "/site.webmanifest" },
+    ],
   }),
   shellComponent: Page,
   notFoundComponent: () => <a href="/">回到涂个乐</a>,
 });
 function Page({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" data-product-locale="zh">
       <head>
         <HeadContent />
       </head>

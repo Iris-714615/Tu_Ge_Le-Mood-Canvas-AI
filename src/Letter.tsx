@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { day, type Card, type Palette, type PersonalMeaning } from "./archive";
 import { recordRating, type ReplyRatings, type RatingAxis, type RatingValue } from "./reply-rating";
+import { productCopy, type ProductLocale } from "./product-locale";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -161,6 +162,8 @@ export function Letter({
   editMeanings,
   shareContext = false,
   autoRead = false,
+  locale = "zh",
+  onRequestAccount,
   onLeave,
 }: {
   card: Card;
@@ -170,8 +173,11 @@ export function Letter({
   editMeanings: (values: PersonalMeaning[]) => void;
   shareContext?: boolean;
   autoRead?: boolean;
+  locale?: ProductLocale;
+  onRequestAccount?: () => void;
   onLeave?: () => void;
 }) {
+  const copy = productCopy[locale];
   const [mode, setMode] = useState<Mode>("listen"),
     [story, setStory] = useState(""),
     [thread, setThread] = useState<Reply[]>([]),
@@ -955,7 +961,14 @@ export function Letter({
           <ArrowRight />
         </button>
       ))}
-      <small className="letter-privacy">回信可选入画册，故事不会自动保存。绘画含义由你主动选择后才用于回信，私密手记不会发送。</small>
+      <small className="letter-privacy">{locale === "en" ? "Letters can be added to your sketchbook. Stories are never saved automatically, and private notes are not sent." : "回信可选入画册，故事不会自动保存。绘画含义由你主动选择后才用于回信，私密手记不会发送。"}</small>
+      {prev?.letter && onRequestAccount && (
+        <div className="save-invitation">
+          <span>{copy.saveInvitation}</span>
+          <button type="button" onClick={onRequestAccount}>{copy.saveInvitationButton}</button>
+          <small>{copy.savedLocally}</small>
+        </div>
+      )}
     </div>
   );
 }

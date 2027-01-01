@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">涂个乐</title>
+  <desc id="desc">A small hand-drawn face on warm paper</desc>
+  <rect width="64" height="64" rx="16" fill="#f4edda"/>
+  <path d="M11 43c-7-12 7-28 21-24 8 2 18 10 13 22-5 12-27 13-34 2Z" fill="#e6b45f" stroke="#1c3931" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M23 35c2 3 5 4 8 1m4-7h.01M26 27h.01" fill="none" stroke="#1c3931" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M17 15c7-7 19-9 30-3" fill="none" stroke="#ef7d6e" stroke-width="4" stroke-linecap="round"/>
+</svg>

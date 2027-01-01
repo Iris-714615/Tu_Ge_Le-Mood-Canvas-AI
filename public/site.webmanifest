@@ -1,0 +1,10 @@
+{
+  "name": "涂个乐 · Mood Canvas",
+  "short_name": "涂个乐",
+  "description": "画下此刻，听见心里的一点回声。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4edda",
+  "theme_color": "#1c3931",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { inspect, difference, colors, names } from "./vision";
 import { latestQualityNote } from "./product-polish";
+import { AccountButton, AccountDialog, type AccountUser } from "./components/AccountDialog";
+import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
   ["有人陪", "给画里的主角添一个小伙伴", "给想念的人发一句“今天过得怎么样？”"],
@@ -41,6 +43,24 @@ const tasks = [
   "给这艘小船画一片水域",
   "这颗种子，会长成什么？",
   "给今天的自己画一顶帽子",
+];
+const tasksEn = [
+  "Turn this curve into today's feeling",
+  "Give this cloud somewhere to go",
+  "Where would you start from this little hill?",
+  "Draw freely. Anything goes",
+  "What do you wish to see outside the window?",
+  "Give this little boat a stretch of water",
+  "What will this seed grow into?",
+  "Draw a hat for yourself today",
+];
+const namesEn = ["Pine ink", "Persimmon orange", "Sunflower yellow", "Grass green", "Sky blue", "Wisteria purple"];
+const wishesEn = [
+  ["Breathe easier", "Leave a little space or open a window in the drawing", "Give yourself ten minutes away from your phone."],
+  ["Feel accompanied", "Add a companion for the main character", "Send someone you miss a simple hello."],
+  ["Find direction", "Draw a path toward the next place", "Write down one thing you want to do tomorrow."],
+  ["Feel stronger", "Add something that can protect it", "Name one small thing you managed today."],
+  ["Have some fun", "Add an unexpected little secret", "Play a song that makes you hum along."],
 ];
 const responses: Record<number, string[]> = {
   1: [
@@ -185,32 +205,32 @@ const readingExamples = [
   { label: "有点轻松", story: "下班路上，终于能慢慢走了。", reply: "蓝线在下方，右上角有个黄点。你说的那点轻松，我在「终于能慢慢走了」这句里读到了。" },
   { label: "有点舍不得", story: "最后一次走这条下班路了。", reply: "还是这条蓝线和右上角的黄点。听你说是最后一次走这条路，这次我想多听听你的舍不得。" },
 ];
-function FirstJourney({ onStart }: { onStart: () => void }) {
+function FirstJourney({ onStart, locale }: { onStart: () => void; locale: ProductLocale }) {
   const [selected, setSelected] = useState(0);
   const example = readingExamples[selected];
   return (
     <section className="journey-demo" aria-labelledby="journey-title">
       <div className="journey-lead">
         <div>
-          <strong id="journey-title">第一次来？30 秒就能知道它有什么用</strong>
-          <p>不用会画，也不用先想清楚。涂一笔，写一句，收到一封只围绕你的画和原话的回信。</p>
+          <strong id="journey-title">{locale === "en" ? "New here? See the value in 30 seconds" : "第一次来？30 秒就能知道它有什么用"}</strong>
+          <p>{locale === "en" ? "You do not need to draw well or know what to say. Make one mark, write one line, and receive a letter grounded in your drawing and words." : "不用会画，也不用先想清楚。涂一笔，写一句，收到一封只围绕你的画和原话的回信。"}</p>
         </div>
-        <button type="button" className="journey-start journey-start-main" onClick={onStart}>现在画一笔 <ArrowRight /></button>
+        <button type="button" className="journey-start journey-start-main" onClick={onStart}>{locale === "en" ? "Make one mark" : "现在画一笔"} <ArrowRight /></button>
       </div>
       <div className="journey-steps">
-        <div><b>1</b><strong>画一笔</strong><small>点、线、颜色都可以</small></div>
-        <div><b>2</b><strong>说一句</strong><small>告诉我此刻的感受</small></div>
-        <div><b>3</b><strong>收回信</strong><small>先看证据，再听回应</small></div>
+        <div><b>1</b><strong>{locale === "en" ? "Make a mark" : "画一笔"}</strong><small>{locale === "en" ? "A dot, line or color" : "点、线、颜色都可以"}</small></div>
+        <div><b>2</b><strong>{locale === "en" ? "Say one thing" : "说一句"}</strong><small>{locale === "en" ? "Name how this moment feels" : "告诉我此刻的感受"}</small></div>
+        <div><b>3</b><strong>{locale === "en" ? "Get a letter" : "收回信"}</strong><small>{locale === "en" ? "Evidence first, then a response" : "先看证据，再听回应"}</small></div>
       </div>
       <details className="journey-example">
-        <summary><span>看一个示例 · 同一幅画，两种心情</span><ArrowRight /></summary>
+        <summary><span>{locale === "en" ? "See an example · one drawing, two feelings" : "看一个示例 · 同一幅画，两种心情"}</span><ArrowRight /></summary>
         <div className="demo-body">
-          <fieldset className="demo-options" aria-label="切换示例心情">
+          <fieldset className="demo-options" aria-label={locale === "en" ? "Switch example feeling" : "切换示例心情"}>
             {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
           </fieldset>
           <div aria-live="polite" aria-atomic="true">
-            <p>你说　{example.story}{example.label}。</p>
-            <p className="demo-letter">示例回信　{example.reply}</p>
+            <p>{locale === "en" ? "You said　" : "你说　"}{example.story}{example.label}。</p>
+            <p className="demo-letter">{locale === "en" ? "Example letter　" : "示例回信　"}{example.reply}</p>
           </div>
         </div>
       </details>
@@ -264,6 +284,12 @@ function Compare({ card }: { card: Card }) {
   );
 }
 export function Sketchbook() {
+  const [locale, setLocale] = useState<ProductLocale>(() => getProductLocale());
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const uiCopy = productCopy[locale];
+  const displayTasks = locale === "en" ? tasksEn : tasks;
+  const displayWishes = locale === "en" ? wishesEn : wishes;
   const ref = useRef<HTMLCanvasElement>(null),
     file = useRef<HTMLInputElement>(null),
     archiveFile = useRef<HTMLInputElement>(null),
@@ -273,6 +299,10 @@ export function Sketchbook() {
     pointer = useRef(-1),
     drawing = useRef<number | null>(null);
   const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    setProductLocale(locale);
+    document.title = locale === "en" ? "Tu Ge Le · Draw this moment" : "涂个乐 · 画下今天的心情";
+  }, [locale]);
   const [single, setSingle] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [shareContext, setShareContext] = useState(false);
@@ -1198,6 +1228,16 @@ export function Sketchbook() {
           </svg>
           涂个乐
         </strong>
+        <div className="header-actions">
+          <label className="language-switcher">
+            <span className="sr-only">{uiCopy.language}</span>
+            <select value={locale} onChange={event => setLocale(event.target.value as ProductLocale)} aria-label={uiCopy.language}>
+              <option value="zh">{uiCopy.chinese}</option>
+              <option value="en">{uiCopy.english}</option>
+            </select>
+          </label>
+          <AccountButton locale={locale} signedIn={accountUser} onClick={() => setAccountOpen(true)} />
+        </div>
         <button type="button"
           className="book"
           onClick={() => {
@@ -1212,42 +1252,42 @@ export function Sketchbook() {
           }}
         >
           <BookOpen />
-          我的画册 {book.length || ""}
+          {uiCopy.album} {book.length || ""}
         </button>
-        <button type="button" aria-label="打开显示偏好" onClick={() => setPreferencesOpen(true)}><Settings2 />显示偏好</button>
+        <button type="button" aria-label={uiCopy.preferences} onClick={() => setPreferencesOpen(true)}><Settings2 />{uiCopy.preferences}</button>
       </header>
-      {offline && <div className="offline-note" role="status">离线模式 · 画作和画册仍保存在本机</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      {offline && <div className="offline-note" role="status">{locale === "en" ? "Offline mode · drawings and your sketchbook stay on this device" : "离线模式 · 画作和画册仍保存在本机"}</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
             {step === 0
-              ? "画下此刻"
+              ? (locale === "en" ? "Draw this moment" : "画下此刻")
               : step === 1
-                ? "添上期待"
+                ? (locale === "en" ? "Add what you hope for" : "添上期待")
                 : single
-                  ? "完成  /  今天的画"
-                  : "完成  /  今天的两格画"}
+                  ? (locale === "en" ? "Finish / One drawing today" : "完成  /  今天的画")
+                  : (locale === "en" ? "Finish / Two drawings today" : "完成  /  今天的两格画")}
           </small>
           {step === 2 && reading ? (
             <h1 className="readerTitle">
-              {reopening ? "又见到这幅画，" : "这幅画，"}<em>{reopening ? "听你说。" : "一起读。"}</em>
+              {reopening ? (locale === "en" ? "This drawing again, " : "又见到这幅画，") : (locale === "en" ? "This drawing, " : "这幅画，")}<em>{reopening ? (locale === "en" ? "tell me more." : "听你说。") : (locale === "en" ? "let us read it together." : "一起读。")}</em>
             </h1>
           ) : (
             <h1>
               {
                 [
-                  canRead ? "画一笔，" : "今天的心情，",
-                  "再添一笔，",
-                  single ? "一幅画，" : "两幅画，",
+                  canRead ? (locale === "en" ? "Draw a line, " : "画一笔，") : (locale === "en" ? "What does today feel like, " : "今天的心情，"),
+                  locale === "en" ? "Add one more line, " : "再添一笔，",
+                  single ? (locale === "en" ? "one drawing, " : "一幅画，") : (locale === "en" ? "two drawings, " : "两幅画，"),
                 ][step]
               }
               <br />
               <em>
                 {
                   [
-                    canRead ? "听见自己。" : "长什么样？",
-                    "想变成什么？",
-                    single ? "留住今天。" : "一个小变化。",
+                    canRead ? (locale === "en" ? "hear yourself." : "听见自己。") : (locale === "en" ? "look like?" : "长什么样？"),
+                    locale === "en" ? "What could it become?" : "想变成什么？",
+                    single ? (locale === "en" ? "keep today." : "留住今天。") : (locale === "en" ? "one small change." : "一个小变化。"),
                   ][step]
                 }
               </em>
@@ -1255,8 +1295,8 @@ export function Sketchbook() {
           )}
           {step === 2 && reading ? null : !step ? (
             <p>
-              {canRead ? "随手画几笔，看看本机 AI 发现了什么。再说一句心情，收到写给你的回信。" : "不用会画。随手涂几笔，给今天留一句手记。"}
-              {canRead && <span className="journey-reassure">不用注册 · 画和故事留在本机</span>}
+              {canRead ? (locale === "en" ? "Draw a few lines and see what the on-device AI notices. Add one feeling and receive a letter written to you." : "随手画几笔，看看本机 AI 发现了什么。再说一句心情，收到写给你的回信。") : (locale === "en" ? "You do not need to know how to draw. Leave a few marks and one note for today." : "不用会画。随手涂几笔，给今天留一句手记。")}
+              {canRead && <span className="journey-reassure">{locale === "en" ? "No account needed · drawings and stories stay here" : "不用注册 · 画和故事留在本机"}</span>}
             </p>
           ) : (
             <>
@@ -1268,13 +1308,13 @@ export function Sketchbook() {
                 <>
                   <p>
                     {guess && !localPage()
-                      ? "本地 AI 猜这像「" + guess + "」。你会怎么叫它？"
-                      : "如果给这幅画起个名字，你会叫它什么？"}
+                      ? (locale === "en" ? `The on-device AI guessed “${guess}”. What would you call it?` : "本地 AI 猜这像「" + guess + "」。你会怎么叫它？")
+                      : (locale === "en" ? "If you gave this drawing a name, what would it be?" : "如果给这幅画起个名字，你会叫它什么？")}
                   </p>
                   <input
                     className="title" autoComplete="off"
                     aria-label="作品标题"
-                    placeholder="写下你的版本（选填）"
+                    placeholder={locale === "en" ? "Write your version (optional)" : "写下你的版本（选填）"}
                     maxLength={22}
                     value={title}
                     onChange={(e) => H(e.target.value)}
@@ -1293,6 +1333,8 @@ export function Sketchbook() {
                   editCorrections={(values) => K((old) => old ? { ...old, aiCorrections: values } : old)}
                   editMeanings={(values) => K((old) => old ? { ...old, personalMeanings: values } : old)}
                   autoRead
+                  locale={locale}
+                  onRequestAccount={() => setAccountOpen(true)}
                   shareContext={shareContext}
                   onLeave={() => setReading(false)}
                 />
@@ -1300,13 +1342,13 @@ export function Sketchbook() {
                 <>
                   <Reflection card={card} edit={K} />
                   {canRead && <div className="invite">
-                    <strong>让 AI 先看画面，再听你说的事</strong>
-                    <p>你会先看到可核对的画面细节，再收到一封回应你原话和情绪的短回信。哪里看错了，可以直接纠正。</p>
-                    <ul className="invite-promises" aria-label="AI 读画会做什么">
-                      <li>看见画面</li><li>记住原话</li><li>不替你猜</li>
+                    <strong>{locale === "en" ? "Let AI look first, then hear your story" : "让 AI 先看画面，再听你说的事"}</strong>
+                    <p>{locale === "en" ? "You will see checkable visual details first, then a short letter grounded in your own words and feelings. Correct anything I get wrong." : "你会先看到可核对的画面细节，再收到一封回应你原话和情绪的短回信。哪里看错了，可以直接纠正。"}</p>
+                    <ul className="invite-promises" aria-label={locale === "en" ? "What AI reading does" : "AI 读画会做什么"}>
+                      <li>{locale === "en" ? "See the drawing" : "看见画面"}</li><li>{locale === "en" ? "Keep your words" : "记住原话"}</li><li>{locale === "en" ? "Do not decide for you" : "不替你猜"}</li>
                     </ul>
-                    <label><input type="checkbox" checked={shareContext} onChange={e => setShareContext(e.target.checked)} /> 同时附上标题、心情和愿望</label>
-                    <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>开始第一次读画 <ArrowRight /></button>
+                    <label><input type="checkbox" checked={shareContext} onChange={e => setShareContext(e.target.checked)} /> {locale === "en" ? "Include title, feeling and wish" : "同时附上标题、心情和愿望"}</label>
+                    <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>{locale === "en" ? "Start the first reading" : "开始第一次读画"} <ArrowRight /></button>
                   </div>}
                 </>
               )
@@ -1314,7 +1356,7 @@ export function Sketchbook() {
             <div className="wishes">
               <strong>我想给自己…</strong>
               <div>
-                {wishes.map(([label], i) => (
+                {displayWishes.map(([label], i) => (
                   <button type="button"
                     key={label}
                     aria-pressed={wish === i}
@@ -1329,14 +1371,14 @@ export function Sketchbook() {
             <>
               <Friend />
               {canRead && <div className="first-value-card">
-                <FirstJourney onStart={() => {
+                <FirstJourney locale={locale} onStart={() => {
                   const canvas = document.getElementById("drawing-canvas");
                   canvas?.focus({ preventScroll: true });
                   canvas?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
                 }} />
               </div>}
               <button type="button" className="inspiration" onClick={() => Inspire(true)}>
-                没灵感？挑一张起笔卡 <ArrowRight />
+                {locale === "en" ? "Need a starting idea? Pick a prompt card" : "没灵感？挑一张起笔卡"} <ArrowRight />
               </button>
             </>
           )}
@@ -1344,27 +1386,27 @@ export function Sketchbook() {
         <article>
           {step < 2 && <div className="workbar">
             {step === 0 ? <div className="format-choice">
-              <button type="button" disabled={busy} aria-pressed={single} onClick={() => setSingle(true)}>画一幅</button>
-              <button type="button" disabled={busy} aria-pressed={!single} onClick={() => setSingle(false)}>前后两幅</button>
-            </div> : <span>第二幅 · 在原画上添笔</span>}
+              <button type="button" disabled={busy} aria-pressed={single} onClick={() => setSingle(true)}>{locale === "en" ? "One drawing" : "画一幅"}</button>
+              <button type="button" disabled={busy} aria-pressed={!single} onClick={() => setSingle(false)}>{locale === "en" ? "Before & after" : "前后两幅"}</button>
+            </div> : <span>{locale === "en" ? "Second drawing · add to the original" : "第二幅 · 在原画上添笔"}</span>}
             <button type="button" aria-pressed={focused} onClick={() => {
               setFocused(!focused);
               window.scrollTo(0, 0);
-            }}>{focused ? <Minimize2 /> : <Maximize2 />}{focused ? "退出专注" : "专注绘画"}</button>
-            <button type="button" aria-label="查看键盘快捷键" aria-keyshortcuts="?" onClick={() => setShortcuts(true)}>快捷键</button>
+            }}>{focused ? <Minimize2 /> : <Maximize2 />}{focused ? (locale === "en" ? "Exit focus" : "退出专注") : (locale === "en" ? "Focus" : "专注绘画")}</button>
+            <button type="button" aria-label={locale === "en" ? "View keyboard shortcuts" : "查看键盘快捷键"} aria-keyshortcuts="?" onClick={() => setShortcuts(true)}>{locale === "en" ? "Shortcuts" : "快捷键"}</button>
           </div>}
           {step < 2 && (
             <div className="task">
               <strong>
                 {step
                   ? responses[task]?.[wish] ||
-                    wishes[wish]?.[1] ||
-                    "画上你此刻最想要的东西"
-                  : tasks[task]}
+                    displayWishes[wish]?.[1] ||
+                    (locale === "en" ? "Draw the thing you want most right now" : "画上你此刻最想要的东西")
+                  : displayTasks[task]}
               </strong>
               {!step ? (
                 <div className="paper-choice">
-                {task !== 3 && <button type="button" disabled={busy} onClick={() => { if (discard()) start(3); }}>空白纸</button>}
+                {task !== 3 && <button type="button" disabled={busy} onClick={() => { if (discard()) start(3); }}>{locale === "en" ? "Blank paper" : "空白纸"}</button>}
                 <button type="button"
                   disabled={busy}
                   onClick={() => {
@@ -1373,7 +1415,7 @@ export function Sketchbook() {
                   }}
                 >
                   <RefreshCw />
-                  换一题
+                  {locale === "en" ? "New prompt" : "换一题"}
                 </button></div>
               ) : (
                 <button type="button"
@@ -1387,12 +1429,12 @@ export function Sketchbook() {
                     M("");
                   }}
                 >
-                  回到起初
+                  {locale === "en" ? "Back to the first drawing" : "回到起初"}
                 </button>
               )}
             </div>
           )}
-          {step === 0 && canRead && <div className="canvas-nudge">{idx ? "可以继续添几笔，也可以现在完成。" : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。"}</div>}
+          {step === 0 && canRead && <div className="canvas-nudge">{idx ? (locale === "en" ? "Add a few more marks, or finish now." : "可以继续添几笔，也可以现在完成。") : (locale === "en" ? "Start anywhere. A dot, a line, or something you remember from today." : "第一笔随意画。可以是一个点、一条线，或今天记住的东西。")}</div>}
           {draft && showDraft && step < 2 && (
             <dialog aria-label="恢复草稿" ref={(el) => { if (el && !el.open) el.showModal(); }} onCancel={(e) => e.preventDefault()}>
             <img className="draft-preview" alt={draft.step ? "第二幅草稿预览" : draft.single ? "单幅草稿预览" : "第一幅草稿预览"} src={draft.canvas} />
@@ -1415,7 +1457,7 @@ export function Sketchbook() {
               tabIndex={0}
               width={width}
               height={height}
-              aria-label="画板" aria-describedby="canvas-help"
+              aria-label={locale === "en" ? "Drawing canvas" : "画板"} aria-describedby="canvas-help"
               onDragOver={(e) => { e.preventDefault(); }}
               onDrop={(e) => { e.preventDefault(); const dropped = e.dataTransfer.files[0]; if (dropped) void upload(dropped); }}
               onPointerDown={(e) => {
@@ -1457,7 +1499,7 @@ export function Sketchbook() {
                   {colors.map((color, i) => (
                     <button type="button"
                       key={color}
-                      aria-label={names[i]}
+                      aria-label={locale === "en" ? namesEn[i] : names[i]}
                       aria-pressed={i === col}
                       style={{ "--pigment": color } as React.CSSProperties}
                       className="swatch"
@@ -1468,17 +1510,17 @@ export function Sketchbook() {
                   ))}
                 </div>
                 <div>
-                  <button type="button" aria-label="形状工具" title="形状工具" aria-expanded={shapesOpen}
+                  <button type="button" aria-label={locale === "en" ? "Shape tools" : "形状工具"} title={locale === "en" ? "Shape tools" : "形状工具"} aria-expanded={shapesOpen}
                     aria-pressed={shape !== "手绘" && col >= 0}
                     onClick={() => { showShapes(!shapesOpen); Tools(false); }}><Shapes /></button>
                   <input type="color" className={col === colors.length ? "custom-ink chosen" : "custom-ink"}
-                    aria-label="自定义颜色" title="自定义颜色" value={custom}
+                    aria-label={locale === "en" ? "Custom color" : "自定义颜色"} title={locale === "en" ? "Custom color" : "自定义颜色"} value={custom}
                     onClick={() => C(colors.length)}
                     onChange={event => { setCustom(event.target.value); C(colors.length); }} />
                   <button type="button"
                     aria-pressed={showTools}
-                    aria-label={col < 0 ? "选择橡皮粗细" : "选择画笔粗细"}
-                    title="切换笔粗"
+                    aria-label={col < 0 ? (locale === "en" ? "Choose eraser size" : "选择橡皮粗细") : (locale === "en" ? "Choose brush size" : "选择画笔粗细")}
+                    title={locale === "en" ? "Brush size" : "切换笔粗"}
                     onClick={() => {
                       showShapes(false);
                       Tools(!showTools);
@@ -1487,8 +1529,8 @@ export function Sketchbook() {
                     <span style={{ width: col < 0 ? rubber * .4 : size * .7, height: col < 0 ? rubber * .4 : size * .7 }} />
                   </button>
                   <button type="button"
-                    aria-label="橡皮擦"
-                    title="橡皮擦"
+                    aria-label={locale === "en" ? "Eraser" : "橡皮擦"}
+                    title={locale === "en" ? "Eraser" : "橡皮擦"}
                     aria-pressed={col === -1}
                     onClick={() => {
                       if (col >= 0) lastColor.current = col;
@@ -1499,16 +1541,16 @@ export function Sketchbook() {
                     <Eraser />
                   </button>
                   <button type="button"
-                    aria-label="撤销上一笔"
-                    aria-keyshortcuts="Control+Z Meta+Z" title="撤销 (Ctrl / ⌘ Z)"
+                    aria-label={locale === "en" ? "Undo last mark" : "撤销上一笔"}
+                    aria-keyshortcuts="Control+Z Meta+Z" title={locale === "en" ? "Undo (Ctrl / ⌘ Z)" : "撤销 (Ctrl / ⌘ Z)"}
                     disabled={!idx}
                     onClick={() => undo(idx - 1)}
                   >
                     <Undo2 />
                   </button>
                   <button type="button"
-                    aria-label="恢复下一笔"
-                    title="恢复"
+                    aria-label={locale === "en" ? "Redo next mark" : "恢复下一笔"}
+                    title={locale === "en" ? "Redo" : "恢复"}
                     disabled={idx === len - 1}
                     onClick={() => undo(idx + 1)}
                   >
@@ -1517,10 +1559,10 @@ export function Sketchbook() {
                 </div>
               </div>
               {shapesOpen && <div className="nibs">
-                {["手绘", "直线", "方框", "椭圆"].map(item => <button type="button" key={item} aria-pressed={item === shape}
-                  onClick={() => { setShape(item); if (col < 0) C(lastColor.current); showShapes(false); }}>{item}</button>)}
-                <button type="button" disabled={!idx} onClick={() => mirror(true)}>左右翻转</button>
-                <button type="button" disabled={!idx} onClick={() => mirror(false)}>上下翻转</button>
+                {(locale === "en" ? [["Freehand", "手绘"], ["Line", "直线"], ["Rectangle", "方框"], ["Oval", "椭圆"]] : [["手绘", "手绘"], ["直线", "直线"], ["方框", "方框"], ["椭圆", "椭圆"]]).map(([label, value]) => <button type="button" key={value} aria-pressed={value === shape}
+                  onClick={() => { setShape(value); if (col < 0) C(lastColor.current); showShapes(false); }}>{label}</button>)}
+                <button type="button" disabled={!idx} onClick={() => mirror(true)}>{locale === "en" ? "Flip left / right" : "左右翻转"}</button>
+                <button type="button" disabled={!idx} onClick={() => mirror(false)}>{locale === "en" ? "Flip up / down" : "上下翻转"}</button>
               </div>}
               {showTools && (
                 <div className="nibs">
@@ -1535,7 +1577,7 @@ export function Sketchbook() {
                       }}
                     >
                       <i style={{ width: v / 2, height: v / 2 }} />
-                      {["细", "中", "粗", "特粗"][i]}
+                      {(locale === "en" ? ["Fine", "Medium", "Thick", "Extra thick"] : ["细", "中", "粗", "特粗"])[i]}
                     </button>
                   ))}
                   <button type="button"
@@ -1544,11 +1586,11 @@ export function Sketchbook() {
                       Tools(false);
                     }}
                   >
-                    清空笔迹
+                    {locale === "en" ? "Clear marks" : "清空笔迹"}
                   </button>
                 </div>
               )}
-              <p id="canvas-help" className="canvas-finish-hint">{shape !== "手绘" && col >= 0 && <span>{shape} · 拖动画出，点形状工具切回手绘。 </span>}{!canRead ? "" : step ? "完成后可对照两幅画，再决定是否让 AI 读画。" : single ? "完成后可写手记，或邀请本机 AI 读画。" : "完成第一幅后，再添一笔看看变化。"}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? "草稿未能保存，请检查本机空间" : lastSaved ? "✓ 已保存在本机" : "正在保存草稿…"}</span>}</p>
+              <p id="canvas-help" className="canvas-finish-hint">{shape !== "手绘" && col >= 0 && <span>{shape} · {locale === "en" ? "drag to draw, then choose shape tools to return to freehand." : "拖动画出，点形状工具切回手绘。 "}</span>}{!canRead ? "" : step ? (locale === "en" ? "Compare the two drawings when you finish, then decide whether AI should read them." : "完成后可对照两幅画，再决定是否让 AI 读画。") : single ? (locale === "en" ? "When you finish, write a note or invite on-device AI to read the drawing." : "完成后可写手记，或邀请本机 AI 读画。") : (locale === "en" ? "Finish the first drawing, then add one more mark to see what changes." : "完成第一幅后，再添一笔看看变化。")}{(idx > 0 || step === 1) && <span className="draft-saved"> {lastSaved < 0 ? (locale === "en" ? "Draft could not be saved. Check device storage." : "草稿未能保存，请检查本机空间") : lastSaved ? (locale === "en" ? "✓ Saved on this device" : "✓ 已保存在本机") : (locale === "en" ? "Saving draft…" : "正在保存草稿…")}</span>}</p>
               <div className="actions">
                 {!step ? (
                   <button type="button"
@@ -1559,10 +1601,10 @@ export function Sketchbook() {
                     }}
                   >
                     <ImagePlus />
-                    导入图片
+                    {locale === "en" ? "Import image" : "导入图片"}
                   </button>
                 ) : (
-                  <button type="button" onClick={() => undo(0)}>撤掉新增笔画</button>
+                  <button type="button" onClick={() => undo(0)}>{locale === "en" ? "Remove new marks" : "撤掉新增笔画"}</button>
                 )}
                 <input
                   hidden
@@ -1576,7 +1618,7 @@ export function Sketchbook() {
                   }}
                 />
                 <button type="button" disabled={busy} className="primary" onClick={next}>
-                  {busy ? "正在看画…" : step ? "看前后变化" : single ? "看看我的画" : "下一步，添一笔"}
+                  {busy ? (locale === "en" ? "Reading the drawing…" : "正在看画…") : step ? (locale === "en" ? "Compare the change" : "看前后变化") : single ? (locale === "en" ? "See my drawing" : "看看我的画") : (locale === "en" ? "Next, add one more mark" : "下一步，添一笔")}
                   <ArrowRight />
                 </button>
               </div>
@@ -1653,7 +1695,7 @@ export function Sketchbook() {
       </main>
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
-        涂个乐 {starter.version} · {latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断{" "}
+        {locale === "en" ? `Tu Ge Le ${starter.version} · ${latestQualityNote().title} · On-device processing · For self-exploration, not diagnosis` : `涂个乐 ${starter.version} · ${latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断`} {" "}
         <a
           href={
             typeof location !== "undefined" && location.protocol === "file:"
@@ -1663,7 +1705,7 @@ export function Sketchbook() {
           target="_blank"
           rel="noreferrer"
         >
-          说明
+          {locale === "en" ? "About" : "说明"}
         </a>
       </footer>
       {inspire && (
@@ -1720,24 +1762,25 @@ export function Sketchbook() {
         </dialog>
       )}
       {shortcuts && (
-        <dialog className="shortcuts" aria-label="键盘快捷键" ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setShortcuts(false)}>
-          <div className="task"><strong>键盘快捷键</strong><button type="button" aria-label="关闭快捷键" onClick={() => setShortcuts(false)}><X /></button></div>
-          <dl><dt>Ctrl / ⌘ + Z</dt><dd>撤销上一笔</dd><dt>Ctrl / ⌘ + Shift + Z</dt><dd>恢复下一笔</dd><dt>Esc</dt><dd>退出专注绘画或关闭当前提示</dd></dl>
-          <p className="muted">输入标题、手记或搜索时，快捷键不会改动画面。</p>
+        <dialog className="shortcuts" aria-label={locale === "en" ? "Keyboard shortcuts" : "键盘快捷键"} ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setShortcuts(false)}>
+          <div className="task"><strong>{locale === "en" ? "Keyboard shortcuts" : "键盘快捷键"}</strong><button type="button" aria-label={locale === "en" ? "Close shortcuts" : "关闭快捷键"} onClick={() => setShortcuts(false)}><X /></button></div>
+          <dl><dt>Ctrl / ⌘ + Z</dt><dd>{locale === "en" ? "Undo the last mark" : "撤销上一笔"}</dd><dt>Ctrl / ⌘ + Shift + Z</dt><dd>{locale === "en" ? "Redo the next mark" : "恢复下一笔"}</dd><dt>Esc</dt><dd>{locale === "en" ? "Exit focus or close the current prompt" : "退出专注绘画或关闭当前提示"}</dd></dl>
+          <p className="muted">{locale === "en" ? "Shortcuts stay inactive while you type a title, note or search." : "输入标题、手记或搜索时，快捷键不会改动画面。"}</p>
         </dialog>
       )}
       {preferencesOpen && (
-        <dialog className="preferences" aria-label="显示偏好" ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setPreferencesOpen(false)}>
-          <div className="task"><strong>显示偏好</strong><button type="button" aria-label="关闭显示偏好" onClick={() => setPreferencesOpen(false)}><X /></button></div>
-          <label><input type="checkbox" checked={highContrast} onChange={e => setHighContrast(e.target.checked)} /> 高对比度焦点</label>
-          <label><input type="checkbox" checked={darkPaper} onChange={e => setDarkPaper(e.target.checked)} /> 深色纸张</label>
-          <label><input type="checkbox" checked={reduceMotion} onChange={e => setReduceMotion(e.target.checked)} /> 减少动态效果</label>
-          <button type="button" onClick={() => void requestPersistentStorage()}>{storagePersisted ? "本机画册已请求保护" : "请求保护本机画册"}</button>
-          <p className="muted">偏好只保存在当前浏览器，不会进入画册备份。</p>
+        <dialog className="preferences" aria-label={locale === "en" ? "Display preferences" : "显示偏好"} ref={d => { if (d && !d.open) d.showModal(); }} onCancel={() => setPreferencesOpen(false)}>
+          <div className="task"><strong>{locale === "en" ? "Display preferences" : "显示偏好"}</strong><button type="button" aria-label={locale === "en" ? "Close display preferences" : "关闭显示偏好"} onClick={() => setPreferencesOpen(false)}><X /></button></div>
+          <label><input type="checkbox" checked={highContrast} onChange={e => setHighContrast(e.target.checked)} /> {locale === "en" ? "High-contrast focus" : "高对比度焦点"}</label>
+          <label><input type="checkbox" checked={darkPaper} onChange={e => setDarkPaper(e.target.checked)} /> {locale === "en" ? "Dark paper" : "深色纸张"}</label>
+          <label><input type="checkbox" checked={reduceMotion} onChange={e => setReduceMotion(e.target.checked)} /> {locale === "en" ? "Reduce motion" : "减少动态效果"}</label>
+          <button type="button" onClick={() => void requestPersistentStorage()}>{storagePersisted ? (locale === "en" ? "Sketchbook protection requested" : "本机画册已请求保护") : (locale === "en" ? "Protect this sketchbook" : "请求保护本机画册")}</button>
+          <p className="muted">{locale === "en" ? "Preferences stay in this browser and are not included in sketchbook backups." : "偏好只保存在当前浏览器，不会进入画册备份。"}</p>
         </dialog>
       )}
+      <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onSignedIn={user => setAccountUser(user)} />
       {album && (
-        <dialog className="album" aria-label="我的画册"
+        <dialog className="album" aria-label={locale === "en" ? "My sketchbook" : "我的画册"}
           ref={(d) => {
             if (d && !d.open) d.showModal();
           }}
@@ -1745,7 +1788,7 @@ export function Sketchbook() {
 
         >
           <div className="task">
-            <strong>我的画册 · {book.length}</strong>
+            <strong>{locale === "en" ? "My sketchbook" : "我的画册"} · {book.length}</strong>
             <button type="button" aria-label="关闭" disabled={archiveBusy || saving} onClick={() => A(false)}>
               <X />
             </button>

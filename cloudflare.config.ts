@@ -17,6 +17,10 @@ const validUuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const rateLimitBindings = rateLimitDbId && validUuid.test(rateLimitDbId)
   ? { RATE_LIMIT_DB: bindings.d1({ id: rateLimitDbId }) }
   : {}
+const accountDbId = process.env.STARTER_ACCOUNT_DB_ID?.trim()
+const accountBindings = accountDbId && validUuid.test(accountDbId)
+  ? { ACCOUNT_DB: bindings.d1({ id: accountDbId }) }
+  : {}
 const turnstileSiteKey = (site as { officialDemo?: boolean }).officialDemo === true
   ? ''
   : (process.env.STARTER_TURNSTILE_SITE_KEY?.trim() ?? '')
@@ -49,6 +53,7 @@ export default defineConfig({
     env: {
       ...media.env,
       ...rateLimitBindings,
+      ...accountBindings,
       ...turnstileBindings,
       ...runtimeConfigMasterBindings,
       ...adminBindings(existsSync(new URL('./src/features/installed/a7s.ts', import.meta.url))

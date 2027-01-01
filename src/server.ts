@@ -56,6 +56,8 @@ import {
   withViewAsGuard,
 } from './kernel/view-as-guard'
 import { composeWorkerPipeline } from './kernel/worker-pipeline'
+import type { D1DatabaseLike } from './kernel/runtime-config'
+import { loginAccount, logoutAccount, registerAccount, resolveAccountUser } from './account-auth'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -86,6 +88,7 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
   A7S_ENABLED?: string
   A7S_SITE_KEY?: string
   A7S_COOKIELESS?: string
+  ACCOUNT_DB?: D1DatabaseLike
 }
 
 const accounts = Object.values(import.meta.glob('./commerce/accounts.ts', { eager: true }))[0] as {
@@ -261,6 +264,30 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       worker: env.CF_VERSION_METADATA?.id ?? null,
       tag: env.CF_VERSION_METADATA?.tag ?? null,
     })
+  }
+  if (path === '/api/account/me' && request.method === 'GET') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    return user ? json({ configured: true, user }) : json({ configured: Boolean(env.ACCOUNT_DB), user: null }, 200)
+  }
+  if (path === '/api/account/register' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const limit = await checkRateLimit(request, 'session', env)
+    if (!limit.allowed) return rateLimitResponse(limit)
+    const result = await registerAccount(env.ACCOUNT_DB, request, url)
+    if (!result.ok) return json({ error: result.error }, result.error === 'email_taken' ? 409 : 400)
+    return json({ user: result.user }, 201, { 'Set-Cookie': result.cookie })
+  }
+  if (path === '/api/account/login' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const limit = await checkRateLimit(request, 'session', env)
+    if (!limit.allowed) return rateLimitResponse(limit)
+    const result = await loginAccount(env.ACCOUNT_DB, request, url)
+    if (!result.ok) return json({ error: result.error }, result.error === 'invalid_credentials' ? 401 : 400)
+    return json({ user: result.user }, 200, { 'Set-Cookie': result.cookie })
+  }
+  if (path === '/api/account/logout' && request.method === 'POST') {
+    const result = await logoutAccount(env.ACCOUNT_DB, request, url)
+    return json({ signedIn: false }, 200, { 'Set-Cookie': result.cookie })
   }
   if (path === '/api/config' && request.method === 'GET') {
     const turnstileSiteKey = turnstilePublicSiteKey(env)

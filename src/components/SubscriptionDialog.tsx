@@ -13,6 +13,7 @@ import {
 } from '../account-entitlements'
 import { productCopy, type ProductLocale } from '../product-locale'
 import type { AccountUser } from './AccountDialog'
+import { creditsGuidance } from '../billing/credits-guidance'
 
 type SubscriptionDialogProps = {
   locale: ProductLocale
@@ -174,7 +175,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
           <div className="subscription-balance-card">
             <span>{copy.creditBalance}</span>
             <strong className="tabular-nums">{entitlement?.credits ?? 0}</strong>
-            <small>{trialActive ? copy.trialDays.replace('{days}', String(daysLeft(entitlement))) : copy.creditsAvailable}</small>
+            <small>{creditsGuidance(entitlement?.credits ?? 0, locale, Boolean(accountUser))}</small>
           </div>
           <div className="subscription-current-card">
             <span>{copy.currentPlan}</span>

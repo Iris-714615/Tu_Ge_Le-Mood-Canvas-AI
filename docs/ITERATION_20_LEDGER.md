@@ -14,3 +14,4 @@
 | 8 | V457 | 退款、取消与到期降级策略 | `src/billing/lifecycle.ts` | `tests/lifecycle.mjs` | 本地规则已验证，退款执行仍需支付商能力 |
 | 9 | V458 | 首次使用状态机与主 CTA 语义 | `src/billing/onboarding.ts`, `src/Sketchbook.tsx` | `tests/onboarding.mjs`, `pnpm typecheck` | 本地路径分层已验证，未做独立用户转化实验 |
 | 10 | V459 | 读画结果后的上下文引导 | `src/billing/result-guidance.ts`, `src/Letter.tsx` | `tests/result-guidance.mjs`, `pnpm typecheck` | 低证据和低情绪覆盖有明确追问，未做真实模型 A/B |
+| 11 | V460 | 额度不足的上下文提示 | `src/billing/credits-guidance.ts`, `SubscriptionDialog.tsx` | `tests/credits-guidance.mjs`, `pnpm typecheck` | 低余额文案已分层，未验证真实付费转化 |

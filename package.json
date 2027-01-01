@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.371.0",
+  "version": "2.391.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -44,7 +44,8 @@
     "runtime:check": "python companion/runtime_check.py",
     "test:companion": "python -m unittest discover -s companion -p \"test_*.py\" -q",
     "quality:locale": "node --test tests/locale-audit.mjs",
-    "quality:iterations": "node --test tests/iteration-ledger.mjs"
+    "quality:iterations": "node --test tests/iteration-ledger.mjs",
+    "quality:major-iterations": "node --test tests/major-iteration-ledger.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

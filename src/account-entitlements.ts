@@ -30,56 +30,56 @@ export type ProductEntitlement = {
 export const PRODUCT_PLANS: readonly ProductPlan[] = [
   {
     id: 'free',
-    name: '自由体验',
+    name: '免费版',
     nameEn: 'Free',
-    monthlyCredits: 1,
+    monthlyCredits: 2,
     dailyDeepReads: 1,
     sketchbookLimit: 8,
     priceCents: 0,
     annualPriceCents: 0,
-    features: ['1 次基础读画体验', '本机保存画册', '保留你的原话和纠正'],
-    featuresEn: ['1 first reading', 'Local sketchbook', 'Your words and corrections stay yours'],
+    features: ['每月 2 次基础读画', '本机保存画册与回信', '保留你的原话和纠正'],
+    featuresEn: ['2 readings each month', 'Local sketchbook and letters', 'Your words and corrections stay yours'],
   },
   {
     id: 'gentle',
-    name: '轻盈陪伴',
-    nameEn: 'Gentle',
+    name: '基础版',
+    nameEn: 'Essential',
     monthlyCredits: 30,
     dailyDeepReads: 2,
     sketchbookLimit: 60,
-    priceCents: 900,
-    annualPriceCents: 8640,
-    features: ['每月 30 点', '每日 2 次深度读画', '云端画册与历史回信'],
-    featuresEn: ['30 credits each month', '2 deep readings a day', 'Cloud sketchbook and letters'],
+    priceCents: 1990,
+    annualPriceCents: 19900,
+    features: ['每月 30 次读画额度', '每日最多 2 次深度读画', '云端画册与历史回信'],
+    featuresEn: ['30 readings each month', 'Up to 2 deep readings a day', 'Cloud sketchbook and letter history'],
   },
   {
     id: 'deep',
-    name: '深度陪伴',
-    nameEn: 'Deep',
-    monthlyCredits: 90,
+    name: '进阶版',
+    nameEn: 'Plus',
+    monthlyCredits: 80,
     dailyDeepReads: 6,
     sketchbookLimit: 240,
-    priceCents: 1900,
-    annualPriceCents: 18240,
+    priceCents: 3990,
+    annualPriceCents: 39900,
     recommended: true,
-    features: ['每月 90 点', '每日 6 次深度读画', '连续情绪线索与多轮追问'],
-    featuresEn: ['90 credits each month', '6 deep readings a day', 'Continuity across feelings and follow-ups'],
+    features: ['每月 80 次读画额度', '每日最多 6 次深度读画', '连续情绪线索与多轮追问'],
+    featuresEn: ['80 readings each month', 'Up to 6 deep readings a day', 'Emotional continuity and follow-ups'],
   },
   {
     id: 'creator',
-    name: '创作者',
-    nameEn: 'Creator',
+    name: '创作者（旧方案）',
+    nameEn: 'Creator (legacy)',
     monthlyCredits: 240,
     dailyDeepReads: 12,
     sketchbookLimit: 1000,
-    priceCents: 3900,
-    annualPriceCents: 37440,
-    features: ['每月 240 点', '每日 12 次深度读画', '优先模型与更大画册容量'],
-    featuresEn: ['240 credits each month', '12 deep readings a day', 'Priority models and a larger sketchbook'],
+    priceCents: 6990,
+    annualPriceCents: 69900,
+    features: ['每月 240 次读画额度', '每日最多 12 次深度读画', '优先模型与更大画册容量'],
+    featuresEn: ['240 readings each month', 'Up to 12 deep readings a day', 'Priority models and a larger sketchbook'],
   },
 ] as const
 
-export const TRIAL_CREDITS = 12
+export const TRIAL_CREDITS = 2
 export const TRIAL_DAYS = 7
 
 export function planById(id: string | null | undefined): ProductPlan {
@@ -120,11 +120,10 @@ export function formatPlanPrice(plan: ProductPlan, locale: 'zh' | 'en', cadence:
   if (plan.priceCents === 0) return locale === 'en' ? 'Free' : '免费'
   const cents = cadence === 'annual' ? plan.annualPriceCents : plan.priceCents
   if (cents == null) return locale === 'en' ? 'Coming soon' : '即将开放'
+  const amount = (cents / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
   if (cadence === 'annual') {
-    const monthlyEquivalent = cents / 12
-    return locale === 'en'
-      ? `$${(monthlyEquivalent / 100).toFixed(2)} / mo`
-      : `¥${Math.round(monthlyEquivalent * 0.071)} / 月`
+    const monthly = (cents / 1200).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
+    return locale === 'en' ? `¥${monthly} / month` : `¥${monthly} / 月`
   }
-  return locale === 'en' ? `$${(cents / 100).toFixed(2)} / month` : `¥${Math.round(cents * 0.071)} / 月`
+  return locale === 'en' ? `¥${amount} / month` : `¥${amount} / 月`
 }

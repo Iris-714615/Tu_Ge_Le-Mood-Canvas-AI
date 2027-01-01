@@ -295,7 +295,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       billingConfigured: Boolean(env.COMMERCE_DB),
       user,
       entitlement,
-      plans: PRODUCT_PLANS.map(plan => ({
+      plans: PRODUCT_PLANS.filter(plan => plan.id !== 'creator').map(plan => ({
         id: plan.id,
         name: plan.name,
         nameEn: plan.nameEn,

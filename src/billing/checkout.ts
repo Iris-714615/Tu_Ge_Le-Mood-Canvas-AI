@@ -6,7 +6,7 @@ export type CheckoutRequest = {
   planId: Exclude<ProductPlanId, 'free'>
   cadence: 'monthly' | 'annual'
   amountCents: number
-  currency: 'USD'
+  currency: 'CNY'
   idempotencyKey: string
 }
 
@@ -21,7 +21,7 @@ export function buildCheckoutRequest(input: { accountId: string; planId: string;
     planId: plan.id as Exclude<ProductPlanId, 'free'>,
     cadence,
     amountCents,
-    currency: 'USD',
+    currency: 'CNY',
     idempotencyKey: normalizeIdempotencyKey(input.idempotencyKey, membershipInterestKey(input.accountId, plan.id, cadence)),
   }
 }

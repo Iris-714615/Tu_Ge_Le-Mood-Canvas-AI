@@ -21,6 +21,7 @@ import {
   Trash2,
   Check,
   Sparkles,
+  Globe2,
   PenLine,
   X,
 } from "lucide-react";
@@ -1398,10 +1399,10 @@ export function Sketchbook() {
           </strong>
         </div>
         <div className="header-actions">
-          <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }}><Sparkles aria-hidden="true" /><span><b>{uiCopy.membership}</b><small>{entitlement ? `${entitlement.credits} ${locale === 'en' ? 'credits left' : '点可用'}` : uiCopy.trialBannerTitle}</small></span><ArrowRight aria-hidden="true" /></button>
+          <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }} aria-label={uiCopy.membership}><Sparkles aria-hidden="true" /><span><b>{uiCopy.membership}</b><small>{entitlement ? `${entitlement.credits} ${locale === 'en' ? 'uses left this month' : '次本月可用'}` : uiCopy.trialBannerTitle}</small></span><ArrowRight aria-hidden="true" /></button>
           <fieldset className="language-switcher">
             <legend className="sr-only">{uiCopy.language}</legend>
-            <span className="language-switcher-label" aria-hidden="true">Aa</span>
+            <span className="language-switcher-label" aria-hidden="true"><Globe2 size={14} /></span>
             <button type="button" className={locale === "zh" ? "is-active" : ""} aria-pressed={locale === "zh"} onClick={() => setLocale("zh")}>中文</button>
             <button type="button" className={locale === "en" ? "is-active" : ""} aria-pressed={locale === "en"} onClick={() => setLocale("en")}>EN</button>
           </fieldset>

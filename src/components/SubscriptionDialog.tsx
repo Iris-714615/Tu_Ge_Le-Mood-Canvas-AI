@@ -63,6 +63,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const ownerId = accountUser?.id || 'guest'
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<ProductPlanId>('deep')
+  const visiblePlans = useMemo(() => PRODUCT_PLANS.filter(plan => ['free', 'gentle', 'deep'].includes(plan.id)), [])
   const [cadence, setCadence] = useState<BillingCadence>('monthly')
   const [notice, setNotice] = useState('')
   const [billingConfigured, setBillingConfigured] = useState(false)
@@ -86,7 +87,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
         setEntitlement(entitlementBody.entitlement as ProductEntitlement)
       }
-      if (interestBody?.interest?.plan_id && ['gentle', 'deep', 'creator'].includes(interestBody.interest.plan_id)) {
+      if (interestBody?.interest?.plan_id && ['gentle', 'deep'].includes(interestBody.interest.plan_id)) {
         setSelectedPlan(interestBody.interest.plan_id as ProductPlanId)
         setCadence(interestBody.interest.cadence === 'annual' ? 'annual' : 'monthly')
         setInterestSaved(true)
@@ -131,6 +132,10 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   }
 
   async function saveInterest() {
+    if (selectedPlan === 'free') {
+      await startTrial()
+      return
+    }
     if (!accountUser) {
       setNotice(copy.interestRequiresAccount)
       onRequestAccount?.()
@@ -199,26 +204,28 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
             <button type="button" className={cadence === 'annual' ? 'is-active' : ''} onClick={() => { setCadence('annual'); setInterestSaved(false) }}>{copy.annual}<em>{copy.annualSave}</em></button>
           </fieldset>
         </div>
-        <div className="subscription-plans">
-          {PRODUCT_PLANS.filter(plan => plan.id !== 'free').map(plan => {
+        <div className="subscription-plan-grid">
+          {visiblePlans.map(plan => {
             const selected = selectedPlan === plan.id
+            const isFree = plan.id === 'free'
             return (
-              <button type="button" key={plan.id} className={`subscription-plan ${selected ? 'is-selected' : ''} ${plan.recommended ? 'is-recommended' : ''}`} onClick={() => selectPlan(plan.id)} aria-pressed={selected}>
-                {plan.recommended && <span className="subscription-recommended">{copy.recommended}</span>}
+              <button type="button" key={plan.id} className={`subscription-plan ${selected ? 'is-selected' : ''} ${plan.recommended ? 'is-recommended' : ''} ${isFree ? 'is-free' : ''}`} onClick={() => selectPlan(plan.id)} aria-pressed={selected}>
+                <span className="subscription-plan-badge">{isFree ? (locale === 'en' ? 'Start here' : '第一次使用从这里开始') : plan.id === 'gentle' ? (locale === 'en' ? 'For a steady habit' : '适合稳定使用') : copy.recommended}</span>
                 <span className="subscription-plan-top"><span>{locale === 'en' ? plan.nameEn : plan.name}</span><strong>{formatPlanPrice(plan, locale, cadence)}</strong></span>
-                {cadence === 'annual' && <small className="subscription-plan-annual">{locale === 'en' ? `$${((plan.annualPriceCents || 0) / 100).toFixed(2)} billed yearly` : `年付 ¥${Math.round((plan.annualPriceCents || 0) * 0.071)}，相当于每月少付 20%`}</small>}
+                {cadence === 'annual' && !isFree && <small className="subscription-plan-annual">{locale === 'en' ? `¥${((plan.annualPriceCents || 0) / 100).toFixed(0)} billed yearly · save 2 months` : `年付 ¥${((plan.annualPriceCents || 0) / 100).toFixed(0)} · 相当于免 2 个月`}</small>}
                 <span className="subscription-plan-credit"><CreditCard aria-hidden="true" /> {plan.monthlyCredits} {copy.creditsPerMonth}</span>
+                <span className="subscription-plan-fit">{isFree ? (locale === 'en' ? 'Try the complete reading with no sign-up.' : '不用注册，先完整体验一次读画。') : plan.id === 'gentle' ? (locale === 'en' ? 'A calm monthly rhythm for personal sketchbooks.' : '适合个人画册和每周几次的稳定使用。') : (locale === 'en' ? 'For people who want richer continuity and follow-ups.' : '适合希望持续理解情绪、反复追问的人。')}</span>
                 <span className="subscription-plan-features">
                   {(locale === 'en' ? plan.featuresEn : plan.features).map(feature => <span key={feature}><Check aria-hidden="true" />{feature}</span>)}
                 </span>
-                <span className="subscription-plan-action">{selected ? copy.planSelected : copy.selectPlan}<ChevronRight aria-hidden="true" /></span>
+                <span className="subscription-plan-action">{selected ? (isFree ? (locale === 'en' ? 'Current entry' : '当前入口') : copy.planSelected) : (isFree ? (locale === 'en' ? 'Use free reading' : '免费体验') : copy.selectPlan)}<ChevronRight aria-hidden="true" /></span>
               </button>
             )
           })}
         </div>
 
         <div className="subscription-commit-bar">
-          <div><span>{locale === 'en' ? 'Your choice' : '你的选择'}</span><strong>{locale === 'en' ? chosenPlan.nameEn : chosenPlan.name} · {formatPlanPrice(chosenPlan, locale, cadence)}</strong><small>{copy.planPriceHint}</small></div>
+          <div><span>{locale === 'en' ? 'Your choice' : '你的选择'}</span><strong>{locale === 'en' ? chosenPlan.nameEn : chosenPlan.name} · {formatPlanPrice(chosenPlan, locale, cadence)}</strong><small>{selectedPlan === 'free' ? (locale === 'en' ? 'No account or payment required to start.' : '开始体验无需注册，也不会扣款。') : copy.planPriceHint}</small></div>
           <button type="button" className="subscription-interest-button" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}<ChevronRight aria-hidden="true" /></button>
         </div>
         <p className="subscription-privacy-note">{copy.interestPrivacy}</p>

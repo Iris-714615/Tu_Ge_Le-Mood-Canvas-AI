@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.398.0", title: "三档亲民定价、额度状态卡与中英账户入口重构" },
   { version: "2.397.0", title: "管理员质量汇总只暴露比例和样本量，原始内容不出接口" },
   { version: "2.396.0", title: "匿名质量反馈接收器支持白名单、幂等和聚合" },
   { version: "2.395.0", title: "盲评质量门禁接入模型回放，人工证据缺失时明确阻塞" },

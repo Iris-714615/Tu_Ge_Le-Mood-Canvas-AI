@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.367.0",
+  "version": "2.368.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -42,7 +42,8 @@
     "quality:grounding": "python companion/grounding_benchmark.py",
     "quality:dialogue": "python companion/dialogue_quality_gate.py",
     "runtime:check": "python companion/runtime_check.py",
-    "test:companion": "python -m unittest discover -s companion -p \"test_*.py\" -q"
+    "test:companion": "python -m unittest discover -s companion -p \"test_*.py\" -q",
+    "quality:locale": "node --test tests/locale-audit.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

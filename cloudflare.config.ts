@@ -21,6 +21,10 @@ const accountDbId = process.env.STARTER_ACCOUNT_DB_ID?.trim()
 const accountBindings = accountDbId && validUuid.test(accountDbId)
   ? { ACCOUNT_DB: bindings.d1({ id: accountDbId }) }
   : {}
+const artworkBucketName = process.env.STARTER_ARTWORK_BUCKET_NAME?.trim()
+const artworkBucketBindings = artworkBucketName
+  ? { ARTWORK_BUCKET: bindings.r2({ name: artworkBucketName }) }
+  : {}
 const turnstileSiteKey = (site as { officialDemo?: boolean }).officialDemo === true
   ? ''
   : (process.env.STARTER_TURNSTILE_SITE_KEY?.trim() ?? '')
@@ -54,6 +58,7 @@ export default defineConfig({
       ...media.env,
       ...rateLimitBindings,
       ...accountBindings,
+      ...artworkBucketBindings,
       ...turnstileBindings,
       ...runtimeConfigMasterBindings,
       ...adminBindings(existsSync(new URL('./src/features/installed/a7s.ts', import.meta.url))

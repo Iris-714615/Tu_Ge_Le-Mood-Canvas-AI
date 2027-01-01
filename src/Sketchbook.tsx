@@ -287,6 +287,12 @@ export function Sketchbook() {
   const [locale, setLocale] = useState<ProductLocale>(() => getProductLocale());
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [migrationOpen, setMigrationOpen] = useState(false);
+  const [migrationBusy, setMigrationBusy] = useState(false);
+  const [migrationNotice, setMigrationNotice] = useState('');
+  const [migrationCards, setMigrationCards] = useState<Card[]>([]);
+  const migrationPrompted = useRef(new Set<string>());
+  const remoteSyncAttempted = useRef(new Set<string>());
   const uiCopy = productCopy[locale];
   const displayTasks = locale === "en" ? tasksEn : tasks;
   const displayWishes = locale === "en" ? wishesEn : wishes;
@@ -576,6 +582,74 @@ export function Sketchbook() {
     [busy, U] = useState(false),
     [idx, I] = useState(0),
     [len, L] = useState(1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: remote sync is guarded once per signed-in account and intentionally runs when the album opens
+  useEffect(() => {
+    if (!album || !accountUser || remoteSyncAttempted.current.has(accountUser.id)) return;
+    remoteSyncAttempted.current.add(accountUser.id);
+    let active = true;
+    setArchiveNotice(uiCopy.cloudRestoreNotice);
+    void (async () => {
+      try {
+        const response = await fetch('/api/account/artworks', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        const body = await response.json().catch(() => ({})) as { artworks?: Array<Record<string, unknown>> };
+        const remote = Array.isArray(body.artworks) ? body.artworks.slice(0, 50) : [];
+        const cards: Card[] = [];
+        for (const item of remote) {
+          const sourceId = Number(item.sourceId);
+          if (!Number.isSafeInteger(sourceId) || sourceId <= 0 || typeof item.firstUrl !== 'string' || typeof item.lastUrl !== 'string') continue;
+          const [first, last] = await Promise.all([fetch(item.firstUrl, { credentials: 'same-origin' }), fetch(item.lastUrl, { credentials: 'same-origin' })]);
+          if (!first.ok || !last.ok) continue;
+          const [firstBlob, lastBlob] = await Promise.all([first.blob(), last.blob()]);
+          const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('image_read_failed'));
+            reader.onerror = () => reject(reader.error || new Error('image_read_failed'));
+            reader.readAsDataURL(blob);
+          });
+          cards.push({
+            id: sourceId, first: await toDataUrl(firstBlob), last: await toDataUrl(lastBlob),
+            title: typeof item.title === 'string' ? item.title : '未命名作品',
+            change: typeof item.change === 'string' ? item.change : '', desc: typeof item.desc === 'string' ? item.desc : '',
+            wish: typeof item.wish === 'string' ? item.wish : undefined, action: typeof item.action === 'string' ? item.action : undefined,
+            question: typeof item.question === 'string' ? item.question : undefined, mood: typeof item.mood === 'string' ? item.mood : undefined,
+            note: typeof item.note === 'string' ? item.note : undefined, task: typeof item.task === 'number' ? item.task : undefined,
+            seedChange: typeof item.seedChange === 'string' ? item.seedChange : undefined, starred: item.starred === true,
+            letter: typeof item.letter === 'string' ? item.letter : undefined,
+            aiCorrections: Array.isArray(item.aiCorrections) ? item.aiCorrections.filter(value => typeof value === 'string') as string[] : undefined,
+            personalMeanings: Array.isArray(item.personalMeanings) ? item.personalMeanings as Card['personalMeanings'] : undefined,
+          });
+        }
+        if (!active || !cards.length) return;
+        const added = await mergeCards(cards);
+        if (added) {
+          await refresh();
+          setArchiveNotice(uiCopy.cloudRestoreSuccess);
+        }
+      } catch {
+        // Keep the local sketchbook usable when the cloud is unavailable.
+      }
+    })();
+    return () => { active = false; };
+  }, [album, accountUser, uiCopy.cloudRestoreNotice, uiCopy.cloudRestoreSuccess]);
+  useEffect(() => {
+    if (!accountUser || !book.length) return;
+    if (migrationPrompted.current.has(accountUser.id)) return;
+    migrationPrompted.current.add(accountUser.id);
+    let migrated = new Set<string>();
+    try {
+      const raw = localStorage.getItem(`tugele-migrated-artworks:${accountUser.id}`);
+      if (raw) migrated = new Set(JSON.parse(raw) as string[]);
+    } catch {
+      migrated = new Set<string>();
+    }
+    const pending = book.filter(item => !migrated.has(String(item.id)));
+    if (pending.length) {
+      setMigrationCards(pending);
+      setMigrationNotice('');
+      setMigrationOpen(true);
+    }
+  }, [accountUser, book]);
   useEffect(() => {
     setOffline(!navigator.onLine);
     const online = () => setOffline(false); const offlineEvent = () => setOffline(true);
@@ -1102,6 +1176,54 @@ export function Sketchbook() {
       U(false);
     }
   }
+  async function migrateToAccount() {
+    if (!accountUser || !migrationCards.length) return;
+    setMigrationBusy(true);
+    setMigrationNotice(uiCopy.savingToAccount);
+    const completed = new Set<string>();
+    let imported = 0;
+    let skipped = 0;
+    let failed = 0;
+    try {
+      for (let index = 0; index < migrationCards.length; index += 5) {
+        const batch = migrationCards.slice(index, index + 5);
+        const response = await fetch('/api/account/artworks/migrate', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cards: batch }),
+        });
+        const body = await response.json().catch(() => ({})) as {
+          imported?: number; skipped?: number; completedSourceIds?: string[]; failed?: unknown[]; error?: string
+        };
+        if (!response.ok) {
+          setMigrationNotice(body.error === 'artwork_storage_unavailable' ? uiCopy.cloudSaveUnavailable : uiCopy.cloudSaveFailed);
+          return;
+        }
+        imported += Number(body.imported || 0);
+        skipped += Number(body.skipped || 0);
+        failed += Array.isArray(body.failed) ? body.failed.length : 0;
+        for (const sourceId of body.completedSourceIds || []) completed.add(String(sourceId));
+      }
+      try {
+        const key = `tugele-migrated-artworks:${accountUser.id}`;
+        const raw = localStorage.getItem(key);
+        const current = new Set<string>(raw ? JSON.parse(raw) as string[] : []);
+        for (const sourceId of completed) current.add(sourceId);
+        localStorage.setItem(key, JSON.stringify([...current].slice(-1000)));
+      } catch {
+        // The server has already completed the migration. A local marker is only an optimization.
+      }
+      setMigrationCards(previous => previous.filter(item => !completed.has(String(item.id))));
+      setMigrationNotice(failed ? uiCopy.cloudSavePartial : (imported || skipped ? uiCopy.cloudSaveSuccess : uiCopy.cloudSaveFailed));
+      if (!failed) window.setTimeout(() => setMigrationOpen(false), 1200);
+    } catch {
+      setMigrationNotice(uiCopy.cloudSaveFailed);
+    } finally {
+      setMigrationBusy(false);
+    }
+  }
+
   async function persist(c: Card, remove = false) {
     Saving(true);
     try {
@@ -1788,7 +1910,26 @@ export function Sketchbook() {
           <p className="muted">{locale === "en" ? "Preferences stay in this browser and are not included in sketchbook backups." : "偏好只保存在当前浏览器，不会进入画册备份。"}</p>
         </dialog>
       )}
-      <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onSignedIn={user => setAccountUser(user)} />
+      <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onSignedIn={user => {
+        setAccountUser(user);
+        if (!user) { setMigrationOpen(false); setMigrationCards([]); }
+      }} />
+      {migrationOpen && (
+        <dialog className="account-dialog" open aria-label={uiCopy.cloudSavePrompt}>
+          <div className="account-dialog-card migration-dialog">
+            <div className="account-icon"><BookOpen aria-hidden="true" /></div>
+            <h2>{uiCopy.cloudSavePrompt}</h2>
+            <p className="account-hint">{uiCopy.cloudSaveDescription}</p>
+            <p className="account-value">{migrationCards.length} {locale === 'en' ? 'works are waiting' : '幅作品等待保存'}</p>
+            {migrationNotice && <p className="account-notice" role="status">{migrationNotice}</p>}
+            <div className="account-actions">
+              <button type="button" className="account-primary" disabled={migrationBusy} onClick={() => void migrateToAccount()}>{migrationBusy ? uiCopy.savingToAccount : uiCopy.saveToAccount}</button>
+              <button type="button" className="account-secondary" disabled={migrationBusy} onClick={() => setMigrationOpen(false)}>{uiCopy.skipForNow}</button>
+            </div>
+            <small className="account-privacy">{uiCopy.accountPrivacy}</small>
+          </div>
+        </dialog>
+      )}
       {album && (
         <dialog className="album" aria-label={locale === "en" ? "My sketchbook" : "我的画册"}
           ref={(d) => {

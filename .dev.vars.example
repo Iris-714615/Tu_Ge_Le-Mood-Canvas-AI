@@ -39,6 +39,11 @@
 # SESSION_SECRET=
 # VERSION_READ_TOKEN=
 
+# Optional account D1 and private R2 bindings for cloud sketchbook persistence.
+# Apply app-migrations/0001_account.sql and app-migrations/0002_artworks.sql before production use.
+# STARTER_ACCOUNT_DB_ID=
+# STARTER_ARTWORK_BUCKET_NAME=
+
 # Optional runtime fallback origin for `/robots.txt` and `/sitemap.xml`.
 # Note: SSR `<link rel="canonical">` and Open Graph tags come from `site.config.json` (`seo.siteUrl`).
 # SITE_URL=https://your-product.example

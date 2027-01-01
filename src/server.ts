@@ -7,7 +7,7 @@ import { installed } from './features'
 import { generateDemo } from './live-provider'
 import { agentGuide } from './agent-docs'
 import { mcpResponse } from './mcp'
-import { json, jsonHeaders, readJson } from './request'
+import { json, jsonHeaders, readJson, withRequestBodyLimit } from './request'
 import { checkRateLimit, rateLimitResponse, type RateLimitEnv } from './rate-limit'
 import { turnstilePublicSiteKey, type TurnstileEnv } from './turnstile'
 import {
@@ -58,6 +58,8 @@ import {
 import { composeWorkerPipeline } from './kernel/worker-pipeline'
 import type { D1DatabaseLike } from './kernel/runtime-config'
 import { loginAccount, logoutAccount, registerAccount, resolveAccountUser } from './account-auth'
+import { listArtworks, migrateArtworks, readArtworkImage } from './account-artworks'
+import type { Bucket } from './media/contracts'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -89,6 +91,7 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
   A7S_SITE_KEY?: string
   A7S_COOKIELESS?: string
   ACCOUNT_DB?: D1DatabaseLike
+  ARTWORK_BUCKET?: Bucket
 }
 
 const accounts = Object.values(import.meta.glob('./commerce/accounts.ts', { eager: true }))[0] as {
@@ -288,6 +291,36 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/account/logout' && request.method === 'POST') {
     const result = await logoutAccount(env.ACCOUNT_DB, request, url)
     return json({ signedIn: false }, 200, { 'Set-Cookie': result.cookie })
+  }
+  if (path === '/api/account/artworks' && request.method === 'GET') {
+    if (!env.ACCOUNT_DB || !env.ARTWORK_BUCKET) return json({ error: 'artwork_storage_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    return json({ artworks: await listArtworks(env.ACCOUNT_DB, user.id, url.origin) })
+  }
+  if (path === '/api/account/artworks/migrate' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB || !env.ARTWORK_BUCKET) return json({ error: 'artwork_storage_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const limit = await checkRateLimit(request, 'session', env)
+    if (!limit.allowed) return rateLimitResponse(limit)
+    const bounded = await withRequestBodyLimit(request, 64 * 1024 * 1024, async bodyRequest => {
+      const body = await bodyRequest.json().catch(() => null) as { cards?: unknown } | null
+      const result = await migrateArtworks(env.ACCOUNT_DB!, env.ARTWORK_BUCKET!, user.id, body?.cards as unknown[])
+      if (!result.ok) return json({ error: result.error }, 400)
+      return json(result)
+    })
+    return bounded instanceof Response ? bounded : json({ error: 'migration_failed' }, 500)
+  }
+  const artworkImage = path.match(/^\/api\/account\/artworks\/([^/]+)\/image\/(first|last)$/)
+  if (artworkImage && request.method === 'GET') {
+    if (!env.ACCOUNT_DB || !env.ARTWORK_BUCKET) return json({ error: 'artwork_storage_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const artworkId = decodeURIComponent(artworkImage[1]!)
+    const image = await readArtworkImage(env.ACCOUNT_DB, env.ARTWORK_BUCKET, user.id, artworkId, artworkImage[2] as 'first' | 'last')
+    if (!image) return json({ error: 'artwork_not_found' }, 404)
+    return new Response(image.object.body, { headers: { 'Content-Type': image.contentType, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } })
   }
   if (path === '/api/config' && request.method === 'GET') {
     const turnstileSiteKey = turnstilePublicSiteKey(env)

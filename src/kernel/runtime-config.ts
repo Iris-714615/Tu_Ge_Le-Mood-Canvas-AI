@@ -32,6 +32,7 @@ export const PROTECTED_CONFIG_KEYS: ReadonlySet<string> = new Set([
   'MEDIA_OWNER_DB',
   'MEDIA_DB',
   'MEDIA_BUCKET',
+  'ARTWORK_BUCKET',
   'MEDIA_QUEUE',
   'SANDBOX_CONTAINER',
   'ASSETS',

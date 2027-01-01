@@ -58,6 +58,7 @@ header,
   justify-content: space-between;
 }
 header {
+  flex-wrap: wrap;
   margin: auto;
   max-width: 1330px;
   padding: 29px 6%;
@@ -1769,6 +1770,8 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .account-hint, .account-panel p { color: #5c7265; line-height: 1.6; }
 .account-primary, .account-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border: 0; border-radius: 12px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer; }
 .account-primary { background: #235d48; color: #fff; }
+.account-actions { display: grid; gap: 10px; margin-top: 18px; }
+.account-actions .account-secondary { margin-top: 0; }
 .account-secondary { margin-top: 14px; border: 1px solid #c6d2c4; background: transparent; color: #1c3931; }
 .account-link { margin-top: 14px; border: 0; background: transparent; color: #235d48; text-decoration: underline; font: inherit; cursor: pointer; }
 .account-notice { margin: 12px 0 0; color: #9a5a24; line-height: 1.5; }
@@ -1776,4 +1779,4 @@ dialog.entry { margin: auto; content-visibility: visible; overflow-wrap: anywher
 .save-invitation { display: grid; gap: 8px; margin-top: 16px; padding: 14px 16px; border: 1px solid #d5decb; border-radius: 16px; background: #f0f3e7; color: #1c3931; }
 .save-invitation button { justify-self: start; min-height: 40px; border: 0; border-radius: 10px; background: #235d48; color: #fff; padding: 0 14px; font: inherit; font-weight: 700; }
 .save-invitation small { color: #5c7265; }
-@media (max-width: 640px) { .header-actions { width: 100%; margin: 8px 0 0; justify-content: space-between; } .account-entry { min-height: 44px; } .language-switcher select { min-height: 44px; } .account-dialog-card { padding: 24px 18px; } }
+@media (max-width: 640px) { .header-actions { width: 100%; flex-basis: 100%; margin: 8px 0 0; justify-content: space-between; order: 2; } header > button { order: 3; }  .account-entry { min-height: 44px; } .language-switcher select { min-height: 44px; } .account-dialog-card { padding: 24px 18px; } }

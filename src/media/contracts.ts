@@ -61,7 +61,7 @@ export interface Commerce {
 }
 
 export interface Bucket {
-  put(key: string, value: Uint8Array): Promise<unknown>
+  put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>
   head(key: string): Promise<{ size: number } | null>
   get(key: string, options?: { range: { offset: number; length: number } }): Promise<{
     size: number; body: ReadableStream<Uint8Array>; arrayBuffer(): Promise<ArrayBuffer>

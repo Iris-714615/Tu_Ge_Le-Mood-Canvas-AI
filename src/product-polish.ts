@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.397.0", title: "管理员质量汇总只暴露比例和样本量，原始内容不出接口" },
   { version: "2.396.0", title: "匿名质量反馈接收器支持白名单、幂等和聚合" },
   { version: "2.395.0", title: "盲评质量门禁接入模型回放，人工证据缺失时明确阻塞" },
   { version: "2.394.0", title: "真实本地视觉模型 7/7 回放通过，纠正对象和保留意图一起保留" },

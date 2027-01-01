@@ -68,6 +68,7 @@ import { buildCheckoutRequest } from './billing/checkout'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
+import { summarizeStoredQualityFeedback, type StoredQualityFeedbackRow } from './billing/quality-feedback-receiver'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -307,6 +308,21 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         featuresEn: plan.featuresEn,
       })),
     })
+  }
+  if (path === '/api/admin/quality-feedback' && request.method === 'GET') {
+    const principal = await resolveAdminPrincipal(request, env, accounts)
+    if (!principal) return json({ error: 'forbidden' }, 403)
+    if (!env.ACCOUNT_DB) return json({ error: 'quality_feedback_unavailable' }, 503)
+    const rawDays = Number(url.searchParams.get('days') ?? '7')
+    const days = Number.isInteger(rawDays) ? Math.min(30, Math.max(1, rawDays)) : 7
+    const since = Date.now() - days * 24 * 60 * 60 * 1000
+    try {
+      const result = await env.ACCOUNT_DB.prepare(`SELECT vision, emotion, natural, corrected, repeat_detected, evidence_level, locale
+        FROM app_quality_feedback WHERE occurred_at >= ?`).bind(since).all<StoredQualityFeedbackRow>()
+      return json({ days, since, report: summarizeStoredQualityFeedback(result.results ?? []) })
+    } catch {
+      return json({ error: 'quality_feedback_storage_unavailable' }, 503)
+    }
   }
   if (path === '/api/reading/quality-feedback' && request.method === 'POST') {
     if (!env.ACCOUNT_DB) return json({ error: 'quality_feedback_unavailable' }, 503)

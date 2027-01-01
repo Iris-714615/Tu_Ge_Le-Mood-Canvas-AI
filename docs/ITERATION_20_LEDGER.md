@@ -9,3 +9,4 @@
 | 3 | V452 | 订阅意向幂等键 | `src/billing/idempotency.ts`, `src/server.ts` | `tests/idempotency.mjs` | 重复意向请求稳定，未接支付网关 |
 | 4 | V453 | 账户中心概览快照 | `src/billing/account-snapshot.ts`, `/api/account/overview` | `tests/account-snapshot.mjs`, `pnpm typecheck` | 本地 API 契约已验证，未接真实账户 D1 |
 | 5 | V454 | Checkout 抽象层与安全失败态 | `src/billing/checkout.ts`, `/api/billing/checkout` | `tests/checkout.mjs`, `pnpm typecheck` | 只生成报价契约，未连接支付服务商 |
+| 6 | V455 | 支付状态机 | `src/billing/payment-state.ts`, `0006_billing_state.sql` | `tests/payment-state.mjs` | 状态转移和乱序事件已验证，未接真实 provider |

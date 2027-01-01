@@ -16,6 +16,7 @@ import { day, type Card, type Palette, type PersonalMeaning } from "./archive";
 import { recordRating, type ReplyRatings, type RatingAxis, type RatingValue } from "./reply-rating";
 import { productCopy, type ProductLocale } from "./product-locale";
 import { resultNudge } from "./billing/result-guidance";
+import { classifyResponseLayer } from "./billing/response-layer";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -470,6 +471,7 @@ export function Letter({
   const prev = thread.at(-1),
     old = book.filter((c) => c.id !== card.id),
     nudge = prev ? resultNudge({ clarify: prev.clarify, visualDetailCount: prev.qualitySignals?.visualDetailCount, emotionCoverage: prev.qualitySignals?.emotionCoverage, correctionCount: prev.correctionCount }, locale) : "",
+    layer = prev ? classifyResponseLayer({ clarify: prev.clarify, observationBasis: prev.observationBasis, visualGrounded: prev.qualitySignals?.visualGrounded, factCoverage: prev.qualitySignals?.factCoverage, emotionCoverage: prev.qualitySignals?.emotionCoverage }) : "clarify",
     selected = old.find((c) => String(c.id) === compare);
   const meaningOptions = [card, ...old].flatMap((c) => (c.personalMeanings || []).map((m, i) => ({ key: `${c.id}-${i}`, label: c.title || "未命名画作", value: m })));
   const chosenMeaning = meaningOptions.find((m) => m.key === meaningChoice)?.value;
@@ -785,7 +787,7 @@ export function Letter({
         </details>
       )}
       {prev && (
-        <div className="letter-body" aria-live="polite">
+        <div className="letter-body" aria-live="polite" data-response-layer={layer}>
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
             <div className="feedback-heading"><span>✦</span> {prev.paused ? ui.paused : ui.yourLetter}<small className="reply-angle">{currentModeLabels[prev.mode]}</small></div>

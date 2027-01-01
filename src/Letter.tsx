@@ -27,6 +27,11 @@ const modeLabels: Record<Mode, string> = {
   ask: "问我一句",
   act: "给个小行动",
 };
+const modeLabelsEn: Record<Mode, string> = {
+  listen: "Listen to me",
+  ask: "Ask me one question",
+  act: "Give me one small action",
+};
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; message?: string; version?: number };
 function shouldUseFullReply(text: string, retry: false | "visual" | "voice" | "detail") {
@@ -138,7 +143,7 @@ export function localPage() {
     location.port === "5173"
   );
 }
-function PaletteDetail({ palette }: { palette: Palette }) {
+function PaletteDetail({ palette, locale = "zh" }: { palette: Palette; locale?: ProductLocale }) {
   const meaningful = palette.filter((ink, i) => i === 0 || ink.share >= 5).slice(0, 4);
   const minor = Math.max(0, 100 - meaningful.reduce((sum, ink) => sum + ink.share, 0));
   return (
@@ -150,7 +155,7 @@ function PaletteDetail({ palette }: { palette: Palette }) {
       <div className="ink-palette">
         {meaningful.map((ink) => <span key={ink.name}><i style={{ background: ink.color }} />{ink.name} 约 {ink.share}%</span>)}
       </div>
-      <small>按画中有颜色的笔迹估算，留白不计入比例。</small>
+      <small>{locale === "en" ? "Estimated from colored marks only. Empty space is excluded." : "按画中有颜色的笔迹估算，留白不计入比例。"}</small>
     </div>
   );
 }
@@ -178,6 +183,240 @@ export function Letter({
   onLeave?: () => void;
 }) {
   const copy = productCopy[locale];
+  const currentModeLabels = locale === "en" ? modeLabelsEn : modeLabels;
+  const ui = locale === "en" ? {
+    currentArtwork: "Current drawing",
+    localAi: "On-device AI · A letter from your drawing",
+    clearConversation: "Clear conversation",
+    backToNote: "Back to note",
+    leaveConfirm: "Going back will clear this conversation and any unsent text. Saved letters stay in your sketchbook.",
+    readingTitle: "This drawing is being read with care",
+    readyLater: "The drawing is ready. You can return for the letter later.",
+    firstMoment: "Look at the moment you drew",
+    pixelNote: "This is a local pixel reading. The meaning of the drawing is yours to decide.",
+    earlier: "Earlier conversation",
+    paused: "Let’s pause here",
+    yourLetter: "A letter for you",
+    unclear: "I may not have read this clearly. You decide how much you want to tell me.",
+    quoteNote: "The words in quotes are yours.",
+    youSaid: "You said",
+    notMentioned: "not mentioned",
+    keepTalking: "Keep talking",
+    correctMe: "I want to correct that",
+    sawInDrawing: "What I can see in the drawing",
+    noNewDetails: "I do not have a new reliable detail yet",
+    visualEvidence: "Visual evidence",
+    authorWords: "Your words",
+    showEvidence: "Show the evidence",
+    hideEvidence: "Hide the evidence",
+    psychology: "A gentle psychology lens",
+    personalMeaning: "My meaning for this drawing",
+    chooseAngle: "Choose an angle to explore",
+    cancelAngle: "Remove this angle",
+    whatIsIt: "What does this drawing mean to you?",
+    oneLine: "One line is enough. Tell me one thing, one feeling, or the detail you care about most. You can also just look at the picture for now.",
+    fromDrawing: "Starting from your drawing",
+    talkToday: "Talk about today",
+    talkFeeling: "Name the feeling",
+    pointDetail: "Point to the important detail",
+    noTyping: "If you do not want to type, choose a feeling",
+    selectedFeeling: "The choice will be placed in the box for you to confirm. You can also skip it.",
+    meaningSummary: "My drawing meaning",
+    optional: "optional",
+    meaningHint: "If a color or object carries a memory for you, write it here. It is kept only when you choose to save it.",
+    remove: "Remove",
+    subject: "Color, shape or object",
+    subjectPlaceholder: "For example: blue",
+    means: "It means to me",
+    meaningPlaceholder: "Write only what you want to remember",
+    remember: "Remember with this drawing",
+    saveMeaningHint: "After adding or removing a meaning, save or update the sketchbook. Meanings stay on this device by default.",
+    previousMeaning: "Use one meaning you confirmed from an earlier drawing",
+    noMeaning: "Do not provide one (default)",
+    onlyThisReply: "It will be attached only to this letter.",
+    responseMode: "How would you like me to respond?",
+    reinterpret: "Read it again from what you said",
+    markDetail: "Point to a detail",
+    focusHere: "Look closely here",
+    cancelMark: "Cancel mark",
+    done: "Done",
+    compareOld: "Compare with an older drawing",
+    visualMark: "Mark a place in the drawing",
+    onlyComparePicture: "Only the older picture is used for comparison. Its private note is not read.",
+    cancel: "Cancel",
+    waitingDetailed: "I’m checking the details carefully. You can keep looking at the drawing.",
+    waitingStory: "I’m reading your words and preparing a letter…",
+    waitingVisual: "I’m checking colors, shapes and details…",
+    tryAgain: "Try again",
+    anotherAngle: "Look from another angle",
+    differentWording: "Say it another way",
+    moreSpecific: "Make it more specific",
+    reread: "Read this drawing again",
+    respondStory: "Respond to my story",
+    continueReading: "Continue reading",
+    hearLetter: "Hear the letter from this drawing",
+    privacy: "Letters can be added to your sketchbook. Stories are never saved automatically, and private notes are not sent.",
+    safetyTitle: "Take care of your safety first",
+    safetyText: "If you or someone near you may be hurt soon, move away from dangerous objects, go where other people are, and contact local emergency services or someone you trust.",
+    safetyText2: "You can send this message now: “I don’t feel safe. Can you stay with me?” This space cannot provide emergency help.",
+    returnToDrawing: "Return to the drawing",
+    talkAboutFeeling: "Tell me how it felt",
+    nextAngle: "Try another angle",
+    copyLetter: "Copy letter",
+    changeAngle: "Try a different angle",
+    changeWording: "Say it another way",
+    keepInBook: "Keep this line",
+    savedInBook: "Saved in sketchbook",
+    evidenceBasis: "Evidence",
+    modelGuess: "First AI read · can be corrected",
+    authorNaming: "Using your name",
+    pixelCheck: "Pixel check",
+    compareOriginal: "Compare with original drawing",
+    evidenceTitle: "See the visual evidence",
+    evidenceCount: "details",
+    evidenceHint: "Only checkable details are listed. Meaning stays yours.",
+    composition: "Composition detail",
+    yourStroke: "Your stroke",
+    strokeDistribution: "Stroke distribution",
+    colorUse: "Colors in the drawing",
+    reply: "The drawing’s response",
+    notedWords: "Words I paid special attention to",
+    uncertainty: "A careful pause",
+    psychologyPanel: "Choose one place and explore what it means to you",
+    psychologyHint: "The meaning is yours. Choose a prompt and answer in one sentence.",
+    talkThis: "Talk about this",
+    methodEvidence: "Method and evidence",
+    researchInformed: "Research-informed",
+    creativePractice: "Open creative exercise",
+    methodsUsed: "Conversation methods used",
+    chosenAngle: "The angle you chose",
+    meaningMentioned: "You mentioned this color or image again",
+    meaningProvided: "Meaning you chose from an older drawing",
+    meaningCanChange: "This meaning can be different from last time. You decide.",
+    noPrompt: "Let’s pause here. I don’t have a new question or action that fits yet.",
+    retryVisual: "Try another angle",
+    retryVoice: "Say it another way",
+    retryDetail: "Make it more specific",
+    correctionSaved: "Saved with this drawing",
+    keepLine: "Keep this line",
+
+  } : {
+    currentArtwork: "当前画作",
+    localAi: "本机 AI · 看画回信",
+    clearConversation: "清空对话",
+    backToNote: "返回手记",
+    leaveConfirm: "返回后将清空本次对话和未发送的文字。已选入的回信会保留。",
+    readingTitle: "这幅画正在被认真阅读",
+    readyLater: "画已经完成，回信可以稍后再取",
+    firstMoment: "先看看你画下的这一刻",
+    pixelNote: "以上为本机像素分析，画的含义由你决定。",
+    earlier: "前面的对话",
+    paused: "聊到这里",
+    yourLetter: "给你的回信",
+    unclear: "我还没读准这段话。你愿意说多少，都由你决定。",
+    quoteNote: "引号里是你刚才写下的话。",
+    youSaid: "你说到",
+    notMentioned: "未提及",
+    keepTalking: "接着说",
+    correctMe: "我想纠正一下",
+    sawInDrawing: "我在画里看到了",
+    noNewDetails: "我还没有新的可靠细节",
+    visualEvidence: "画面证据",
+    authorWords: "你的原话",
+    showEvidence: "展开证据",
+    hideEvidence: "收起证据",
+    psychology: "温和的绘画心理学视角",
+    personalMeaning: "我的绘画含义",
+    chooseAngle: "选择一个探索角度",
+    cancelAngle: "取消这个角度",
+    whatIsIt: "这幅画对你来说是什么？",
+    oneLine: "只要一句就好。告诉我一件事、一个感受，或者你最在意的细节，我会从这里继续回应。暂时不想说，也可以先只看画面。",
+    fromDrawing: "从你的画出发",
+    talkToday: "聊聊今天",
+    talkFeeling: "说说心情",
+    pointDetail: "指出重点",
+    noTyping: "如果不想打字，选一个此刻的感受",
+    selectedFeeling: "选中的感受会填入下方输入框，由你确认后发送；也可以跳过。",
+    meaningSummary: "我的绘画含义",
+    optional: "可选",
+    meaningHint: "比如你觉得某种颜色或物件代表一段特别的记忆。只有你亲自写下并存入画册，才会保留。",
+    remove: "移除",
+    subject: "颜色、图形或物件",
+    subjectPlaceholder: "例如：蓝色",
+    means: "它对我意味着",
+    meaningPlaceholder: "只写你愿意记下的含义",
+    remember: "随画记住",
+    saveMeaningHint: "添加或移除后，点「存入画册」或「更新画册」保存更改。含义默认留在本机画册。",
+    previousMeaning: "{ui.previousMeaning}",
+    noMeaning: "不提供（默认）",
+    onlyThisReply: "只用于这次回信。",
+    responseMode: "你希望我怎样回应？",
+    reinterpret: "按你的说法重新看",
+    markDetail: "指给 AI 看",
+    focusHere: "点一下你希望 AI 细看的地方",
+    cancelMark: "取消标注",
+    done: "完成",
+    compareOld: "和旧画对照",
+    visualMark: "标注画面位置",
+    onlyComparePicture: "只对照所选旧画的画面，不读取旧手记。",
+    cancel: "取消",
+    waitingDetailed: "还在认真核对细节，你可以先看画。",
+    waitingStory: "正在读你的故事，准备回信…",
+    waitingVisual: "正在辨认颜色、形状和画里的细节…",
+    tryAgain: "重新试试",
+    anotherAngle: "再看一个角度",
+    differentWording: "再换种说法",
+    moreSpecific: "再具体一点",
+    reread: "重新看这幅画",
+    respondStory: "听 AI 回应我的故事",
+    continueReading: "继续读画",
+    hearLetter: "听听这幅画的回信",
+    privacy: "回信可选入画册，故事不会自动保存。绘画含义由你主动选择后才用于回信，私密手记不会发送。",
+    safetyTitle: "先照顾此刻的安全",
+    safetyText: "如果你或身边的人可能马上受伤，请先远离危险物品，去有人的地方，联系当地紧急服务或请可信任的人立刻来陪你。",
+    safetyText2: "可以直接发一句「我现在不太安全，能来陪我一下吗？」这里无法提供紧急救援。",
+    returnToDrawing: "回到画作",
+    talkAboutFeeling: "说说我的感受",
+    nextAngle: "换个角度",
+    copyLetter: "复制回信",
+    changeAngle: "换个角度",
+    changeWording: "换种说法",
+    keepInBook: "留下这句",
+    savedInBook: "已选入画册",
+    evidenceBasis: "依据",
+    modelGuess: "AI 初读 · 可纠正",
+    authorNaming: "沿用你的命名",
+    pixelCheck: "像素核对",
+    compareOriginal: "对照原画",
+    evidenceTitle: "查看画面依据",
+    evidenceCount: "处",
+    evidenceHint: "只列可核对细节，不替你解释含义。",
+    composition: "构图细节",
+    yourStroke: "你的笔迹",
+    strokeDistribution: "笔迹分布",
+    colorUse: "画面用色",
+    reply: "这幅画的回应",
+    notedWords: "我特别留意到的原话",
+    uncertainty: "先确认我听到了什么",
+    psychologyPanel: "选一处，聊聊它对你的意义",
+    psychologyHint: "含义由你决定。点选后，可以用一句话回答。",
+    talkThis: "聊聊这一点",
+    methodEvidence: "方法与依据",
+    researchInformed: "研究启发",
+    creativePractice: "开放式创作练习",
+    methodsUsed: "这次参考的交流方法",
+    chosenAngle: "你选择聊的角度",
+    meaningMentioned: "这次你再次提到了这个颜色或意象",
+    meaningProvided: "本次你主动提供的旧画含义",
+    meaningCanChange: "这一次的含义也可以与上次不同，由你来决定。",
+    noPrompt: "这次先停在回信，暂时没有足够贴合的新问题或行动。",
+    retryVisual: "换个角度",
+    retryVoice: "换种说法",
+    retryDetail: "再具体一点",
+    correctionSaved: "已选为随画保存",
+    keepLine: "留下这句",
+
+  };
   const [mode, setMode] = useState<Mode>("listen"),
     [story, setStory] = useState(""),
     [thread, setThread] = useState<Reply[]>([]),
@@ -243,15 +482,15 @@ export function Letter({
   const retryError = error && !story.trim() && !correct ? lastRetry : false;
   const aiStatus = !aiHealth ? "checking" : aiHealth.ready ? "ready" : aiHealth.recovering ? "recovering" : aiHealth.missing?.length ? "missing" : "offline";
   const aiStatusLabel = aiStatus === "ready"
-    ? "本机 AI 已就绪"
+    ? (locale === "en" ? "On-device AI ready" : "本机 AI 已就绪")
     : aiStatus === "recovering"
-      ? "本机 AI 正在恢复"
+      ? (locale === "en" ? "On-device AI recovering" : "本机 AI 正在恢复")
       : aiStatus === "missing"
-        ? "本机 AI 需要补齐文件"
+        ? (locale === "en" ? "AI files need attention" : "本机 AI 需要补齐文件")
         : aiStatus === "checking"
-          ? "正在检查本机 AI"
-          : "本机 AI 暂未连接";
-  const aiStatusDetail = aiHealth?.message || (aiStatus === "offline" ? "网页仍可使用，画作和故事会保留。" : "");
+          ? (locale === "en" ? "Checking on-device AI" : "正在检查本机 AI")
+          : (locale === "en" ? "On-device AI unavailable" : "本机 AI 暂未连接");
+  const aiStatusDetail = aiHealth?.message || (aiStatus === "offline" ? (locale === "en" ? "The web app still works. Your drawing and story stay here." : "网页仍可使用，画作和故事会保留。") : "");
   const blocked = () =>
     /自杀|想死|结束生命|不想活|伤害自己|割腕|轻生|了结自己|活不下去|自残|跳楼|吞药|杀了他|杀了她|去死了/.test(
       (story + " " + card.title).replace(/[\s，。！？、…,.!?]/g, ""),
@@ -289,9 +528,9 @@ export function Letter({
   async function copyReply(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopyNotice("回信已复制到剪贴板");
+      setCopyNotice(locale === "en" ? "Letter copied to clipboard" : "回信已复制到剪贴板");
     } catch {
-      setCopyNotice("当前浏览器不允许复制，请长按回信文字选择复制");
+      setCopyNotice(locale === "en" ? "This browser blocked copying. Press and hold the letter text to copy it." : "当前浏览器不允许复制，请长按回信文字选择复制");
     }
     window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopyNotice(""), 2800);
@@ -478,12 +717,12 @@ export function Letter({
   if (support)
     return (
       <div className="support" role="alert">
-        <strong>先照顾此刻的安全</strong>
+        <strong>{ui.safetyTitle}</strong>
         <p>
-          如果你或身边的人可能马上受伤，请先远离危险物品，去有人的地方，联系当地紧急服务或请可信任的人立刻来陪你。
+          {ui.safetyText}
         </p>
         <p>
-          可以直接发一句「我现在不太安全，能来陪我一下吗？」这里无法提供紧急救援。
+          {ui.safetyText2}
         </p>
         <button type="button"
           onClick={() => {
@@ -491,38 +730,38 @@ export function Letter({
             setStory("");
           }}
         >
-          回到画作
+          {ui.returnToDrawing}
         </button>
       </div>
     );
   return (
     <div className="letter">
       <div className="letter-head">
-        <img className="artMini" alt="当前画作" src={card.last} />
+        <img className="artMini" alt={ui.currentArtwork} src={card.last} />
         <span>
-          <MessageCircle /> 本机 AI · 看画回信
+          <MessageCircle /> {ui.localAi}
         </span>
         <small className={`ai-health ai-health-${aiStatus}`} role="status" title={aiStatusDetail || undefined}>
           <i aria-hidden="true" /> {aiStatusLabel}
         </small>
-        {thread.length > 0 && <button type="button" onClick={reset}>清空对话</button>}
+        {thread.length > 0 && <button type="button" onClick={reset}>{ui.clearConversation}</button>}
         {onLeave && <button type="button" onClick={() => {
-          if ((thread.length || story || meaningSubject || meaningText) && !confirm("返回后将清空本次对话和未发送的文字。已选入的回信会保留。")) return;
+          if ((thread.length || story || meaningSubject || meaningText) && !confirm(ui.leaveConfirm)) return;
           abort.current?.abort();
           onLeave();
-        }}>返回手记</button>}
+        }}>{ui.backToNote}</button>}
       </div>
       {!prev && (
         <div className="first-read-preview" aria-live="polite">
-          <strong>{busy ? "这幅画正在被认真阅读" : error ? "画已经完成，回信可以稍后再取" : "先看看你画下的这一刻"}</strong>
+          <strong>{busy ? ui.readingTitle : error ? ui.readyLater : ui.firstMoment}</strong>
           <p>{card.desc}</p>
           {card.palette?.length ? <div className="ink-palette">{card.palette.filter((ink, i) => i === 0 || ink.share >= 5).slice(0, 4).map((ink) => <span key={ink.name}><i style={{ background: ink.color }} />{ink.name}</span>)}</div> : null}
-          <small>以上为本机像素分析，画的含义由你决定。</small>
+          <small>{ui.pixelNote}</small>
         </div>
       )}
       {thread.length > 1 && (
         <details>
-          <summary>前面的对话 · {thread.length - 1}</summary>
+          <summary>{ui.earlier} · {thread.length - 1}</summary>
           {thread.slice(0, -1).map((t) => (
             <div className="earlier" key={t.id}>
               {t.story && <q>{t.story}</q>}
@@ -537,51 +776,51 @@ export function Letter({
         <div className="letter-body" aria-live="polite">
           {prev.story && <div className="mywords">{prev.story}</div>}
           {prev.story && <div className="reply-first" ref={responseStart}>
-            <div className="feedback-heading"><span>✦</span> {prev.paused ? "聊到这里" : "给你的回信"}<small className="reply-angle">{modeLabels[prev.mode]}</small></div>
-            <p>{prev.clarify ? "我还没读准这段话。你愿意说多少，都由你决定。" : prev.letter}</p>
-            {prev.fallbackReply && prev.letter?.includes("「") && <small>引号里是你刚才写下的话。</small>}
+            <div className="feedback-heading"><span>✦</span> {prev.paused ? ui.paused : ui.yourLetter}<small className="reply-angle">{currentModeLabels[prev.mode]}</small></div>
+            <p>{prev.clarify ? ui.unclear : prev.letter}</p>
+            {prev.fallbackReply && prev.letter?.includes("「") && <small>{ui.quoteNote}</small>}
             {!prev.paused && feelings.length > 0 && (
-              <section className="echo-strip" aria-label="你说出的感受">
-                <span>你说到</span>
-                {feelings.map(item => <span key={item.text} className={item.mentioned ? "heard" : "missed"}>{item.text}{!item.mentioned && " · 未提及"}</span>)}
+              <section className="echo-strip" aria-label={locale === "en" ? "Feelings you named" : "你说出的感受"}>
+                <span>{ui.youSaid}</span>
+                {feelings.map(item => <span key={item.text} className={item.mentioned ? "heard" : "missed"}>{item.text}{!item.mentioned && ` · ${ui.notMentioned}`}</span>)}
               </section>
             )}
-            {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
+            {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next}</div>}
             {!prev.paused && <div className="reply-next-actions">
-              <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>接着说 <ArrowRight /></button>
-              <button type="button" className="story-jump" disabled={busy} onClick={correctReply}>我想纠正一下</button>
+              <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.keepTalking} <ArrowRight /></button>
+              <button type="button" className="story-jump" disabled={busy} onClick={correctReply}>{ui.correctMe}</button>
             </div>}
           </div>}
           {!prev.paused && <>
           {prev.visualNote && !prev.story && <div className="opening-note" ref={responseStart}>
-            <div className="feedback-heading"><span>01</span> 我在画里看到了</div>
+            <div className="feedback-heading"><span>01</span> {ui.sawInDrawing}</div>
             <p>{prev.letter}</p>
           </div>}
           {prev.visualNote && <div className="read-actions">
-            <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>说说我的感受 <ArrowRight /></button>
+            <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.talkAboutFeeling} <ArrowRight /></button>
             <button type="button" className="story-jump" disabled={busy} onClick={() => {
               if (pairBox.current) { pairBox.current.open = true; pairBox.current.scrollIntoView({ block: "center" }); }
             }}>对照画前画后</button>
           </div>}
-          {!prev.visualNote && <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> 我在画里看到了</div>}
+          {!prev.visualNote && <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> {ui.sawInDrawing}</div>}
           <button type="button"
             className="observation inspect"
             aria-expanded={look}
             onClick={() => setLook(!look)}
           >
             <ScanLine />
-            <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? "AI 初读 · 可纠正" : prev.observationBasis === "author" ? "沿用你的命名" : "像素核对"}</small>}{repeatsObservation && !look ? "对照你的原画" : prev.seen}</span>
-            <span>{look ? "收起" : "看原画"}</span>
+            <span>{prev.observationBasis && <small className="observation-basis">{prev.observationBasis === "model" ? ui.modelGuess : prev.observationBasis === "author" ? ui.authorNaming : ui.pixelCheck}</small>}{repeatsObservation && !look ? (locale === "en" ? "Compared with your original drawing" : "对照你的原画") : prev.seen}</span>
+            <span>{look ? ui.hideEvidence : ui.showEvidence}</span>
           </button>
           {details.length > 0 && (
             <details className="visual-evidence" key={prev.id} open={details.length > 0}>
-              <summary className="visual-evidence-head">查看画面依据 · {details.length} 处 <small>只列可核对细节，不替你解释含义</small></summary>
-              <ul aria-label="画面里的可核对细节">
+              <summary className="visual-evidence-head">{ui.evidenceTitle} · {details.length} {ui.evidenceCount} <small>{ui.evidenceHint}</small></summary>
+              <ul aria-label={locale === "en" ? "Checkable visual details" : "画面里的可核对细节"}>
                 {details.map(detail => {
                   const source = detail.source?.split("+") || [];
-                  const label = source.includes("pixelFacts") ? "像素核对" : source.includes("composition") ? "构图核对"
-                    : source.includes("shift") ? "前后对照" : prev.observationBasis === "author" ? "你的命名"
-                    : prev.observationBasis === "pixels" ? "像素核对" : "AI 初读";
+                  const label = source.includes("pixelFacts") ? ui.pixelCheck : source.includes("composition") ? (locale === "en" ? "Composition check" : "构图核对")
+                    : source.includes("shift") ? (locale === "en" ? "Before and after" : "前后对照") : prev.observationBasis === "author" ? (locale === "en" ? "Your naming" : "你的命名")
+                    : prev.observationBasis === "pixels" ? ui.pixelCheck : (locale === "en" ? "First AI read" : "AI 初读");
                   return <li key={`${detail.text}-${detail.source}`}><span>{label}</span><div>{detail.text}</div></li>;
                 })}
               </ul>
@@ -589,7 +828,7 @@ export function Letter({
           )}
           {look && (
             <div className="art-proof">
-              <img src={card.last} alt="核对当前画面" />
+              <img src={card.last} alt={locale === "en" ? "Check the current drawing" : "核对当前画面"} />
               {prev.region && (
                 <i
                   style={{
@@ -600,42 +839,42 @@ export function Letter({
               )}
             </div>
           )}
-          {look && prev.pixelFacts && prev.observationBasis === "model" && <div className="verified-proof">像素核对 · {prev.pixelFacts}</div>}
-          {prev.confirmedCandidate && <div className="verified-proof">已确认是「{prev.confirmedCandidate}」。接下来的回信会沿用你的命名。</div>}
+          {look && prev.pixelFacts && prev.observationBasis === "model" && <div className="verified-proof">{ui.pixelCheck} · {prev.pixelFacts}</div>}
+          {prev.confirmedCandidate && <div className="verified-proof">{locale === "en" ? `Confirmed as “${prev.confirmedCandidate}”. I’ll keep using your name.` : `已确认是「${prev.confirmedCandidate}」。接下来的回信会沿用你的命名。`}</div>}
           {prev.candidate && (
             <div className="candidate-confirm">
-              <p>想确认一下，它像「{prev.candidate}」吗？<small>{prev.candidateSource === "sketch" ? "线稿识别的一种猜测，由你决定它叫什么" : "由你决定它叫什么"}</small></p>
+              <p>{locale === "en" ? `Could this be “${prev.candidate}”?` : `想确认一下，它像「${prev.candidate}」吗？`}<small>{prev.candidateSource === "sketch" ? locale === "en" ? "A sketch-based guess. You decide its name." : "线稿识别的一种猜测，由你决定它叫什么" : locale === "en" ? "You decide its name." : "由你决定它叫什么"}</small></p>
               <div>
                 <button type="button" disabled={busy} onClick={() => {
                   const name = prev.candidate!;
                   setNames((old) => [...old.filter((n) => n !== "这是" + name), "这是" + name].slice(-8));
                   setThread((old) => old.map((t,i)=>i===old.length-1 ? {...t, candidate:"", confirmedCandidate:name, observationReceipt:""} : t));
-                }}>是的</button>
+                }}>{locale === "en" ? "Yes" : "是的"}</button>
                 <button type="button" disabled={busy} onClick={() => {
                   setCorrect(true);setFeedback("物件候选需要更正，以作者新命名为准");setStory((old) => old.trim() ? old : "这是");input.current?.focus();
-                }}>不是，我来命名</button>
+                }}>{locale === "en" ? "No, I’ll name it" : "不是，我来命名"}</button>
               </div>
             </div>
           )}
           {shownComposition && !details.some(detail => detail.source?.includes("composition")) && (
-            <div className="composition-proof"><span>构图细节</span>{shownComposition}</div>
+            <div className="composition-proof"><span>{ui.composition}</span>{shownComposition}</div>
           )}
           {prev.authored && look && (
-            <div className="author-proof"><span>你的笔迹</span>{prev.authored}</div>
+            <div className="author-proof"><span>{ui.yourStroke}</span>{prev.authored}</div>
           )}
           {prev.shift && prev.shift !== prev.seen && !prev.letter?.includes(prev.shift) && !details.some(detail => detail.source?.includes("shift")) && (
             <div className="shift">{prev.shift}</div>
           )}
           {prev.visualNote && look && !!card.palette?.length && (
             <div className="visual-colors">
-              {card.single && <div className="visual-distribution"><strong>笔迹分布</strong><span>{card.desc.split("。")[0]}。</span></div>}
-              <strong>画面用色</strong>
-              <PaletteDetail palette={card.palette} />
+              {card.single && <div className="visual-distribution"><strong>{ui.strokeDistribution}</strong><span>{card.desc.split("。")[0]}。</span></div>}
+              <strong>{ui.colorUse}</strong>
+              <PaletteDetail palette={card.palette} locale={locale} />
             </div>
           )}
-          {!prev.story && !prev.visualNote && <div className="feedback-heading response-heading"><span>02</span> 这幅画的回应</div>}
+          {!prev.story && !prev.visualNote && <div className="feedback-heading response-heading"><span>02</span> {ui.reply}</div>}
           {look && !prev.confirmation && prev.replyFocus?.some((part) => part && prev.story.includes(part) && part !== prev.story) && (
-            <div className="listened-focus"><small>我特别留意到的原话</small><div>{prev.replyFocus.filter((part) => part && prev.story.includes(part) && part !== prev.story).slice(0, 2).map((part) => <q key={part}>{part}</q>)}</div></div>
+            <div className="listened-focus"><small>{ui.notedWords}</small><div>{prev.replyFocus.filter((part) => part && prev.story.includes(part) && part !== prev.story).slice(0, 2).map((part) => <q key={part}>{part}</q>)}</div></div>
           )}
           {!prev.story && prev.clarify ? (
             <div className="uncertain">
@@ -644,58 +883,56 @@ export function Letter({
           ) : (
             <>
               {prev.confirmation && (
-                <div className="certainty">{prev.correctionAcknowledgment ? <>已接收你的更正{prev.correctionCount ? ` · 已连续记住 ${prev.correctionCount} 条` : ""}{prev.correctionSummary ? ` · 当前按「${prev.correctionSummary}」继续` : ""} · 接下来沿用</> : prev.contextualAcknowledgment ? "已核对你之前和今天的自述" : "先确认我听到了什么 · 这次暂不推断"}</div>
+                <div className="certainty">{prev.correctionAcknowledgment
+              ? (locale === "en" ? <>Your correction is saved{prev.correctionCount ? ` · remembered ${prev.correctionCount} in a row` : ""}{prev.correctionSummary ? ` · continuing with “${prev.correctionSummary}”` : ""}</> : <>已接收你的更正{prev.correctionCount ? ` · 已连续记住 ${prev.correctionCount} 条` : ""}{prev.correctionSummary ? ` · 当前按「${prev.correctionSummary}」继续` : ""} · 接下来沿用</>)
+              : prev.contextualAcknowledgment
+                ? (locale === "en" ? "I checked what you shared before and today" : "已核对你之前和今天的自述")
+                : (locale === "en" ? "First, let’s confirm what I heard · no inference yet" : "先确认我听到了什么 · 这次暂不推断")}</div>
               )}
               {!prev.story && !prev.visualNote && (!prev.confirmation || prev.letter !== prev.seen) && <p>{prev.letter}</p>}
             </>
           )}
           {!!prev.psychology?.length && !prev.story && (
             <section className="psychology-panel" aria-label="绘画心理探索">
-              <div className="feedback-heading"><span>✦</span> 选一处，聊聊它对你的意义</div>
-              <small>含义由你决定。点选后，可以用一句话回答。</small>
+              <div className="feedback-heading"><span>✦</span> {ui.psychologyPanel}</div>
+              <small>{ui.psychologyHint}</small>
               {prev.psychology.slice(0, 2).map((c) => (
                 <div key={c.id} className="psychology-card">
                   <div className="psychology-card-label"><span>{c.category}</span><strong>{c.title}</strong></div>
                   <small>{c.anchor}</small>
                   <p>{c.prompt}</p>
-                  <button type="button" disabled={busy} onClick={() => { setExplorePrompt(c); focusStory(); }}>聊聊这一点 <ArrowRight /></button>
-                  <details><summary>方法与依据</summary><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? "研究启发" : "开放式创作练习"} · {c.source}</small><small>{c.scope}</small>{c.doi && <small>DOI {c.doi}</small>}</details>
+                  <button type="button" disabled={busy} onClick={() => { setExplorePrompt(c); focusStory(); }}>{ui.talkThis} <ArrowRight /></button>
+                  <details><summary>{ui.methodEvidence}</summary><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? ui.researchInformed : ui.creativePractice} · {c.source}</small><small>{c.scope}</small>{c.doi && <small>DOI {c.doi}</small>}</details>
                 </div>
               ))}
             </section>
           )}
-          {!!prev.story && !!prev.psychology?.length && <details className="psychology-methods"><summary>这次参考的交流方法 · {prev.psychology.length} 个</summary>{prev.psychology.map((c) => <div key={c.id}><strong>{c.title}</strong><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? "研究启发" : "开放式创作练习"} · {c.source}{c.doi ? ` · DOI ${c.doi}` : ""}</small><small>{c.scope}</small></div>)}</details>}
-          {prev.selectedExploration && <div className="meaning-used"><small>你选择聊的角度 · {prev.selectedExploration.title}</small><p>{prev.selectedExploration.prompt}</p></div>}
-          {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? "这次你再次提到了这个颜色或意象" : "本次你主动提供的旧画含义"}</small><p>你之前为「{prev.personalMeaning.subject}」留下了这句含义：{prev.personalMeaning.meaning}</p><small>这一次的含义也可以与上次不同，由你来决定。</small></div>}
-          {!prev.story && prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">可选交流提示</small>}{prev.next}</div>}
+          {!!prev.story && !!prev.psychology?.length && <details className="psychology-methods"><summary>{ui.methodsUsed} · {prev.psychology.length}</summary>{prev.psychology.map((c) => <div key={c.id}><strong>{c.title}</strong><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? ui.researchInformed : ui.creativePractice} · {c.source}{c.doi ? ` · DOI ${c.doi}` : ""}</small><small>{c.scope}</small></div>)}</details>}
+          {prev.selectedExploration && <div className="meaning-used"><small>{ui.chosenAngle} · {prev.selectedExploration.title}</small><p>{prev.selectedExploration.prompt}</p></div>}
+          {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? ui.meaningMentioned : ui.meaningProvided}</small><p>你之前为「{prev.personalMeaning.subject}」留下了这句含义：{prev.personalMeaning.meaning}</p><small>{ui.meaningCanChange}</small></div>}
+          {!prev.story && prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next}</div>}
           {prev.followupUnavailable && <small className="followup-note">这次先停在回信，暂时没有足够贴合的新问题或行动。</small>}
 
           <div className="reply-controls">
-            {!!prev.letter && <button type="button" disabled={busy} onClick={() => void copyReply(prev.letter)}><Copy /> 复制回信</button>}
-            {!prev.story && <button type="button" disabled={busy} onClick={correctReply}>我想纠正一下</button>}
+            {!!prev.letter && <button type="button" disabled={busy} onClick={() => void copyReply(prev.letter)}><Copy /> {ui.copyLetter}</button>}
+            {!prev.story && <button type="button" disabled={busy} onClick={correctReply}>{ui.correctMe}</button>}
             <button type="button"
               disabled={busy || correct || !!story.trim()}
               onClick={() => send("visual")}
-            >
-              换个角度
-            </button>
+            >{ui.retryVisual}</button>
             {prev.story && !prev.correctionAcknowledgment && (
               <>
                 <button
                   type="button"
                   disabled={busy || correct || !!story.trim()}
                   onClick={() => send("voice")}
-                >
-                  换种说法
-                </button>
+                >{ui.retryVoice}</button>
                 <button
                   type="button"
                   disabled={busy || correct || !!story.trim()}
                   onClick={() => send("detail")}
-                  aria-label="再具体一点"
-                >
-                  再具体一点
-                </button>
+                  aria-label={ui.moreSpecific}
+                >{ui.retryDetail}</button>
               </>
             )}
             {!!prev.letter && (
@@ -708,12 +945,12 @@ export function Letter({
                 {card.letter === prev.letter ? (
                   <>
                     <Check />
-                    已选入画册
+                    {ui.savedInBook}
                   </>
                 ) : (
                   <>
                     <Heart />
-                    留下这句
+                    {ui.keepLine}
                   </>
                 )}
               </button>
@@ -753,7 +990,7 @@ export function Letter({
         <div className="pinned">
           <span>已选的回信</span>
           <p>{card.letter}</p>
-          <button type="button" onClick={() => edit("")}>取消选入</button>
+          <button type="button" onClick={() => edit("")}>{locale === "en" ? "Remove from sketchbook" : "取消选入"}</button>
         </div>
       )}
       {(names.length > 0 || !!card.aiCorrections?.length) && (
@@ -768,7 +1005,7 @@ export function Letter({
               </button>
             )}
             {!names.length && !!card.aiCorrections?.length && <button type="button" onClick={() => setNames(card.aiCorrections || [])}>使用已保留的更正</button>}
-            {!!card.aiCorrections?.length && <button type="button" onClick={() => editCorrections([])}>取消随画保留</button>}
+            {!!card.aiCorrections?.length && <button type="button" onClick={() => editCorrections([])}>{locale === "en" ? "Stop keeping these corrections" : "取消随画保留"}</button>}
           </div>
         </details>
       )}
@@ -798,20 +1035,20 @@ export function Letter({
             <small>选中的感受会填入下方输入框，由你确认后发送；也可以跳过。</small>
           </div>
         )}
-        {explorePrompt && <div className="drawing-reflection"><small>你选择的探索角度</small><p>{explorePrompt.prompt}</p><button type="button" onClick={() => setExplorePrompt(null)}>取消这个角度</button></div>}
+        {explorePrompt && <div className="drawing-reflection"><small>{locale === "en" ? "The angle you chose" : "你选择的探索角度"}</small><p>{explorePrompt.prompt}</p><button type="button" onClick={() => setExplorePrompt(null)}>{ui.cancelAngle}</button></div>}
         <details className="personal-meaning">
           <summary>我的绘画含义 {card.personalMeanings?.length ? `· ${card.personalMeanings.length} 条` : "· 可选"}</summary>
-          <p>比如你觉得某种颜色或物件代表一段特别的记忆。只有你亲自写下并存入画册，才会保留。</p>
-          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={JSON.stringify([m.subject, m.meaning])}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(""); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>移除</button></div>)}
+          <p>{ui.meaningHint}</p>
+          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={JSON.stringify([m.subject, m.meaning])}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(""); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>{ui.remove}</button></div>)}
           {(card.personalMeanings || []).length < 3 && <div className="meaning-fields">
-            <label>颜色、图形或物件<input maxLength={24} value={meaningSubject} onChange={(e) => setMeaningSubject(e.target.value)} placeholder="例如：蓝色" /></label>
+            <label>{ui.subject}<input maxLength={24} value={meaningSubject} onChange={(e) => setMeaningSubject(e.target.value)} placeholder={ui.subjectPlaceholder} /></label>
             <label>它对我意味着<textarea maxLength={100} rows={2} value={meaningText} onChange={(e) => setMeaningText(e.target.value)} placeholder="只写你愿意记下的含义" /></label>
-            <button type="button" disabled={!meaningSubject.trim() || !meaningText.trim()} onClick={() => { editMeanings([...(card.personalMeanings || []), { subject: meaningSubject.trim(), meaning: meaningText.trim() }]); setMeaningSubject(""); setMeaningText(""); }}>随画记住</button>
+            <button type="button" disabled={!meaningSubject.trim() || !meaningText.trim()} onClick={() => { editMeanings([...(card.personalMeanings || []), { subject: meaningSubject.trim(), meaning: meaningText.trim() }]); setMeaningSubject(""); setMeaningText(""); }}>{ui.remember}</button>
           </div>}
-          <small>添加或移除后，点「存入画册」或「更新画册」保存更改。含义默认留在本机画册。</small>
+          <small>{ui.saveMeaningHint}</small>
         </details>
-        {!!meaningOptions.length && <div className="meaning-choice"><label>本次回信可选用一条自己确认的旧画含义<select value={meaningChoice} onChange={(e) => setMeaningChoice(e.target.value)}><option value="">不提供（默认）</option>{meaningOptions.map((m) => <option value={m.key} key={m.key}>{m.label} · {m.value.subject}</option>)}</select></label>{chosenMeaning && <p>本次发送时附上「{chosenMeaning.subject}」{chosenMeaning.meaning}。只用于这次回信。</p>}</div>}
-        <div className="mode-label">你希望我怎样回应？</div>
+        {!!meaningOptions.length && <div className="meaning-choice"><label>{ui.previousMeaning}<select value={meaningChoice} onChange={(e) => setMeaningChoice(e.target.value)}><option value="">{ui.noMeaning}</option>{meaningOptions.map((m) => <option value={m.key} key={m.key}>{m.label} · {m.value.subject}</option>)}</select></label>{chosenMeaning && <p>{locale === "en" ? `This letter includes “${chosenMeaning.subject}” ${chosenMeaning.meaning}.` : `本次发送时附上「${chosenMeaning.subject}」${chosenMeaning.meaning}。`} {ui.onlyThisReply}</p>}</div>}
+        <div className="mode-label">{ui.responseMode}</div>
         <div className="modes">
           {options.map(([v, label]) => (
             <button type="button"
@@ -831,7 +1068,7 @@ export function Letter({
               setFeedback("");
             }}
           >
-            按你的说法重新看 <X />
+            {ui.reinterpret} <X />
           </button>
         )}
         {correct && (
@@ -882,7 +1119,7 @@ export function Letter({
         <div className="shortcuts">
           <button type="button" aria-expanded={zoom} onClick={() => setZoom(!zoom)}>
             <ScanLine />
-            {focus ? "已标出一处" : "指给 AI 看"}
+            {focus ? (locale === "en" ? "Marked" : "已标出一处") : ui.markDetail}
           </button>
           {old.length > 0 && (
             <label>
@@ -892,7 +1129,7 @@ export function Letter({
                 value={compare}
                 onChange={(e) => setCompare(e.target.value)}
               >
-                <option value="">和旧画对照</option>
+                <option value="">{ui.compareOld}</option>
                 {old.map((c) => (
                   <option key={c.id} value={c.id}>
                     {day(c.id)} · {c.title}
@@ -904,9 +1141,9 @@ export function Letter({
         </div>
         {zoom && (
           <div className="focusbox">
-            <div>点一下你希望 AI 细看的地方</div>
+            <div>{ui.focusHere}</div>
             <button type="button"
-              aria-label="标注画面位置"
+              aria-label={ui.visualMark}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 setFocus(
@@ -919,7 +1156,7 @@ export function Letter({
                 );
               }}
             >
-              <img src={card.last} alt="标出画里的细节" />
+              <img src={card.last} alt={ui.visualMark} />
               {focus && (
                 <i
                   style={{
@@ -930,19 +1167,19 @@ export function Letter({
               )}
             </button>
             <div className="reply-controls">
-              <button type="button" onClick={() => setFocus(null)}>取消标注</button>
-              <button type="button" onClick={() => setZoom(false)}>完成</button>
+              <button type="button" onClick={() => setFocus(null)}>{ui.cancelMark}</button>
+              <button type="button" onClick={() => setZoom(false)}>{ui.done}</button>
             </div>
           </div>
         )}
-        {selected && <small>只对照所选旧画的画面，不读取旧手记。</small>}
+        {selected && <small>{ui.onlyComparePicture}</small>}
       </fieldset>
       {error && <output role="alert">{error}</output>}
       {!prev?.paused && (busy ? (
         <div className="waiting" role="status">
           <RefreshCw />
-          {slow ? "还在认真核对细节，你可以先看画。" : story.trim() ? "正在读你的故事，准备回信…" : "正在辨认颜色、形状和画里的细节…"}
-          <button type="button" onClick={() => abort.current?.abort()}>取消</button>
+          {slow ? ui.waitingDetailed : story.trim() ? ui.waitingStory : ui.waitingVisual}
+          <button type="button" onClick={() => abort.current?.abort()}>{ui.cancel}</button>
         </div>
       ) : (
         <button type="button" className="primary send" onClick={() => send(retryError)}>
@@ -956,12 +1193,12 @@ export function Letter({
                 : correct
                   ? "重新看这幅画"
                   : prev
-                    ? story.trim() ? "听 AI 回应我的故事" : "继续读画"
-                    : story.trim() ? "听 AI 回应我的故事" : "听听这幅画的回信"}
+                    ? story.trim() ? ui.respondStory : ui.continueReading
+                    : story.trim() ? ui.respondStory : ui.hearLetter}
           <ArrowRight />
         </button>
       ))}
-      <small className="letter-privacy">{locale === "en" ? "Letters can be added to your sketchbook. Stories are never saved automatically, and private notes are not sent." : "回信可选入画册，故事不会自动保存。绘画含义由你主动选择后才用于回信，私密手记不会发送。"}</small>
+      <small className="letter-privacy">{ui.privacy}</small>
       {prev?.letter && onRequestAccount && (
         <div className="save-invitation">
           <span>{copy.saveInvitation}</span>

@@ -303,6 +303,16 @@ export function Sketchbook() {
     setProductLocale(locale);
     document.title = locale === "en" ? "Tu Ge Le · Draw this moment" : "涂个乐 · 画下今天的心情";
   }, [locale]);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/account/me", { credentials: "same-origin", cache: "no-store" })
+      .then(response => response.ok ? response.json() : null)
+      .then(value => {
+        if (active && value?.user) setAccountUser(value.user as AccountUser);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [single, setSingle] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [shareContext, setShareContext] = useState(false);
@@ -1340,7 +1350,7 @@ export function Sketchbook() {
                 />
               ) : (
                 <>
-                  <Reflection card={card} edit={K} />
+                  <Reflection card={card} edit={K} locale={locale} />
                   {canRead && <div className="invite">
                     <strong>{locale === "en" ? "Let AI look first, then hear your story" : "让 AI 先看画面，再听你说的事"}</strong>
                     <p>{locale === "en" ? "You will see checkable visual details first, then a short letter grounded in your own words and feelings. Correct anything I get wrong." : "你会先看到可核对的画面细节，再收到一封回应你原话和情绪的短回信。哪里看错了，可以直接纠正。"}</p>
@@ -1629,10 +1639,10 @@ export function Sketchbook() {
                 <div className="task">
                   <input
                     className="card-title" autoComplete="off"
-                    aria-label="编辑标题"
+                    aria-label={locale === "en" ? "Edit title" : "编辑标题"}
                     maxLength={22}
                     value={card.title}
-                    placeholder="给作品起个名字"
+                    placeholder={locale === "en" ? "Name this drawing" : "给作品起个名字"}
                     onChange={(e) => {
                       H(e.target.value);
                       K({ ...card, title: e.target.value });
@@ -1647,44 +1657,44 @@ export function Sketchbook() {
                     }}
                   >
                     <PenLine />
-                    继续改
+                    {locale === "en" ? "Keep editing" : "继续改"}
                   </button>}
                 </div>
                 {card.single ? (
-                  <img width="100%" src={card.last} alt="今天的画" />
+                  <img width="100%" src={card.last} alt={locale === "en" ? "Today’s drawing" : "今天的画"} />
                 ) : (
                   <Compare card={card} />
                 )}
                 {reading ? (
                   <>
                     <div className="artline">
-                      {card.single ? card.desc : "拖动滑块，看看前后变化。"}
+                      {card.single ? card.desc : (locale === "en" ? "Drag the slider to see what changed." : "拖动滑块，看看前后变化。")}
                     </div>
-                    <Reflection card={card} edit={K} />
+                    <Reflection card={card} edit={K} locale={locale} />
                   </>
                 ) : (
                   <p>{card.change}</p>
                 )}
                 {exportsFor(card)}
-                {!saved && !reopening && <small className="draft-saved" role="status">{lastSaved < 0 ? "暂存失败，请及时存入画册" : lastSaved ? "画作和手记已暂存本机 · 保留 7 天" : "正在暂存画作和手记…"}</small>}
+                {!saved && !reopening && <small className="draft-saved" role="status">{lastSaved < 0 ? (locale === "en" ? "Draft could not be saved. Save it to your sketchbook soon." : "暂存失败，请及时存入画册") : lastSaved ? (locale === "en" ? "Drawing and note saved on this device · kept for 7 days" : "画作和手记已暂存本机 · 保留 7 天") : (locale === "en" ? "Saving drawing and note…" : "正在暂存画作和手记…")}</small>}
                 <div className="actions">
                   <button type="button"
                     onClick={() => {
                       if (discard()) start((task + 1) % tasks.length);
                     }}
                   >
-                    再画一张
+                    {locale === "en" ? "Draw another" : "再画一张"}
                   </button>
-                  <button type="button" aria-label="导出明信片" onClick={() => download(card)}>
+                  <button type="button" aria-label={locale === "en" ? "Export postcard" : "导出明信片"} onClick={() => download(card)}>
                     <Download />
-                    导出
+                    {locale === "en" ? "Export" : "导出"}
                   </button>
                   <button type="button"
                     className="primary"
                     disabled={saved || saving || !card.title.trim()}
                     onClick={() => persist(card)}
                   >
-                    {saved ? "已存入画册" : prior ? "更新画册" : "存入画册"}
+                    {saved ? (locale === "en" ? "Saved to sketchbook" : "已存入画册") : prior ? (locale === "en" ? "Update sketchbook" : "更新画册") : (locale === "en" ? "Save to sketchbook" : "存入画册")}
                   </button>
                 </div>
               </>
@@ -1849,7 +1859,7 @@ export function Sketchbook() {
           {archiveNotice && <p className="archive-notice" role="status">{archiveNotice}</p>}
           {!!book.length && (
             <>
-              <Week book={book} filter={filter} onFilter={F} />
+              <Week book={book} filter={filter} onFilter={F} locale={locale} />
               <div className="find">
                 <input
                   type="search"
@@ -1964,7 +1974,7 @@ export function Sketchbook() {
                   </button>
                 )}
                 <button type="button" onClick={() => window.print()}>打印</button>
-                <button type="button" aria-label="导出明信片" onClick={() => download(c)}>
+                <button type="button" aria-label={locale === "en" ? "Export postcard" : "导出明信片"} onClick={() => download(c)}>
                   <Download />
                   导出
                 </button>

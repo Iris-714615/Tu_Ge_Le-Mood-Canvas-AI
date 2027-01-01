@@ -12,3 +12,4 @@
 | 6 | V455 | 支付状态机 | `src/billing/payment-state.ts`, `0006_billing_state.sql` | `tests/payment-state.mjs` | 状态转移和乱序事件已验证，未接真实 provider |
 | 7 | V456 | Webhook 签名与重放识别 | `src/billing/webhook.ts` | `tests/webhook.mjs`, `pnpm typecheck` | 签名和去重已验证，未接真实网关回调 |
 | 8 | V457 | 退款、取消与到期降级策略 | `src/billing/lifecycle.ts` | `tests/lifecycle.mjs` | 本地规则已验证，退款执行仍需支付商能力 |
+| 9 | V458 | 首次使用状态机与主 CTA 语义 | `src/billing/onboarding.ts`, `src/Sketchbook.tsx` | `tests/onboarding.mjs`, `pnpm typecheck` | 本地路径分层已验证，未做独立用户转化实验 |

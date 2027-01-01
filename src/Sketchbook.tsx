@@ -30,6 +30,7 @@ import { AccountButton, AccountDialog, type AccountUser } from "./components/Acc
 import { consumeProductCredits, readProductEntitlement, SubscriptionDialog } from "./components/SubscriptionDialog";
 import type { ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
+import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
   ["有人陪", "给画里的主角添一个小伙伴", "给想念的人发一句“今天过得怎么样？”"],
@@ -208,14 +209,14 @@ const readingExamples = [
   { label: "有点轻松", story: "下班路上，终于能慢慢走了。", reply: "蓝线在下方，右上角有个黄点。你说的那点轻松，我在「终于能慢慢走了」这句里读到了。" },
   { label: "有点舍不得", story: "最后一次走这条下班路了。", reply: "还是这条蓝线和右上角的黄点。听你说是最后一次走这条路，这次我想多听听你的舍不得。" },
 ];
-function FirstJourney({ onStart, locale }: { onStart: () => void; locale: ProductLocale }) {
+function FirstJourney({ onStart, locale, stage = "welcome" }: { onStart: () => void; locale: ProductLocale; stage?: OnboardingStage }) {
   const [selected, setSelected] = useState(0);
   const example = readingExamples[selected];
   return (
-    <section className="journey-demo" aria-labelledby="journey-title">
+    <section className="journey-demo" aria-labelledby="journey-title" data-onboarding-stage={stage}>
       <div className="journey-lead">
         <div>
-          <strong id="journey-title">{locale === "en" ? "New here? See the value in 30 seconds" : "第一次来？30 秒就能知道它有什么用"}</strong>
+          <strong id="journey-title">{onboardingLabel(stage, locale)} · {locale === "en" ? "New here? See the value in 30 seconds" : "第一次来？30 秒就能知道它有什么用"}</strong>
           <p>{locale === "en" ? "You do not need to draw well or know what to say. Make one mark, write one line, and receive a letter grounded in your drawing and words." : "不用会画，也不用先想清楚。涂一笔，写一句，收到一封只围绕你的画和原话的回信。"}</p>
         </div>
         <button type="button" className="journey-start journey-start-main" onClick={onStart}>{locale === "en" ? "Make one mark" : "现在画一笔"} <ArrowRight /></button>
@@ -1540,7 +1541,7 @@ export function Sketchbook() {
             <>
               <Friend />
               {canRead && <div className="first-value-card">
-                <FirstJourney locale={locale} onStart={() => {
+                <FirstJourney locale={locale} stage={resolveOnboardingStage({ hasDrawn: idx > 0 || step > 0, hasReading: reading, signedIn: Boolean(accountUser) })} onStart={() => {
                   const canvas = document.getElementById("drawing-canvas");
                   canvas?.focus({ preventScroll: true });
                   canvas?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });

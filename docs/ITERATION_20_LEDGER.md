@@ -11,3 +11,4 @@
 | 5 | V454 | Checkout 抽象层与安全失败态 | `src/billing/checkout.ts`, `/api/billing/checkout` | `tests/checkout.mjs`, `pnpm typecheck` | 只生成报价契约，未连接支付服务商 |
 | 6 | V455 | 支付状态机 | `src/billing/payment-state.ts`, `0006_billing_state.sql` | `tests/payment-state.mjs` | 状态转移和乱序事件已验证，未接真实 provider |
 | 7 | V456 | Webhook 签名与重放识别 | `src/billing/webhook.ts` | `tests/webhook.mjs`, `pnpm typecheck` | 签名和去重已验证，未接真实网关回调 |
+| 8 | V457 | 退款、取消与到期降级策略 | `src/billing/lifecycle.ts` | `tests/lifecycle.mjs` | 本地规则已验证，退款执行仍需支付商能力 |

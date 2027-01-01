@@ -6,8 +6,8 @@ import {
   createTrialEntitlement,
   consumeCredits,
   formatPlanPrice,
-  isTrialActive,
   planById,
+  isTrialActive,
   type ProductEntitlement,
   type ProductPlanId,
 } from '../account-entitlements'
@@ -42,10 +42,6 @@ export function saveProductEntitlement(value: ProductEntitlement) {
   localStorage.setItem(STORAGE_PREFIX + value.ownerId, JSON.stringify(value))
 }
 
-function daysLeft(value: ProductEntitlement | null) {
-  if (!value?.trialEndsAt) return 0
-  return Math.max(0, Math.ceil((value.trialEndsAt - Date.now()) / 86_400_000))
-}
 
 export function readProductEntitlement(ownerId: string) {
   if (typeof window === 'undefined') return null
@@ -162,7 +158,6 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   }
 
   if (!open) return null
-  const trialActive = isTrialActive(entitlement)
   return (
     <dialog className="subscription-dialog" open aria-label={copy.membershipTitle}>
       <div className="subscription-card">
@@ -236,3 +231,4 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     </dialog>
   )
 }
+

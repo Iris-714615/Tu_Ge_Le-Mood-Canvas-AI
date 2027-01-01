@@ -1,7 +1,7 @@
 import type { ProductEntitlement } from '../account-entitlements'
 
 export function trialConversionMessage(entitlement: ProductEntitlement | null, locale: 'zh' | 'en', now = Date.now()): { title: string; body: string } | null {
-  if (!entitlement || entitlement.planId !== 'free' || !entitlement.trialEndsAt || entitlement.trialEndsAt <= now) return null
+  if (entitlement?.planId !== 'free' || !entitlement.trialEndsAt || entitlement.trialEndsAt <= now) return null
   const days = Math.ceil((entitlement.trialEndsAt - now) / 86_400_000)
   if (days > 2) return null
   if (locale === 'en') return {

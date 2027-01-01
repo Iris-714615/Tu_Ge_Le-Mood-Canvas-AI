@@ -23,3 +23,4 @@
 | 17 | V466 | 中英文文案完整扫描 | `src/billing/locale-audit.ts`, `package.json` | `pnpm quality:locale`, `pnpm typecheck` | 当前产品文案无缺失和混入中文，硬编码区域仍需持续治理 |
 | 18 | V467 | 登录、订阅、读画状态视觉统一 | `src/paper.css` | `pnpm typecheck`, `pnpm build` | 新状态有视觉层级，未完成真机视觉验收 |
 | 19 | V468 | 上线配置、健康检查与回滚前置 | `src/billing/launch-readiness.ts`, `/api/health/launch`, `server.ts` | `tests/launch-readiness.mjs`, `pnpm typecheck`, `pnpm build` | 配置检查可运行，真实生产密钥与迁移状态仍未验收 |
+| 20 | V469 | 无 PII 产品事件契约与总验收 | `src/billing/observability.ts`, `tests/iteration-ledger.mjs` | `pnpm quality:iterations`, 完整回归 | 本地工程验收完成，真实支付、模型、真机和市场数据仍需上线后验证 |

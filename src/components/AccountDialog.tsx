@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { productCopy, type ProductLocale } from '../product-locale'
 
 export type AccountUser = { id: string; email: string; displayName: string | null }
+type AccountOverview = { snapshot?: { credits: number; status: string; nextAction: string }; entitlement?: { credits: number; planId: string; consumedCredits: number } | null }
 type AccountDialogProps = {
   locale: ProductLocale
   open: boolean
@@ -42,13 +43,20 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [user, setUser] = useState<AccountUser | null>(null)
+  const [overview, setOverview] = useState<AccountOverview | null>(null)
 
   useEffect(() => {
     if (!open) return
     setNotice('')
     fetch('/api/account/me', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
-      .then(value => { if (value?.user) setUser(value.user as AccountUser) })
+      .then(async value => {
+        if (value?.user) {
+          setUser(value.user as AccountUser)
+          const overviewResponse = await fetch('/api/account/overview', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null)
+          if (overviewResponse?.ok) setOverview(await overviewResponse.json().catch(() => null) as AccountOverview)
+        }
+      })
       .catch(() => {})
   }, [open])
 
@@ -69,6 +77,8 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
         return
       }
       setUser(body.user)
+      const overviewResponse = await fetch('/api/account/overview', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null)
+      if (overviewResponse?.ok) setOverview(await overviewResponse.json().catch(() => null) as AccountOverview)
       setNotice(mode === 'register' ? copy.registerSuccess : copy.loginSuccess)
       onSignedIn?.(body.user)
       window.setTimeout(onClose, 700)
@@ -84,6 +94,7 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
     try {
       await fetch('/api/account/logout', { method: 'POST', credentials: 'same-origin' })
       setUser(null)
+      setOverview(null)
       onClose()
       onSignedIn?.(null)
     } finally {
@@ -101,6 +112,7 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
           <div className="account-panel">
             <div className="account-profile-head"><div className="account-profile-avatar">{(user.displayName || user.email).slice(0, 1).toUpperCase()}</div><div><span className="account-eyebrow">{copy.account}</span><h2>{user.displayName || copy.account}</h2><p>{user.email}</p></div></div>
             <div className="account-value-card"><strong>{copy.accountValue}</strong><span>{locale === 'en' ? 'Your sketchbook can follow you across devices.' : '你的画册、回信和纠正记录可以随你走到下一台设备。'}</span><div><Check aria-hidden="true" />{locale === 'en' ? 'Local-first and private by default' : '默认本机优先，隐私由你决定'}</div></div>
+            {overview && <div className="account-overview-strip" aria-label={locale === 'en' ? 'Account overview' : '账户概览'}><div><small>{locale === 'en' ? 'Credits left' : '剩余积分'}</small><strong>{overview.entitlement?.credits ?? overview.snapshot?.credits ?? 0}</strong></div><div><small>{locale === 'en' ? 'Current state' : '当前状态'}</small><strong>{overview.snapshot?.status === 'paid' ? (locale === 'en' ? 'Member' : '会员') : overview.snapshot?.status === 'trial' ? (locale === 'en' ? 'Trial' : '体验中') : (locale === 'en' ? 'Free' : '免费')}</strong></div><div><small>{locale === 'en' ? 'Next step' : '下一步'}</small><strong>{overview.snapshot?.nextAction === 'draw' ? (locale === 'en' ? 'Draw' : '继续画') : (locale === 'en' ? 'Choose a plan' : '选择方案')}</strong></div></div>}
             <div className="account-panel-actions"><button type="button" className="account-primary" onClick={onOpenMembership}><Sparkles aria-hidden="true" />{copy.membership}<ArrowRight aria-hidden="true" /></button><button type="button" className="account-secondary" onClick={() => void logout()} disabled={busy}><LogOut aria-hidden="true" />{copy.logout}</button></div>
           </div>
         ) : (

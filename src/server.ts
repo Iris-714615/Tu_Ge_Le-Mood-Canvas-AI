@@ -65,6 +65,7 @@ import { consumeAccountCredits, ensureAccountTrial } from './account-entitlement
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
+import { evaluateLaunchReadiness } from './billing/launch-readiness'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -98,6 +99,8 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
   ACCOUNT_DB?: D1DatabaseLike
   COMMERCE_DB?: D1DatabaseLike
   ARTWORK_BUCKET?: Bucket
+  COMMERCE_WEBHOOK_SECRET?: string
+  LAUNCH_MIGRATIONS_READY?: string
 }
 
 const accounts = Object.values(import.meta.glob('./commerce/accounts.ts', { eager: true }))[0] as {
@@ -302,6 +305,18 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         featuresEn: plan.featuresEn,
       })),
     })
+  }
+  if (path === '/api/health/launch' && request.method === 'GET') {
+    const readiness = evaluateLaunchReadiness({
+      accountDb: Boolean(env.ACCOUNT_DB),
+      commerceDb: Boolean(env.COMMERCE_DB),
+      webhookSecret: Boolean(env.COMMERCE_WEBHOOK_SECRET),
+      siteUrl: Boolean(env.SITE_URL),
+      sessionSecret: Boolean(env.SESSION_SECRET),
+      artworkBucket: Boolean(env.ARTWORK_BUCKET),
+      migrationsReady: env.LAUNCH_MIGRATIONS_READY === 'true',
+    })
+    return json({ ...readiness, generatedAt: new Date().toISOString() }, readiness.ready ? 200 : 503)
   }
   if (path === '/api/billing/checkout' && request.method === 'POST') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

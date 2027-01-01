@@ -792,7 +792,7 @@ export function Letter({
           ))}
         </details>
       )}
-      {prev && <ReadingStudioPanel locale={locale} reply={prev} recentAngles={thread.map(item => item.replyAngle).filter(Boolean) as import("./billing/reply-variation").ReplyAngle[]} />}
+      {prev && <ReadingStudioPanel locale={locale} reply={prev} recentAngles={thread.map(item => item.replyAngle).filter(Boolean) as import("./billing/reply-variation").ReplyAngle[]} onChoose={(angle) => { if (angle === "evidence") void send("visual"); else if (angle === "play") { setMode("act"); focusStory(); } else { setMode(angle === "emotion" ? "listen" : "ask"); focusStory(); } }} />}
       {prev && (
         <div className="letter-body" aria-live="polite" data-response-layer={layer} data-reply-quality={quality} data-clarify={clarification.ask ? clarification.reason : "none"}>
           {prev.story && <div className="mywords">{prev.story}</div>}

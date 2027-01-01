@@ -62,6 +62,7 @@ import { listArtworks, migrateArtworks, readArtworkImage } from './account-artwo
 import type { Bucket } from './media/contracts'
 import { PRODUCT_PLANS } from './account-entitlements'
 import { consumeAccountCredits, ensureAccountTrial } from './account-entitlements-server'
+import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -315,11 +316,12 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const cadence = body?.cadence === 'annual' ? 'annual' : 'monthly'
     if (!['gentle', 'deep', 'creator'].includes(planId)) return json({ error: 'invalid_plan' }, 400)
     const now = new Date().toISOString()
+    const idempotencyKey = normalizeIdempotencyKey(request.headers.get('Idempotency-Key') ?? body?.requestId, membershipInterestKey(user.id, planId, cadence))
     await env.ACCOUNT_DB.prepare(`INSERT INTO app_membership_interest (user_id, plan_id, cadence, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET plan_id = excluded.plan_id, cadence = excluded.cadence, updated_at = excluded.updated_at`)
       .bind(user.id, planId, cadence, now, now).run()
-    return json({ saved: true, planId, cadence })
+    return json({ saved: true, planId, cadence, idempotencyKey }, 200, { 'X-Idempotency-Key': idempotencyKey })
   }
   if (path === '/api/account/entitlements/trial' && request.method === 'POST') {
     if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)

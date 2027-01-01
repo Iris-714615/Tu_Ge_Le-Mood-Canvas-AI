@@ -14,6 +14,7 @@ import {
 import { productCopy, type ProductLocale } from '../product-locale'
 import type { AccountUser } from './AccountDialog'
 import { creditsGuidance } from '../billing/credits-guidance'
+import { trialConversionMessage } from '../billing/trial-conversion'
 
 type SubscriptionDialogProps = {
   locale: ProductLocale
@@ -73,6 +74,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [busy, setBusy] = useState(false)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
+  const conversion = trialConversionMessage(entitlement, locale)
 
   useEffect(() => {
     if (!open) return
@@ -192,6 +194,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         )}
 
         {notice && <p className="subscription-notice" role="status">{notice}</p>}
+        {conversion && <aside className="subscription-conversion-hint" role="note"><strong>{conversion.title}</strong><span>{conversion.body}</span></aside>}
 
         <div className="subscription-section-heading">
           <div><span>{copy.planEyebrow}</span><h3>{copy.choosePlan}</h3></div>

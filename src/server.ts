@@ -66,6 +66,7 @@ import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempo
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
+import { buildLaunchReport } from './billing/launch-report'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -316,7 +317,9 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       artworkBucket: Boolean(env.ARTWORK_BUCKET),
       migrationsReady: env.LAUNCH_MIGRATIONS_READY === 'true',
     })
-    return json({ ...readiness, generatedAt: new Date().toISOString() }, readiness.ready ? 200 : 503)
+    const blockers = readiness.checks.filter(check => !check.ready && check.severity === 'blocker').map(check => check.key)
+    const warnings = readiness.checks.filter(check => !check.ready && check.severity === 'warning').map(check => check.key)
+    return json({ ...readiness, report: buildLaunchReport({ version: starter.version, ready: readiness.ready, blockers, warnings }), generatedAt: new Date().toISOString() }, readiness.ready ? 200 : 503)
   }
   if (path === '/api/billing/checkout' && request.method === 'POST') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

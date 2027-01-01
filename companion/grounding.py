@@ -127,6 +127,35 @@ def corrections(q):
     return list(dict.fromkeys(notes))[-8:]
 
 
+def preserve_correction_choice(q, voice, screen):
+    """Keep a corrected object and the author's explicit wish together.
+
+    Correction replies often acknowledge the new object name but drop the
+    author's stated choice, such as wanting to leave it in the drawing. This
+    small post-processing step carries that choice forward without inventing a
+    reason or turning it into a diagnosis.
+    """
+    if not voice or not getattr(q, 'correction', False) or not getattr(q, 'story', ''):
+        return voice
+    story = story_content(q.story)
+    if '留在画里' in story:
+        phrase = '你想把它留在画里，这个意思我也一起听见了。'
+    elif '保留' in story:
+        phrase = '你想把它保留下来，这个意思我也一起听见了。'
+    elif '留着' in story:
+        phrase = '你想把它留着，这个意思我也一起听见了。'
+    else:
+        return voice
+    letter = str(voice.get('letter', '') or '')
+    if not letter or phrase.rstrip('。') in letter:
+        return voice
+    updated = letter.rstrip('。！？!? ') + '。' + phrase
+    prior = [getattr(item, 'reply', '') for item in getattr(q, 'earlier', [])]
+    if len(clean(updated)) > 110 or screen({'letter': updated}) or any(similar(updated, old) for old in prior if old):
+        return voice
+    return {**voice, 'letter': updated, 'correctionIntentAcknowledgment': True}
+
+
 def avoid(q):
     return [m.group(1) for t in corrections(q) for m in re.finditer(r'不是([^，,。！；]{1,12}?)(?:[，,。！；]|而是)',t) if not re.search(r'难过|生气|伤心|快乐|害怕|开心|孤单|高兴|焦虑',m.group(1))]
 

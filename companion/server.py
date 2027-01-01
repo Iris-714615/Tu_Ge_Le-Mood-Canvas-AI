@@ -1,6 +1,6 @@
 from runtime_version import HEALTH_VERSION
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
-from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,hard_grounding_fault,listening_shortcut,correction_intent
+from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,hard_grounding_fault,listening_shortcut,correction_intent,preserve_correction_choice
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
 from sketch_classifier import suggest as sketch_candidate
 from observation_receipt import issue as issue_receipt,validate as validate_receipt,candidate_name
@@ -370,9 +370,11 @@ async def read(req:Request):
    if voice is None:
     fallback=attach_story_observation(q,view,grounded_fallback(q,view,screen),screen)
     if fallback:
+     fallback=preserve_correction_choice(q,fallback,screen) or fallback
      return {**view,**fallback,'qualitySignals':reply_quality_signals(q,fallback,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionSummary':correction_summary(q),'correctionAcknowledgment':bool(correction_chain),'clarify':False}
     return {**view,'qualitySignals':reply_quality_signals(q,{'letter':'','replyAngle':reply_angle},view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionSummary':correction_summary(q),'correctionAcknowledgment':bool(correction_chain),'clarify':True,'letter':'','next':''}
    voice=attach_story_observation(q,view,voice,screen)
+   voice=preserve_correction_choice(q,voice,screen) or voice
    return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,'')}
   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
 if __name__=='__main__':uvicorn.run(app,host='127.0.0.1',port=17863,access_log=False,log_level='warning')

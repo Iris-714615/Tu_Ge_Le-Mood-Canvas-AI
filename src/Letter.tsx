@@ -15,6 +15,7 @@ import {
 import { day, type Card, type Palette, type PersonalMeaning } from "./archive";
 import { recordRating, type ReplyRatings, type RatingAxis, type RatingValue } from "./reply-rating";
 import { productCopy, type ProductLocale } from "./product-locale";
+import { resultNudge } from "./billing/result-guidance";
 const endpoint = "http://127.0.0.1:17863";
 const options = [
   ["listen", "听我说"],
@@ -468,6 +469,7 @@ export function Letter({
     abort = useRef<AbortController | null>(null);
   const prev = thread.at(-1),
     old = book.filter((c) => c.id !== card.id),
+    nudge = prev ? resultNudge({ clarify: prev.clarify, visualDetailCount: prev.qualitySignals?.visualDetailCount, emotionCoverage: prev.qualitySignals?.emotionCoverage, correctionCount: prev.correctionCount }, locale) : "",
     selected = old.find((c) => String(c.id) === compare);
   const meaningOptions = [card, ...old].flatMap((c) => (c.personalMeanings || []).map((m, i) => ({ key: `${c.id}-${i}`, label: c.title || "未命名画作", value: m })));
   const chosenMeaning = meaningOptions.find((m) => m.key === meaningChoice)?.value;
@@ -795,7 +797,7 @@ export function Letter({
                 {feelings.map(item => <span key={item.text} className={item.mentioned ? "heard" : "missed"}>{item.text}{!item.mentioned && ` · ${ui.notMentioned}`}</span>)}
               </section>
             )}
-            {prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next}</div>}
+            {(prev.next || nudge) && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next || nudge}</div>}
             {!prev.paused && <div className="reply-next-actions">
               <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.keepTalking} <ArrowRight /></button>
               <button type="button" className="story-jump" disabled={busy} onClick={correctReply}>{ui.correctMe}</button>
@@ -920,7 +922,7 @@ export function Letter({
           {!!prev.story && !!prev.psychology?.length && <details className="psychology-methods"><summary>{ui.methodsUsed} · {prev.psychology.length}</summary>{prev.psychology.map((c) => <div key={c.id}><strong>{c.title}</strong><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? ui.researchInformed : ui.creativePractice} · {c.source}{c.doi ? ` · DOI ${c.doi}` : ""}</small><small>{c.scope}</small></div>)}</details>}
           {prev.selectedExploration && <div className="meaning-used"><small>{ui.chosenAngle} · {prev.selectedExploration.title}</small><p>{prev.selectedExploration.prompt}</p></div>}
           {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? ui.meaningMentioned : ui.meaningProvided}</small><p>你之前为「{prev.personalMeaning.subject}」留下了这句含义：{prev.personalMeaning.meaning}</p><small>{ui.meaningCanChange}</small></div>}
-          {!prev.story && prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next}</div>}
+          {!prev.story && (prev.next || nudge) && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next || nudge}</div>}
           {prev.followupUnavailable && <small className="followup-note">这次先停在回信，暂时没有足够贴合的新问题或行动。</small>}
 
           <div className="reply-controls">

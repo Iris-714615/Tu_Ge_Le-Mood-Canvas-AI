@@ -1,0 +1,27 @@
+import { PRODUCT_PLANS, type ProductPlanId } from '../account-entitlements'
+import { membershipInterestKey, normalizeIdempotencyKey } from './idempotency'
+
+export type CheckoutRequest = {
+  accountId: string
+  planId: Exclude<ProductPlanId, 'free'>
+  cadence: 'monthly' | 'annual'
+  amountCents: number
+  currency: 'USD'
+  idempotencyKey: string
+}
+
+export function buildCheckoutRequest(input: { accountId: string; planId: string; cadence?: string; idempotencyKey?: unknown }): CheckoutRequest | null {
+  const plan = PRODUCT_PLANS.find(item => item.id === input.planId && item.id !== 'free')
+  if (!plan || !input.accountId) return null
+  const cadence = input.cadence === 'annual' ? 'annual' : 'monthly'
+  const amountCents = cadence === 'annual' ? plan.annualPriceCents : plan.priceCents
+  if (!amountCents || amountCents <= 0) return null
+  return {
+    accountId: input.accountId,
+    planId: plan.id as Exclude<ProductPlanId, 'free'>,
+    cadence,
+    amountCents,
+    currency: 'USD',
+    idempotencyKey: normalizeIdempotencyKey(input.idempotencyKey, membershipInterestKey(input.accountId, plan.id, cadence)),
+  }
+}

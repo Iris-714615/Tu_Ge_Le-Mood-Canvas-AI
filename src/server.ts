@@ -64,6 +64,7 @@ import { PRODUCT_PLANS } from './account-entitlements'
 import { consumeAccountCredits, ensureAccountTrial } from './account-entitlements-server'
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 import { createAccountSnapshot } from './billing/account-snapshot'
+import { buildCheckoutRequest } from './billing/checkout'
 
 import {
   injectAdminLocaleIntoHtml,
@@ -301,6 +302,15 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         featuresEn: plan.featuresEn,
       })),
     })
+  }
+  if (path === '/api/billing/checkout' && request.method === 'POST') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const body = await readJson(request)
+    const checkout = buildCheckoutRequest({ accountId: user.id, planId: typeof body?.planId === 'string' ? body.planId : '', cadence: typeof body?.cadence === 'string' ? body.cadence : '', idempotencyKey: request.headers.get('Idempotency-Key') ?? body?.idempotencyKey })
+    if (!checkout) return json({ error: 'invalid_checkout_request' }, 400)
+    if (!env.COMMERCE_DB) return json({ error: 'billing_not_configured', checkout }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
+    return json({ error: 'payment_provider_pending', checkout }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
   }
   if (path === '/api/account/overview' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

@@ -22,6 +22,7 @@ import {
   Check,
   Sparkles,
   Globe2,
+  ChevronDown,
   PenLine,
   X,
 } from "lucide-react";
@@ -29,7 +30,7 @@ import { inspect, difference, colors, names } from "./vision";
 import { latestQualityNote } from "./product-polish";
 import { AccountButton, AccountDialog, type AccountUser } from "./components/AccountDialog";
 import { consumeProductCredits, readProductEntitlement, SubscriptionDialog } from "./components/SubscriptionDialog";
-import type { ProductEntitlement } from "./account-entitlements";
+import { TRIAL_CREDITS, planById, type ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
 import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding";
 const wishes = [
@@ -292,6 +293,7 @@ export function Sketchbook() {
   const [locale, setLocale] = useState<ProductLocale>(() => getProductLocale());
   const [accountOpen, setAccountOpen] = useState(false);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
@@ -1399,13 +1401,24 @@ export function Sketchbook() {
           </strong>
         </div>
         <div className="header-actions">
-          <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }} aria-label={uiCopy.membership}><Sparkles aria-hidden="true" /><span><b>{uiCopy.membership}</b><small>{entitlement ? `${entitlement.credits} ${locale === 'en' ? 'uses left this month' : '次本月可用'}` : uiCopy.trialBannerTitle}</small></span><ArrowRight aria-hidden="true" /></button>
-          <fieldset className="language-switcher">
-            <legend className="sr-only">{uiCopy.language}</legend>
-            <span className="language-switcher-label" aria-hidden="true"><Globe2 size={14} /></span>
-            <button type="button" className={locale === "zh" ? "is-active" : ""} aria-pressed={locale === "zh"} onClick={() => setLocale("zh")}>中文</button>
-            <button type="button" className={locale === "en" ? "is-active" : ""} aria-pressed={locale === "en"} onClick={() => setLocale("en")}>EN</button>
-          </fieldset>
+          <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }} aria-label={uiCopy.membership}>
+            <span className="membership-entry-mark" aria-hidden="true"><Sparkles /></span>
+            <span className="membership-entry-copy">
+              <small>{entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
+              <strong className="tabular-nums">{entitlement?.credits ?? TRIAL_CREDITS}<em> / {entitlement ? planById(entitlement.planId).monthlyCredits : TRIAL_CREDITS}</em></strong>
+            </span>
+            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, ((entitlement?.credits ?? TRIAL_CREDITS) / Math.max(1, entitlement ? planById(entitlement.planId).monthlyCredits : TRIAL_CREDITS)) * 100)}%` }} /></span>
+            <span className="membership-entry-action">{locale === 'en' ? 'Plans' : '方案'}<ArrowRight aria-hidden="true" /></span>
+          </button>
+          <div className="language-switcher-shell">
+            <button type="button" className="language-trigger" aria-haspopup="menu" aria-expanded={languageOpen} onClick={() => setLanguageOpen(value => !value)}>
+              <Globe2 aria-hidden="true" /><span>{locale === 'en' ? 'English' : '中文'}</span><ChevronDown aria-hidden="true" />
+            </button>
+            {languageOpen && <div className="language-menu" role="menu">
+              <button type="button" role="menuitemradio" aria-checked={locale === 'zh'} className={locale === 'zh' ? 'is-active' : ''} onClick={() => { setLocale('zh'); setLanguageOpen(false); }}><span>中文</span><small>简体中文</small><Check aria-hidden="true" /></button>
+              <button type="button" role="menuitemradio" aria-checked={locale === 'en'} className={locale === 'en' ? 'is-active' : ''} onClick={() => { setLocale('en'); setLanguageOpen(false); }}><span>English</span><small>English</small><Check aria-hidden="true" /></button>
+            </div>}
+          </div>
           <AccountButton locale={locale} signedIn={accountUser} onClick={() => { setSubscriptionOpen(false); setAccountOpen(true); }} />
         </div>
         <button type="button"

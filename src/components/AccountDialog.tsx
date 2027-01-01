@@ -27,8 +27,9 @@ export function AccountButton({ locale, onClick, signedIn, label }: { locale: Pr
   const initials = name ? name.slice(0, 1).toUpperCase() : signedIn ? signedIn.email.slice(0, 1).toUpperCase() : ''
   return (
     <button type="button" className={`account-entry ${signedIn ? 'is-signed-in' : ''}`} onClick={onClick} aria-label={label || (signedIn ? copy.account : copy.signIn)}>
-      {signedIn ? <span className="account-avatar" aria-hidden="true">{initials}</span> : <LogIn aria-hidden="true" />}
-      <span className="account-entry-copy"><strong>{signedIn ? name || copy.account : copy.signIn}</strong><small>{signedIn ? copy.membership : copy.accountValue}</small></span>
+      <span className="account-entry-avatar" aria-hidden="true">{signedIn ? initials : <LogIn />}</span>
+      <span className="account-entry-copy"><small>{signedIn ? (locale === 'en' ? 'Your sketchbook' : '你的画册') : (locale === 'en' ? 'Private sketchbook' : '私密画册')}</small><strong>{signedIn ? name || copy.account : copy.signIn}</strong></span>
+      <span className="account-entry-status">{signedIn ? (locale === 'en' ? 'Open' : '打开') : (locale === 'en' ? 'Save' : '保存')}</span>
       <ArrowRight aria-hidden="true" className="account-entry-arrow" />
     </button>
   )
@@ -112,16 +113,16 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
         <div className="account-dialog-brand"><span className="account-dialog-mark"><Sparkles aria-hidden="true" /></span><span>{locale === 'en' ? 'Tu Ge Le' : '涂个乐'}</span></div>
         {user ? (
           <div className="account-panel">
-            <div className="account-profile-head"><div className="account-profile-avatar">{(user.displayName || user.email).slice(0, 1).toUpperCase()}</div><div><span className="account-eyebrow">{copy.account}</span><h2>{user.displayName || copy.account}</h2><p>{user.email}</p></div></div>
-            <div className="account-value-card"><strong>{copy.accountValue}</strong><span>{locale === 'en' ? 'Your sketchbook can follow you across devices.' : '你的画册、回信和纠正记录可以随你走到下一台设备。'}</span><div><Check aria-hidden="true" />{locale === 'en' ? 'Local-first and private by default' : '默认本机优先，隐私由你决定'}</div></div>
+            <div className="account-profile-head"><div className="account-profile-avatar">{(user.displayName || user.email).slice(0, 1).toUpperCase()}</div><div><span className="account-eyebrow">{locale === 'en' ? 'Signed in' : '已登录'}</span><h2>{user.displayName || copy.account}</h2><p>{user.email}</p></div><span className="account-profile-status">{locale === 'en' ? 'Active' : '正常'}</span></div>
+            <div className="account-value-card"><span className="account-card-label">{locale === 'en' ? 'Your creative continuity' : '你的创作连续性'}</span><strong>{copy.accountValue}</strong><span>{locale === 'en' ? 'Your sketchbook can follow you across devices.' : '你的画册、回信和纠正记录可以随你走到下一台设备。'}</span><div><Check aria-hidden="true" />{locale === 'en' ? 'Local-first and private by default' : '默认本机优先，隐私由你决定'}</div></div>
             <details className="account-privacy-controls"><summary>{locale === 'en' ? 'Privacy controls' : '隐私控制'}</summary><label><input type="checkbox" checked={localOnly} onChange={event => { const value = event.target.checked; setLocalOnly(value); localStorage.setItem('tugele-local-only', value ? '1' : '0') }} />{locale === 'en' ? 'Keep drawings on this device by default' : '默认只把画保存在这台设备'}</label><label><input type="checkbox" checked={shareCorrections} onChange={event => { const value = event.target.checked; setShareCorrections(value); localStorage.setItem('tugele-share-corrections', value ? '1' : '0') }} />{locale === 'en' ? 'Allow corrections to improve future replies' : '允许用我的更正改进后续回信'}</label><small>{locale === 'en' ? 'Changing this does not delete local drawings.' : '修改这里不会删除本机画作。'}</small></details>
             {overview && <section className="account-overview-strip" aria-label={locale === 'en' ? 'Account overview' : '账户概览'}><div><small>{locale === 'en' ? 'Credits left' : '剩余积分'}</small><strong>{overview.entitlement?.credits ?? overview.snapshot?.credits ?? 0}</strong></div><div><small>{locale === 'en' ? 'Current state' : '当前状态'}</small><strong>{overview.snapshot?.status === 'paid' ? (locale === 'en' ? 'Member' : '会员') : overview.snapshot?.status === 'trial' ? (locale === 'en' ? 'Trial' : '体验中') : (locale === 'en' ? 'Free' : '免费')}</strong></div><div><small>{locale === 'en' ? 'Next step' : '下一步'}</small><strong>{overview.snapshot?.nextAction === 'draw' ? (locale === 'en' ? 'Draw' : '继续画') : (locale === 'en' ? 'Choose a plan' : '选择方案')}</strong></div></section>}
             <div className="account-panel-actions"><button type="button" className="account-primary" onClick={onOpenMembership}><Sparkles aria-hidden="true" />{copy.membership}<ArrowRight aria-hidden="true" /></button><button type="button" className="account-secondary" onClick={() => void logout()} disabled={busy}><LogOut aria-hidden="true" />{copy.logout}</button></div>
           </div>
         ) : (
-          <>
-            <div className="account-dialog-heading"><span className="account-eyebrow">{locale === 'en' ? 'Your private sketchbook' : '你的私密画册'}</span><h2>{mode === 'login' ? copy.signIn : copy.signUp}</h2><p>{copy.accountHint}</p></div>
-            <div className="account-benefits"><span><Check aria-hidden="true" />{locale === 'en' ? 'Keep every letter' : '保存每一封回信'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Continue across devices' : '跨设备继续对话'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Unlock membership later' : '以后解锁陪伴方案'}</span></div>
+          <div className="account-auth-layout">
+              <aside className="account-auth-rail"><span className="account-rail-kicker">{locale === 'en' ? 'A place to return to' : '给自己留一处可回来的地方'}</span><h2>{locale === 'en' ? 'Keep the thread of what you draw.' : '把你画下来的心情，留成一条线。'}</h2><p>{locale === 'en' ? 'Save each letter, bring your sketchbook to another device, and keep the conversation with yourself going.' : '保存每一封回信，换一台设备也能继续画，也能继续和自己说话。'}</p><div className="account-rail-list"><span><Check aria-hidden="true" />{locale === 'en' ? 'Your words stay connected' : '你的原话始终连在一起'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Privacy choices stay yours' : '隐私选择始终由你决定'}</span><span><Check aria-hidden="true" />{locale === 'en' ? 'Membership is optional' : '会员始终是可选项'}</span></div></aside>
+              <section className="account-auth-form"><div className="account-dialog-heading"><span className="account-eyebrow">{locale === 'en' ? 'Your private sketchbook' : '你的私密画册'}</span><h2>{mode === 'login' ? copy.signIn : copy.signUp}</h2><p>{copy.accountHint}</p></div>
             <form onSubmit={submit}>
               {mode === 'register' && <label>{copy.displayName}<input autoComplete="name" value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder={copy.displayNamePlaceholder} maxLength={80} required /></label>}
               <label>{copy.email}<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder={copy.emailPlaceholder} maxLength={254} required /></label>
@@ -131,8 +132,7 @@ export function AccountDialog({ locale, open, onClose, onSignedIn, onOpenMembers
             {notice && <p className="account-notice" role="status">{notice}</p>}
             <button type="button" className="account-link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice('') }}>{mode === 'login' ? copy.switchToSignUp : copy.switchToSignIn}</button>
             <p className="account-privacy">{copy.accountPrivacy}</p>
-            <button type="button" className="account-guest-link" onClick={onClose}>{copy.anonymous}</button>
-          </>
+            <button type="button" className="account-guest-link" onClick={onClose}>{copy.anonymous}</button></section></div>
         )}
       </div>
     </dialog>

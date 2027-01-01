@@ -1,4 +1,4 @@
-import { Check, ChevronRight, CreditCard, Sparkles, X } from 'lucide-react'
+import { Check, ChevronRight, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   PRODUCT_PLANS,
@@ -27,12 +27,20 @@ type SubscriptionDialogProps = {
 
 type BillingCadence = 'monthly' | 'annual'
 
-const STORAGE_PREFIX = 'tugele-entitlement-v1:'
+const STORAGE_PREFIX = 'tugele-entitlement-v2:'
+const LEGACY_STORAGE_PREFIX = 'tugele-entitlement-v1:'
 
 function readEntitlement(ownerId: string): ProductEntitlement | null {
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_PREFIX + ownerId) || 'null') as ProductEntitlement | null
-    return value?.version === 1 && value.ownerId === ownerId ? value : null
+    const current = JSON.parse(localStorage.getItem(STORAGE_PREFIX + ownerId) || 'null') as ProductEntitlement | null
+    if (current?.version === 1 && current.ownerId === ownerId) return current
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_PREFIX + ownerId) || 'null') as ProductEntitlement | null
+    if (legacy?.version !== 1 || legacy.ownerId !== ownerId) return null
+    const migrated: ProductEntitlement = legacy.planId === 'free'
+      ? { ...legacy, credits: Math.min(legacy.credits, TRIAL_CREDITS), grantedCredits: TRIAL_CREDITS, updatedAt: Date.now() }
+      : { ...legacy, updatedAt: Date.now() }
+    localStorage.setItem(STORAGE_PREFIX + ownerId, JSON.stringify(migrated))
+    return migrated
   } catch {
     return null
   }
@@ -208,17 +216,14 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
           {visiblePlans.map(plan => {
             const selected = selectedPlan === plan.id
             const isFree = plan.id === 'free'
+            const planName = locale === 'en' ? plan.nameEn : plan.name
             return (
               <button type="button" key={plan.id} className={`subscription-plan ${selected ? 'is-selected' : ''} ${plan.recommended ? 'is-recommended' : ''} ${isFree ? 'is-free' : ''}`} onClick={() => selectPlan(plan.id)} aria-pressed={selected}>
-                <span className="subscription-plan-badge">{isFree ? (locale === 'en' ? 'Start here' : '第一次使用从这里开始') : plan.id === 'gentle' ? (locale === 'en' ? 'For a steady habit' : '适合稳定使用') : copy.recommended}</span>
-                <span className="subscription-plan-top"><span>{locale === 'en' ? plan.nameEn : plan.name}</span><strong>{formatPlanPrice(plan, locale, cadence)}</strong></span>
-                {cadence === 'annual' && !isFree && <small className="subscription-plan-annual">{locale === 'en' ? `¥${((plan.annualPriceCents || 0) / 100).toFixed(0)} billed yearly · save 2 months` : `年付 ¥${((plan.annualPriceCents || 0) / 100).toFixed(0)} · 相当于免 2 个月`}</small>}
-                <span className="subscription-plan-credit"><CreditCard aria-hidden="true" /> {plan.monthlyCredits} {copy.creditsPerMonth}</span>
-                <span className="subscription-plan-fit">{isFree ? (locale === 'en' ? 'Try the complete reading with no sign-up.' : '不用注册，先完整体验一次读画。') : plan.id === 'gentle' ? (locale === 'en' ? 'A calm monthly rhythm for personal sketchbooks.' : '适合个人画册和每周几次的稳定使用。') : (locale === 'en' ? 'For people who want richer continuity and follow-ups.' : '适合希望持续理解情绪、反复追问的人。')}</span>
-                <span className="subscription-plan-features">
-                  {(locale === 'en' ? plan.featuresEn : plan.features).map(feature => <span key={feature}><Check aria-hidden="true" />{feature}</span>)}
-                </span>
-                <span className="subscription-plan-action">{selected ? (isFree ? (locale === 'en' ? 'Current entry' : '当前入口') : copy.planSelected) : (isFree ? (locale === 'en' ? 'Use free reading' : '免费体验') : copy.selectPlan)}<ChevronRight aria-hidden="true" /></span>
+                <span className="subscription-plan-main"><span className="subscription-plan-index">0{visiblePlans.indexOf(plan) + 1}</span><span><strong>{planName}</strong><small>{isFree ? (locale === 'en' ? 'A complete first reading, no account required.' : '先完整体验一次读画，不必注册。') : plan.id === 'gentle' ? (locale === 'en' ? 'A steady rhythm for a personal sketchbook.' : '给个人画册的稳定使用节奏。') : (locale === 'en' ? 'More continuity, more follow-up, more room to explore.' : '更完整的连续理解，留出更多追问空间。')}</small></span></span>
+                <span className="subscription-plan-price"><strong>{formatPlanPrice(plan, locale, cadence)}</strong>{cadence === 'annual' && !isFree && <small>{locale === 'en' ? 'billed yearly' : '按年计费'}</small>}</span>
+                <span className="subscription-plan-credits"><strong className="tabular-nums">{plan.monthlyCredits}</strong><small>{copy.creditsPerMonth}</small></span>
+                <span className="subscription-plan-features">{(locale === 'en' ? plan.featuresEn : plan.features).slice(0, 3).map(feature => <span key={feature}><Check aria-hidden="true" />{feature}</span>)}</span>
+                <span className="subscription-plan-action">{selected ? (isFree ? (locale === 'en' ? 'Selected' : '已选') : copy.planSelected) : (isFree ? (locale === 'en' ? 'Start free' : '免费开始') : copy.selectPlan)}<ChevronRight aria-hidden="true" /></span>
               </button>
             )
           })}
@@ -238,4 +243,5 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     </dialog>
   )
 }
+
 

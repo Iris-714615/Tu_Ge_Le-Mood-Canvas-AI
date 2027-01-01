@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.395.0", title: "盲评质量门禁接入模型回放，人工证据缺失时明确阻塞" },
   { version: "2.394.0", title: "真实本地视觉模型 7/7 回放通过，纠正对象和保留意图一起保留" },
   { version: "2.392.0", title: "建立真实模型回放基准，分离画面事实、原话、情绪和误读门槛" },
   { version: "2.393.0", title: "把纠正、视觉命中、情绪接住和复读反馈收成无 PII 质量闭环" },

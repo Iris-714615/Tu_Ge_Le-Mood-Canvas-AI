@@ -14,6 +14,7 @@ with sync_playwright() as pw:
     page.goto(path.as_uri(),wait_until='domcontentloaded')
     total=int(page.locator('#progress').inner_text().split('/')[1].split()[0])
     scored=0; no_story_checked=False; marks=0; pairs=0; with_history=0
+    page.locator('#declare').check()
     for i in range(total):
         assert page.evaluate('document.documentElement.scrollWidth')<=390
         marks+=page.locator('.mark').count();pairs+=page.locator('.paint-pair').count()
@@ -28,6 +29,7 @@ with sync_playwright() as pw:
     with page.expect_download() as downloaded:page.locator('#export').click()
     result=json.loads(downloaded.value.path().read_text(encoding='utf-8'))
     assert result['rated']==scored and scored==2 and no_story_checked
+    assert result['schemaVersion']==2 and result['reviewerDeclared'] is True and result['reviewerToken']
     assert any('emotion' not in row['answers'][0]['rating'] for row in result['results'])
     summary=aggregate([result,result])
     assert summary['duplicate_exports_ignored']==1 and summary['cases_rated']==2

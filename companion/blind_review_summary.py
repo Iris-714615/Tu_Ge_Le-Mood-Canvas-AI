@@ -11,11 +11,12 @@ def aggregate(ballots):
     serious=defaultdict(Counter)
     pair_votes=Counter()
     answered=Counter()
-    seen=set();duplicates=0;pair=None
+    seen=set();duplicates=0;pair=None;declared_ballots=0
     for ballot in ballots:
         if ballot.get('type')!='synthetic-pair-review' or not isinstance(ballot.get('results'),list):
             raise ValueError('expected an exported synthetic-pair review')
         rows=[];ids=set()
+        declared = ballot.get('reviewerDeclared') is True
         for row in ballot['results']:
             id=row['id'];answers=row['answers'];pref=row['preference']
             if id in ids or len(answers)!=2 or pref not in ('0','1','neither','tie'):
@@ -40,6 +41,7 @@ def aggregate(ballots):
         if not rows or signature in seen:
             duplicates+=int(bool(rows));continue
         seen.add(signature)
+        declared_ballots += int(declared)
         for id,versions,choice in rows:
             answered[id]+=1
             pair_votes[choice]+=1
@@ -51,6 +53,7 @@ def aggregate(ballots):
         return {'rated':sum(scores.values()),'rated_4_or_5':scores[4]+scores[5],'distribution':{n:scores[n] for n in range(1,6)}}
     return {'type':'synthetic-review-summary','unique_nonempty_exports':len(seen),'duplicate_exports_ignored':duplicates,
             'pair':list(pair or ()),'cases_rated':len(answered),'case_rating_counts':dict(sorted(answered.items())),
+            'declared_ballots':declared_ballots,
             'paired_preference':dict(pair_votes),
             'versions':{v:{**{axis:show(vals[axis]) for axis in AXES},'serious':{'marked':serious[v]['yes'],'rated':sum(serious[v].values())}} for v,vals in sorted(axes.items())},
             'scope':'Export counts only. Files are not proof of distinct human participants. No real-use or retention outcome is inferred.'}

@@ -300,6 +300,27 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       })),
     })
   }
+  if (path === '/api/account/membership-interest' && request.method === 'GET') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user || !env.ACCOUNT_DB) return json({ configured: Boolean(env.ACCOUNT_DB), interest: null }, 200)
+    const interest = await env.ACCOUNT_DB.prepare('SELECT plan_id, cadence, created_at, updated_at FROM app_membership_interest WHERE user_id = ?').bind(user.id).first()
+    return json({ configured: true, interest })
+  }
+  if (path === '/api/account/membership-interest' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const body = await readJson(request)
+    const planId = typeof body?.planId === 'string' ? body.planId.trim() : ''
+    const cadence = body?.cadence === 'annual' ? 'annual' : 'monthly'
+    if (!['gentle', 'deep', 'creator'].includes(planId)) return json({ error: 'invalid_plan' }, 400)
+    const now = new Date().toISOString()
+    await env.ACCOUNT_DB.prepare(`INSERT INTO app_membership_interest (user_id, plan_id, cadence, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET plan_id = excluded.plan_id, cadence = excluded.cadence, updated_at = excluded.updated_at`)
+      .bind(user.id, planId, cadence, now, now).run()
+    return json({ saved: true, planId, cadence })
+  }
   if (path === '/api/account/entitlements/trial' && request.method === 'POST') {
     if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

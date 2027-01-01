@@ -23,6 +23,8 @@ type SubscriptionDialogProps = {
   onEntitlementChange?: (entitlement: ProductEntitlement) => void
 }
 
+type BillingCadence = 'monthly' | 'annual'
+
 const STORAGE_PREFIX = 'tugele-entitlement-v1:'
 
 function readEntitlement(ownerId: string): ProductEntitlement | null {
@@ -51,6 +53,7 @@ export function readProductEntitlement(ownerId: string) {
 export function consumeProductCredits(ownerId: string, units = 1) {
   if (typeof window === 'undefined') return null
   const current = readEntitlement(ownerId)
+  if (current && current.planId === 'free' && !isTrialActive(current)) return null
   const source = current || createTrialEntitlement(ownerId)
   const next = consumeCredits(source, units)
   if (next) saveProductEntitlement(next)
@@ -62,26 +65,34 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const ownerId = accountUser?.id || 'guest'
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<ProductPlanId>('deep')
+  const [cadence, setCadence] = useState<BillingCadence>('monthly')
   const [notice, setNotice] = useState('')
   const [billingConfigured, setBillingConfigured] = useState(false)
+  const [interestSaved, setInterestSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
+  const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
 
   useEffect(() => {
     if (!open) return
     setNotice('')
+    setInterestSaved(false)
     setEntitlement(readEntitlement(ownerId))
-    setNotice('')
-    fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
-      .then(value => {
-        setBillingConfigured(Boolean(value?.billingConfigured))
-        if (value?.entitlement) {
-          saveProductEntitlement(value.entitlement as ProductEntitlement)
-          setEntitlement(value.entitlement as ProductEntitlement)
-        }
-      })
-      .catch(() => setBillingConfigured(false))
+    Promise.all([
+      fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
+      fetch('/api/account/membership-interest', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
+    ]).then(([entitlementBody, interestBody]) => {
+      setBillingConfigured(Boolean(entitlementBody?.billingConfigured))
+      if (entitlementBody?.entitlement) {
+        saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
+        setEntitlement(entitlementBody.entitlement as ProductEntitlement)
+      }
+      if (interestBody?.interest?.plan_id && ['gentle', 'deep', 'creator'].includes(interestBody.interest.plan_id)) {
+        setSelectedPlan(interestBody.interest.plan_id as ProductPlanId)
+        setCadence(interestBody.interest.cadence === 'annual' ? 'annual' : 'monthly')
+        setInterestSaved(true)
+      }
+    }).catch(() => setBillingConfigured(false))
   }, [open, ownerId])
 
   function commit(next: ProductEntitlement) {
@@ -114,14 +125,37 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     }
   }
 
-  function requestPlan(planId: ProductPlanId) {
+  function selectPlan(planId: ProductPlanId) {
     setSelectedPlan(planId)
-    if (planId === 'free') {
-      void startTrial()
+    setInterestSaved(false)
+    setNotice('')
+  }
+
+  async function saveInterest() {
+    if (!accountUser) {
+      setNotice(copy.interestRequiresAccount)
+      onRequestAccount?.()
       return
     }
-    setNotice(billingConfigured ? copy.checkoutNotReady : copy.billingPreview)
-    if (!accountUser) onRequestAccount?.()
+    setBusy(true)
+    try {
+      const response = await fetch('/api/account/membership-interest', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId: selectedPlan, cadence }),
+      })
+      if (!response.ok) {
+        setNotice(copy.accountUnavailable)
+        return
+      }
+      setInterestSaved(true)
+      setNotice(copy.interestSaved)
+    } catch {
+      setNotice(copy.accountUnavailable)
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (!open) return null
@@ -160,27 +194,38 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
 
         <div className="subscription-section-heading">
           <div><span>{copy.planEyebrow}</span><h3>{copy.choosePlan}</h3></div>
-          <small>{copy.cancelAnytime}</small>
+          <fieldset className="subscription-cadence">
+            <legend className="sr-only">{locale === 'en' ? 'Billing cadence' : '计费周期'}</legend>
+            <button type="button" className={cadence === 'monthly' ? 'is-active' : ''} onClick={() => { setCadence('monthly'); setInterestSaved(false) }}>{copy.monthly}</button>
+            <button type="button" className={cadence === 'annual' ? 'is-active' : ''} onClick={() => { setCadence('annual'); setInterestSaved(false) }}>{copy.annual}<em>{copy.annualSave}</em></button>
+          </fieldset>
         </div>
         <div className="subscription-plans">
           {PRODUCT_PLANS.filter(plan => plan.id !== 'free').map(plan => {
             const selected = selectedPlan === plan.id
             return (
-              <button type="button" key={plan.id} className={`subscription-plan ${selected ? 'is-selected' : ''} ${plan.recommended ? 'is-recommended' : ''}`} onClick={() => requestPlan(plan.id)} aria-pressed={selected}>
+              <button type="button" key={plan.id} className={`subscription-plan ${selected ? 'is-selected' : ''} ${plan.recommended ? 'is-recommended' : ''}`} onClick={() => selectPlan(plan.id)} aria-pressed={selected}>
                 {plan.recommended && <span className="subscription-recommended">{copy.recommended}</span>}
-                <span className="subscription-plan-top"><span>{locale === 'en' ? plan.nameEn : plan.name}</span><strong>{formatPlanPrice(plan, locale)}</strong></span>
+                <span className="subscription-plan-top"><span>{locale === 'en' ? plan.nameEn : plan.name}</span><strong>{formatPlanPrice(plan, locale, cadence)}</strong></span>
+                {cadence === 'annual' && <small className="subscription-plan-annual">{locale === 'en' ? `$${((plan.annualPriceCents || 0) / 100).toFixed(2)} billed yearly` : `年付 ¥${Math.round((plan.annualPriceCents || 0) * 0.071)}，相当于每月少付 20%`}</small>}
                 <span className="subscription-plan-credit"><CreditCard aria-hidden="true" /> {plan.monthlyCredits} {copy.creditsPerMonth}</span>
                 <span className="subscription-plan-features">
                   {(locale === 'en' ? plan.featuresEn : plan.features).map(feature => <span key={feature}><Check aria-hidden="true" />{feature}</span>)}
                 </span>
-                <span className="subscription-plan-action">{copy.selectPlan}<ChevronRight aria-hidden="true" /></span>
+                <span className="subscription-plan-action">{selected ? copy.planSelected : copy.selectPlan}<ChevronRight aria-hidden="true" /></span>
               </button>
             )
           })}
         </div>
 
+        <div className="subscription-commit-bar">
+          <div><span>{locale === 'en' ? 'Your choice' : '你的选择'}</span><strong>{locale === 'en' ? chosenPlan.nameEn : chosenPlan.name} · {formatPlanPrice(chosenPlan, locale, cadence)}</strong><small>{copy.planPriceHint}</small></div>
+          <button type="button" className="subscription-interest-button" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}<ChevronRight aria-hidden="true" /></button>
+        </div>
+        <p className="subscription-privacy-note">{copy.interestPrivacy}</p>
+
         <div className="subscription-footnote">
-          <span>{copy.billingFootnote}</span>
+          <span>{billingConfigured ? copy.cancelAnytime : copy.billingFootnote}</span>
           {!accountUser && <button type="button" onClick={onRequestAccount}>{copy.savePlanState}</button>}
         </div>
       </div>

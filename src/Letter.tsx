@@ -181,7 +181,7 @@ export function Letter({
   autoRead?: boolean;
   locale?: ProductLocale;
   onRequestAccount?: () => void;
-  onConsume?: (units?: number) => Promise<boolean>;
+  onConsume?: (units?: number, idempotencyKey?: string) => Promise<boolean>;
   onLeave?: () => void;
 }) {
   const copy = productCopy[locale];
@@ -560,6 +560,7 @@ export function Letter({
     setSupport(false);
     setZoom(false);
   }
+  const readingAttemptKeys = useRef(new Map<string, string>());
   async function send(retry: false | "visual" | "voice" | "detail" = false) {
     const words = retry ? prev?.story || "" : story.trim();
     if (busy) return;
@@ -571,7 +572,10 @@ export function Letter({
       input.current?.focus();
       return;
     }
-    if (onConsume && !(await onConsume(1))) {
+    const readingFingerprint = `${card.id}:${retry || "first"}:${words}`.slice(0, 140);
+    const idempotencyKey = readingAttemptKeys.current.get(readingFingerprint) || crypto.randomUUID();
+    readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
+    if (onConsume && !(await onConsume(1, idempotencyKey))) {
       setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
       return;
     }

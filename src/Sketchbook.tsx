@@ -317,14 +317,14 @@ export function Sketchbook() {
   useEffect(() => {
     setEntitlement(readProductEntitlement(accountUser?.id || 'guest'));
   }, [accountUser]);
-  async function consumeReadingCredit(units = 1) {
+  async function consumeReadingCredit(units = 1, idempotencyKey: string = crypto.randomUUID()) {
     if (accountUser) {
       try {
         const response = await fetch('/api/account/credits/consume', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ units, idempotencyKey: crypto.randomUUID() }),
+          body: JSON.stringify({ units, idempotencyKey }),
         });
         const body = await response.json().catch(() => ({})) as { entitlement?: ProductEntitlement; error?: string };
         if (response.ok && body.entitlement) {
@@ -349,8 +349,13 @@ export function Sketchbook() {
     let active = true;
     fetch("/api/account/me", { credentials: "same-origin", cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
-      .then(value => {
-        if (active && value?.user) setAccountUser(value.user as AccountUser);
+      .then(async value => {
+        if (!active || !value?.user) return;
+        const user = value.user as AccountUser;
+        setAccountUser(user);
+        const entitlementResponse = await fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+        const entitlementBody = entitlementResponse?.ok ? await entitlementResponse.json().catch(() => null) : null;
+        if (active && entitlementBody?.entitlement) setEntitlement(entitlementBody.entitlement as ProductEntitlement);
       })
       .catch(() => {});
     return () => { active = false; };
@@ -1393,13 +1398,12 @@ export function Sketchbook() {
         </div>
         <div className="header-actions">
           <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }}><Sparkles aria-hidden="true" /><span><b>{uiCopy.membership}</b><small>{entitlement ? `${entitlement.credits} ${locale === 'en' ? 'credits left' : '点可用'}` : uiCopy.trialBannerTitle}</small></span><ArrowRight aria-hidden="true" /></button>
-          <label className="language-switcher">
-            <span className="sr-only">{uiCopy.language}</span>
-            <select value={locale} onChange={event => setLocale(event.target.value as ProductLocale)} aria-label={uiCopy.language}>
-              <option value="zh">中文</option>
-              <option value="en">EN</option>
-            </select>
-          </label>
+          <fieldset className="language-switcher">
+            <legend className="sr-only">{uiCopy.language}</legend>
+            <span className="language-switcher-label" aria-hidden="true">Aa</span>
+            <button type="button" className={locale === "zh" ? "is-active" : ""} aria-pressed={locale === "zh"} onClick={() => setLocale("zh")}>中文</button>
+            <button type="button" className={locale === "en" ? "is-active" : ""} aria-pressed={locale === "en"} onClick={() => setLocale("en")}>EN</button>
+          </fieldset>
           <AccountButton locale={locale} signedIn={accountUser} onClick={() => { setSubscriptionOpen(false); setAccountOpen(true); }} />
         </div>
         <button type="button"

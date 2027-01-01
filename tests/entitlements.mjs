@@ -17,6 +17,7 @@ const { PRODUCT_PLANS, createTrialEntitlement, consumeCredits, isTrialActive, pl
 test('product plan catalog exposes a free tier and a recommended paid tier', () => {
   assert.equal(PRODUCT_PLANS[0].id, 'free')
   assert.equal(PRODUCT_PLANS.some(plan => plan.recommended), true)
+  assert.ok(PRODUCT_PLANS.filter(plan => plan.id !== 'free').every(plan => (plan.annualPriceCents || 0) < (plan.priceCents || 1) * 12))
   assert.ok(planById('missing').monthlyCredits > 0)
 })
 

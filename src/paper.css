@@ -2025,3 +2025,10 @@ header {
   .subscription-interest-button { width: 100%; }
   .subscription-privacy-note { text-align: left; }
 }
+.subscription-conversion-hint { display: grid; gap: 3px; margin: 14px 0 0; padding: 12px 14px; border: 1px solid rgb(195 214 193 / 88%); border-radius: 14px; background: linear-gradient(135deg, #f2f8ed, #fffaf0); color: var(--tugele-forest); }
+.subscription-conversion-hint strong { font-size: 13px; letter-spacing: -.01em; }
+.subscription-conversion-hint span { color: var(--tugele-muted); font-size: 12px; line-height: 1.55; }
+.letter-body[data-response-layer="clarify"] { border-left: 3px solid #c99358; }
+.letter-body[data-response-layer="mixed"] { border-left: 3px solid #79a37e; }
+.letter-body[data-reply-quality="repeated"] .reply-first::before { content: "↻"; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-bottom: 4px; border-radius: 50%; background: #f4e8d8; color: #865a2b; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .subscription-plan, .subscription-interest-button { transition: none !important; } }

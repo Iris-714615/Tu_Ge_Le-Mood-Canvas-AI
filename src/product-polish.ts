@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.434.0", title: "V532 短故事保留原意，减少逐句复述", titleEn: "V532 Preserve short stories and reduce quote-only replies" },
   { version: "2.433.0", title: "V531 读画挂单对账与过期摘要清理", titleEn: "V531 Reconcile stalled readings and clear expired image hashes" },
   { version: "2.432.0", title: "V530 英语读画与双语画面依据", titleEn: "V530 English letters and bilingual visual evidence" },
   { version: "2.431.0", title: "V529 免登录体验纠正前后的回信", titleEn: "V529 Try correcting a sample letter without signing in" },

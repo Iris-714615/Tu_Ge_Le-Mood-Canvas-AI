@@ -1034,12 +1034,15 @@ class V385FollowupSpecificityContracts(TestCase):
         q=request(story='右边这个很小的点才是主角，别被旁边的线带走。',mode='ask')
         self.assertTrue(follow_issues(q,'你提到右边那个小点是主角，它在画面里具体承担了什么样的角色或功能？',{},lambda _:False))
         self.assertIn('点',_choose_followup(q,q.story,{},lambda _:False))
+        self.assertTrue(follow_issues(q,'你是在什么时候决定让它成为焦点的？',{},lambda _:False))
         q.story='右边这个小点才是主角，我想聊聊它的功能。'
         self.assertFalse(follow_issues(q,'这个小点有什么功能？',{},lambda _:False))
 
     def test_rejects_mechanical_focal_praise(self):
         q=request(story='右边这个小点才是主角。')
+        self.assertTrue(focal_issue(q.story,'右边这个小点才是主角，你确定它在画面里最该被看见的位置。'))
         self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边那个小点，你真把主角位置给它了。','next':''}, 'art')))
+        self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边这个小点才是主角，你真把注意力放这儿了。','next':''}, 'art')))
         self.assertTrue(any('机械评价' in issue for issue in reply_angle_issues(q,{}, {'letter':'右边那个小点，你真把主角位置让它占了。','next':''}, 'art')))
 
     def test_followup_keeps_confirmed_object_name_when_story_uses_pronoun(self):

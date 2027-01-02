@@ -4,6 +4,7 @@ import re
 
 from grounding import END_TURN, NO_READING, similar, wants_observation
 from reflection import EN_LOOK, EN_STOP, reflect
+from short_story import edit_story, english_perspective
 
 COLORS = dict(
     zip(
@@ -95,6 +96,25 @@ def event_mismatch(story, text):
     original, draft = words(story), words(text)
     polarity = {"never", "not", "no", "don", "doesn", "didn", "couldn", "won", "wouldn"}
     if original - _CONNECTORS and not (original - _CONNECTORS) & draft:
+        return True
+    if any(
+        word in original and word not in draft
+        for word in (
+            "until",
+            "because",
+            "before",
+            "after",
+            "yet",
+            "still",
+            "already",
+            "without",
+            "almost",
+            "maybe",
+            "might",
+            "now",
+            "different",
+        )
+    ):
         return True
     if (original & polarity) != (draft & polarity):
         return True
@@ -318,7 +338,7 @@ async def english_read(q, basic, focus, change, region, generate, screen):
         q.focus
         or q.previous
         or re.search(
-            r"\b(draw\w*|picture|color|line|shape|dot|mark|sketch|see|change)\b|画|笔迹",
+            r"\b(draw\w*|pictures?|colou?rs?|lines?|shapes?|dots?|marks?|sketch|see|change|blue|purple|red|orange|green|yellow|brown|black|white|gr[ae]y)\b|画|笔迹",
             q.story,
             re.IGNORECASE,
         )
@@ -438,6 +458,32 @@ async def english_read(q, basic, focus, change, region, generate, screen):
         detail = event_anchor(q.story.strip())
         if detail and accurate(detail, draft=False) and not screen({"letter": detail}):
             voice = {"letter": detail, "next": "", "fallbackReply": True}
+    if (
+        not voice
+        and not (
+            q.correction
+            or q.previous
+            or q.personalMeaning
+            or q.focus
+            or q.corrections
+            or q.feedback
+            or q.explorationId
+        )
+        and not any(t.answer.strip() for t in q.earlier)
+        and len(q.story) <= 140
+    ):
+        note = await edit_story(
+            q.story,
+            "en",
+            generate,
+            lambda text: accurate(text) and not screen({"letter": text}),
+        )
+        if note:
+            voice = {"letter": note, "next": "", "sourceEdited": True}
+        else:
+            note = english_perspective(q.story.strip(), seen)
+            if note and accurate(note, draft=False) and not screen({"letter": note}):
+                voice = {"letter": note, "next": "", "fallbackReply": True}
     if not voice:
         return {**view, "letter": "", "clarify": True, "effectiveMode": "listen"}
     return {

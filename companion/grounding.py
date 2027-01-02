@@ -2,6 +2,7 @@
 import json,re
 from difflib import SequenceMatcher
 from evidence import unsupported_colors
+from short_story import edit_story, zh_perspective, zh_supported
 from reflection import EN_LISTEN, EN_STOP, WISH, NUANCE, reflect, repeated_question, wish_error
 
 
@@ -729,7 +730,8 @@ def focal_issue(story,letter):
     if details and not any(x in letter for x in details):return '正文先回应作者点名的画面主角'
     if not re.search(r'才是|主角|重点|中心|(?:只|最)(?:想画|想留|想讲)|先.{0,5}(?:看它|看这|看小点)|把.{0,10}放在第一位',letter):return '回应作者自己说它是主角，不能替换成抢眼或自己的观察'
     if re.search(r'最抢眼|最抓人|最显眼|最醒目|一眼就停住|最吸引人',letter) and not re.search(r'抢眼|抓人|显眼|醒目|吸引',story):return '作者指定的主角不一定最醒目'
-    if re.search(r'你真把.{0,12}(?:主角|重点|中心).{0,8}(?:给|定|放)',letter):return '直接沿用作者点名的主角，不追加机械评价'
+    if re.search(r'最(?:该|应该|值得)被(?:看见|看重|注意)|最(?:佳|合适|重要)的?位置|你(?:确定|认定).{0,14}位置',letter) and not re.search(r'位置|最该|最应该|最值得',story):return '作者指定主角不代表作者判断了最佳位置'
+    if re.search(r'你(?:真|果然|确实)把.{0,12}(?:主角|重点|中心|注意力|目光).{0,8}(?:给|定|放|留|移|集中)',letter):return '直接沿用作者点名的主角，不追加机械评价'
     if re.search(r'(?:主角|重点|中心)(?:位置|地位).{0,10}(?:让|被).{0,10}(?:占|给|放)',letter):return '直接沿用作者点名的主角，不追加机械评价'
     return ''
 
@@ -2045,7 +2047,7 @@ def follow_issues(q,text,view,screen):
         if crossing:return [crossing]
         if author_focus(q.story) and re.search(r'角色|功能|承担|扮演|设计意图|构图意图',text) and not re.search(r'角色|功能|承担|扮演|意图',q.story):
             return ['用日常的话问作者想让你留意什么，不要求他分析作品的功能']
-        if author_focus(q.story) and re.search(r'(?:衬托|陪衬|对比出来|映衬|与周围空间互动)|怎么决定(?:用|选)|(?:基于|根据).{0,12}(?:什么|哪一|哪些).{0,12}(?:判断|决定|选择)',text) and not re.search(r'衬托|陪衬|映衬|对比|决定|基于|根据',q.story):
+        if author_focus(q.story) and re.search(r'(?:衬托|陪衬|对比出来|映衬|与周围空间互动)|(?:怎么|何时|什么时候|哪一刻).{0,6}决定|(?:基于|根据).{0,12}(?:什么|哪一|哪些).{0,12}(?:判断|决定|选择)',text) and not re.search(r'衬托|陪衬|映衬|对比|决定|基于|根据',q.story):
             return ['提问聚焦作者点名的主角，不预设其他元素的用意']
         if re.search(r'还记得.{0,12}那一刻|有没有特别|多久没这么|做了什么.{0,12}(?:放松|轻松|自在)|时.{0,12}有没有|你提到的.{0,16}(?:颜色|笔迹|折线|留白)',text) and not re.search(r'记得|那个时候|当时',q.story):return ['不要预设作者记得某个时刻，也不要把像素观察冒充作者原话']
         if text.count('？')+text.count('?')!=1 or not text.endswith(('？','?')) or text[:-1].rstrip().endswith('吗'):return ['只问一个开放问题']
@@ -2727,6 +2729,49 @@ async def compose_conversation(q,view,generate,screen,modes):
         text=next((t for t in choices if not follow_issues(q,t,view,screen)),'')
     if not text:return {**first,'next':'','followupFallback':True,'followupUnavailable':True}
     return {**first,'next':text,'followupFallback':True}
+
+
+def plain_first_story(q):
+    return bool(
+        re.fullmatch(r'[一-龥]{4,34}[，,][一-龥]{4,34}[。！]?', q.story)
+        and not (q.correction or q.focus or q.previous or q.personalMeaning or corrections(q)
+                 or any(t.answer.strip() for t in q.earlier) or q.feedback or q.explorationId
+                 or explicit_emotion_terms(q.story) or WISH.search(q.story) or NUANCE.search(q.story))
+    )
+
+
+def unsupported_named_scene(q, view, voice):
+    """A place named by the artist does not supply evidence for its surroundings."""
+    if not voice or any(voice.get(k) for k in ('fallbackReply','quiet','paused','confirmation','contextualAcknowledgment','correctionAcknowledgment')):
+        return False
+    if not plain_first_story(q) or not re.search('是|代表|名叫|画的', re.split('[，,]', q.story)[0]):
+        return False
+    text = voice.get('letter', '')
+    # Only independently measured phrases can be omitted from the vocabulary
+    # check. The vision model's own description is not independent evidence.
+    for fact in view.get('pixelFacts','').split('，'):
+        if fact:
+            text = text.replace(fact, '')
+    return not zh_supported(q.story, text)
+
+
+async def refine_plain_recap(q, view, voice, generate, screen):
+    """One bounded second look only for generic two-clause quotation fallbacks."""
+    if not voice or not voice.get('fallbackReply') or not voice.get('letter','').startswith(('你说起「','「')):
+        return voice
+    if not quoted_recap(q.story,voice['letter']) or not plain_first_story(q):
+        return voice
+    def supported(text):
+        return not (screen({'letter':text}) or quoted_recap(q.story,text) or unsupported_quote(q,text)
+            or hard_grounding_fault(q,{'letter':text}) or reply_integrity(q.story,text)
+            or unsupported_emotion_claim(q.story,text) or unsupported_reason_issue(q.story,text)
+            or relation_issue(q.story,text) or other_reaction_issue(q.story,text) or invented_detail(q.story,text)
+            or any(similar(text,old) for old in [*q.avoid,*(t.reply for t in q.earlier)] if old))
+    letter=await edit_story(q.story,'zh',generate,supported)
+    if letter:return {**voice,'letter':letter,'replyFocus':[],'fallbackReply':False,'sourceEdited':True}
+    literal=zh_perspective(q.story,view.get('pixelFacts',''))
+    if not literal or not supported(literal):return voice
+    return {**voice,'letter':literal,'replyFocus':[],'sourceEdited':False}
 
 
 def quoted_recap(story,text):

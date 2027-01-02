@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.433.0",
+  "version": "2.434.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -40,6 +40,7 @@
     "media:owner": "node media/owner-setup.mjs",
     "quality:report": "python companion/quality_report.py companion/fixtures/quality-smoke.jsonl",
     "quality:grounding": "python companion/grounding_benchmark.py",
+    "quality:stories": "python companion/story_replay.py",
     "quality:nuance": "python companion/nuance_replay.py",
     "quality:dialogue": "python companion/dialogue_quality_gate.py",
     "runtime:check": "python companion/runtime_check.py",

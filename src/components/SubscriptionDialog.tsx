@@ -240,6 +240,27 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     }
   }
 
+  async function updateSubscription(action: 'cancel' | 'resume') {
+    if (!accountUser || !billingSubscription) return
+    setBusy(true)
+    try {
+      const response = await fetch(`/api/account/subscription/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const body = await response.json().catch(() => ({})) as { subscription?: { status: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean }; error?: string }
+      if (!response.ok || !body.subscription) {
+        setNotice(locale === 'en' ? 'Subscription management is temporarily unavailable.' : '订阅管理暂时不可用，请稍后再试。')
+        return
+      }
+      setBillingSubscription(body.subscription)
+      setNotice(action === 'cancel'
+        ? (locale === 'en' ? 'Your membership will remain active until the current period ends.' : '当前周期结束前会员权益仍然有效。')
+        : (locale === 'en' ? 'Your renewal has been restored.' : '续订已恢复。'))
+    } catch {
+      setNotice(locale === 'en' ? 'Subscription management is temporarily unavailable.' : '订阅管理暂时不可用，请稍后再试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function saveInterest() {
     if (selectedPlan === 'free') {
       await startTrial()
@@ -303,6 +324,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         {billingSubscription && <aside className={`subscription-cycle-card subscription-cycle-${billingSubscription.status}`} role="status">
           <div><span>{locale === 'en' ? 'Subscription status' : '订阅状态'}</span><strong>{locale === 'en' ? ({ active: 'Active', canceling: 'Ends at period end', past_due: 'Payment needs attention', canceled: 'Canceled', expired: 'Expired', trialing: 'Trial' } as Record<string, string>)[billingSubscription.status] ?? billingSubscription.status : ({ active: '生效中', canceling: '周期结束后停止', past_due: '扣款需要处理', canceled: '已取消', expired: '已到期', trialing: '试用中' } as Record<string, string>)[billingSubscription.status] ?? billingSubscription.status}</strong></div>
           <small>{billingSubscription.currentPeriodEnd ? (locale === 'en' ? `Current period ends ${new Date(billingSubscription.currentPeriodEnd).toLocaleDateString('en-US')}` : `当前周期至 ${new Date(billingSubscription.currentPeriodEnd).toLocaleDateString('zh-CN')}`) : (locale === 'en' ? 'Cycle information will appear after payment confirmation.' : '支付确认后会显示账期信息。')}</small>
+          {billingSubscription.status !== 'canceled' && billingSubscription.status !== 'expired' && <button type="button" className="subscription-cycle-action" onClick={() => void updateSubscription(billingSubscription.cancelAtPeriodEnd ? 'resume' : 'cancel')} disabled={busy}>{billingSubscription.cancelAtPeriodEnd ? (locale === 'en' ? 'Keep renewing' : '恢复续订') : (locale === 'en' ? 'Cancel at period end' : '周期结束后取消')}</button>}
         </aside>}
 
         {!entitlement && (

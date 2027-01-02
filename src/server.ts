@@ -551,6 +551,39 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, order.id, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
     return json({ accepted: true, replayed: false, eventId: event.eventId, orderId: order.id, state: transition.record.state, applied: transition.applied, reason: transition.reason ?? null })
   }
+  if ((path === '/api/account/subscription/cancel' || path === '/api/account/subscription/resume') && request.method === 'POST') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user || !env.COMMERCE_DB) return json({ error: 'sign_in_required' }, 401)
+    const current = await readBillingSubscription(env.COMMERCE_DB, user.id)
+    if (!current) return json({ error: 'subscription_not_found' }, 404)
+    if (current.provider !== 'stripe') return json({ error: 'subscription_provider_unavailable' }, 503)
+    const cancelAtPeriodEnd = path.endsWith('/cancel')
+    const adapter = resolvePaymentProvider(current.provider, env as unknown as Record<string, unknown>)
+    if (!adapter.setSubscriptionCancelAtPeriodEnd) return json({ error: 'subscription_management_unavailable' }, 503)
+    const mutation = await adapter.setSubscriptionCancelAtPeriodEnd(current.providerSubscriptionId, cancelAtPeriodEnd)
+    if (mutation.state !== 'updated' || mutation.cancelAtPeriodEnd === null) return json({ error: 'subscription_provider_update_failed', providerErrorCode: mutation.errorCode ?? null }, 503)
+    try {
+      const subscription = await upsertBillingSubscription(env.COMMERCE_DB, {
+        provider: current.provider,
+        providerSubscriptionId: current.providerSubscriptionId,
+        providerCustomerId: current.providerCustomerId,
+        accountId: current.accountId,
+        orderId: current.orderId,
+        planId: current.planId,
+        cadence: current.cadence,
+        status: normalizeSubscriptionStatus(mutation.status ?? current.status, mutation.cancelAtPeriodEnd, mutation.currentPeriodEnd ?? current.currentPeriodEnd),
+        currentPeriodStart: mutation.currentPeriodStart ?? current.currentPeriodStart,
+        currentPeriodEnd: mutation.currentPeriodEnd ?? current.currentPeriodEnd,
+        cancelAtPeriodEnd: mutation.cancelAtPeriodEnd,
+        canceledAt: current.canceledAt,
+        defaultPaymentMethodStatus: current.defaultPaymentMethodStatus,
+        lastInvoiceId: current.lastInvoiceId,
+      })
+      return json({ updated: true, subscription })
+    } catch {
+      return json({ error: 'subscription_state_sync_pending' }, 503)
+    }
+  }
   if (path === '/api/account/overview' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
     let entitlement = null

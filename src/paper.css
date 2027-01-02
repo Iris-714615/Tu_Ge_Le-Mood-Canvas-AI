@@ -1870,6 +1870,9 @@ header {
 .subscription-cycle-card span { color: var(--tugele-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .subscription-cycle-card strong { color: var(--tugele-forest); font-size: 14px; }
 .subscription-cycle-card small { color: var(--tugele-muted); font-size: 11px; line-height: 1.45; }
+.subscription-cycle-action { flex: none; padding: 7px 10px; border: 1px solid #cad9c8; border-radius: 10px; background: #fffefa; color: var(--tugele-forest); font-size: 11px; font-weight: 800; }
+.subscription-cycle-action:hover { border-color: var(--tugele-forest-soft); background: #f3f8ef; }
+.subscription-cycle-action:disabled { opacity: .55; cursor: wait; }
 .subscription-cycle-canceling { border-color: #e6c988; background: linear-gradient(135deg, #fff7df, #fffdf7); }
 .subscription-cycle-past_due { border-color: #e7b5a5; background: linear-gradient(135deg, #fff1eb, #fffdf8); }
 .subscription-trial-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 17px; border: 1px solid #e6c988; border-radius: 17px; background: linear-gradient(90deg, #fff7df, #fffdf7); }

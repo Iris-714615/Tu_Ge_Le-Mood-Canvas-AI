@@ -24,6 +24,16 @@ export type ProviderCheckoutFailureCode =
   | 'provider_response_invalid'
   | 'provider_timeout'
 
+export type ProviderSubscriptionMutation = {
+  state: 'updated' | 'unavailable'
+  subscriptionId: string | null
+  status: string | null
+  cancelAtPeriodEnd: boolean | null
+  currentPeriodStart?: number | null
+  currentPeriodEnd?: number | null
+  errorCode?: ProviderCheckoutFailureCode
+}
+
 export type ProviderCheckoutSession = {
   provider: PaymentProviderName
   providerSessionId: string | null
@@ -36,6 +46,7 @@ export type ProviderCheckoutSession = {
 export interface PaymentProviderAdapter {
   readonly name: PaymentProviderName
   createCheckoutSession(input: ProviderCheckoutInput): Promise<ProviderCheckoutSession>
+  setSubscriptionCancelAtPeriodEnd?(subscriptionId: string, cancelAtPeriodEnd: boolean): Promise<ProviderSubscriptionMutation>
 }
 
 export class PendingPaymentProvider implements PaymentProviderAdapter {
@@ -43,6 +54,10 @@ export class PendingPaymentProvider implements PaymentProviderAdapter {
 
   async createCheckoutSession(): Promise<ProviderCheckoutSession> {
     return { provider: this.name, providerSessionId: null, checkoutUrl: null, state: 'unavailable', errorCode: 'provider_not_selected' }
+  }
+
+  async setSubscriptionCancelAtPeriodEnd(): Promise<ProviderSubscriptionMutation> {
+    return { state: 'unavailable', subscriptionId: null, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_not_selected' }
   }
 }
 
@@ -66,6 +81,10 @@ export class UnavailablePaymentProvider implements PaymentProviderAdapter {
       errorCode: 'provider_adapter_unavailable',
     }
   }
+
+  async setSubscriptionCancelAtPeriodEnd(): Promise<ProviderSubscriptionMutation> {
+    return { state: 'unavailable', subscriptionId: null, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_adapter_unavailable' }
+  }
 }
 
 type FetchLike = typeof fetch
@@ -84,6 +103,7 @@ type StripeCheckoutResponse = {
 
 const STRIPE_API_BASE_URL = 'https://api.stripe.com/v1'
 const STRIPE_SESSION_ID_RE = /^cs_[A-Za-z0-9_]+$/
+const STRIPE_SUBSCRIPTION_ID_RE = /^sub_[A-Za-z0-9_]+$/
 const MAX_STRIPE_RESPONSE_BYTES = 256_000
 const DEFAULT_STRIPE_TIMEOUT_MS = 8_000
 
@@ -200,6 +220,34 @@ export class StripePaymentProvider implements PaymentProviderAdapter {
     } catch (error) {
       const errorName = error instanceof Error ? error.name : typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : ''
       return unavailableStripeSession(errorName === 'AbortError' ? 'provider_timeout' : 'provider_request_failed')
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  async setSubscriptionCancelAtPeriodEnd(subscriptionId: string, cancelAtPeriodEnd: boolean): Promise<ProviderSubscriptionMutation> {
+    if (!this.secretKey || !STRIPE_SUBSCRIPTION_ID_RE.test(subscriptionId)) return { state: 'unavailable', subscriptionId: null, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_request_invalid' }
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+    try {
+      const body = new URLSearchParams({ cancel_at_period_end: cancelAtPeriodEnd ? 'true' : 'false' })
+      const response = await this.fetchImpl(`${this.apiBaseUrl}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': `tugele-subscription-${subscriptionId}-${cancelAtPeriodEnd ? 'cancel' : 'resume'}` },
+        body,
+        signal: controller.signal,
+      })
+      if (!response.ok) return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_request_failed' }
+      const text = await response.text()
+      if (text.length > MAX_STRIPE_RESPONSE_BYTES) return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_response_invalid' }
+      let payload: Record<string, unknown>
+      try { payload = JSON.parse(text) as Record<string, unknown> } catch { return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_response_invalid' } }
+      if (payload.id !== subscriptionId || typeof payload.cancel_at_period_end !== 'boolean') return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_response_invalid' }
+      const epoch = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value * 1000 : null
+      return { state: 'updated', subscriptionId, status: typeof payload.status === 'string' ? payload.status : null, cancelAtPeriodEnd: payload.cancel_at_period_end, currentPeriodStart: epoch(payload.current_period_start), currentPeriodEnd: epoch(payload.current_period_end) }
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : ''
+      return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: errorName === 'AbortError' ? 'provider_timeout' : 'provider_request_failed' }
     } finally {
       clearTimeout(timeout)
     }

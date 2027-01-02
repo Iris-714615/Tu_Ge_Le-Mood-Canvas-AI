@@ -82,13 +82,14 @@ export function createCheckoutOrderIntent(input: {
 
 export function mapCheckoutOrderRow(row: CheckoutOrderRow | null): CheckoutOrderIntent | null {
   if (!row) return null
+  if (row.currency !== 'CNY') throw new Error('unsupported_order_currency')
   return {
     id: row.id,
     accountId: row.account_id,
     planId: row.plan_id,
     cadence: row.cadence,
     amountCents: Number(row.amount_cents),
-    currency: row.currency === 'CNY' ? 'CNY' : 'CNY',
+    currency: row.currency,
     state: row.state,
     provider: row.provider,
     providerRef: row.provider_ref ?? null,

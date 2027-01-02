@@ -26,5 +26,9 @@ test('checkout order next actions preserve payment boundary', () => {
 
 test('checkout order rows map without leaking provider identity assumptions', () => {
   const order = mapCheckoutOrderRow({ id: 'ord_1', account_id: 'u1', plan_id: 'deep', cadence: 'annual', amount_cents: 39900, currency: 'CNY', state: 'pending', provider: 'pending', provider_ref: null, idempotency_key: 'k', created_at: 1, updated_at: 2 })
-  assert.deepEqual(order, { id: 'ord_1', accountId: 'u1', planId: 'deep', cadence: 'annual', amountCents: 39900, currency: 'CNY', state: 'pending', provider: 'pending', providerRef: null, idempotencyKey: 'k', createdAt: 1, updatedAt: 2 })
+  assert.deepEqual(order, { id: 'ord_1', accountId: 'u1', planId: 'deep', cadence: 'annual', amountCents: 39900, currency: 'CNY', state: 'pending', provider: 'pending', providerRef: null, providerSessionId: null, checkoutUrl: null, checkoutUrlExpiresAt: null, providerErrorCode: null, sessionCreatedAt: null, idempotencyKey: 'k', createdAt: 1, updatedAt: 2 })
+})
+
+test('checkout mapping never relabels an order in another currency as CNY', () => {
+  assert.throws(() => mapCheckoutOrderRow({ currency: 'USD' }), /unsupported_order_currency/)
 })

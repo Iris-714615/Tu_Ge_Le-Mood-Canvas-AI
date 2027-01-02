@@ -48,7 +48,7 @@
     "quality:major-iterations": "node --test tests/major-iteration-ledger.mjs",
     "quality:replay": "python companion/replay_benchmark.py --mode offline --strict",
     "quality:replay:live": "python companion/replay_benchmark.py --mode live --strict --include-text",
-    "test:billing": "node tests/billing-v502.mjs && node tests/payment-state.mjs && node tests/billing-v503.mjs && node tests/billing-v504.mjs && node tests/billing-v505.mjs && node tests/billing-v506.mjs && node tests/billing-v507.mjs && node tests/billing-v508.mjs && node tests/billing-v509.mjs && node tests/billing-v510.mjs && node tests/billing-v511.mjs"
+    "test:billing": "node --test tests/billing-domain.mjs tests/billing-v*.mjs tests/payment-state.mjs tests/checkout.mjs tests/order-intent.mjs tests/checkout-recovery.mjs tests/credits-guidance.mjs tests/pending-checkout.mjs tests/subscription-catalog.mjs tests/idempotency.mjs tests/trial-conversion.mjs tests/trial-migration.mjs tests/account-devices.mjs tests/account-snapshot.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

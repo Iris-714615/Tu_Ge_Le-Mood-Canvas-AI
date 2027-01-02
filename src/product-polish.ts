@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.400.0", title: "V498 立体商业化表面：额度、语言与身份入口统一分层" },
   { version: "2.399.0", title: "Premium account surfaces with usage-first pricing, language menu and split identity flow" },
   { version: "2.398.0", title: "三档亲民定价、额度状态卡与中英账户入口重构" },
   { version: "2.397.0", title: "管理员质量汇总只暴露比例和样本量，原始内容不出接口" },

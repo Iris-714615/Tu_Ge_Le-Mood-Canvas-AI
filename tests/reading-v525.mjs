@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { database, loadBilling } from './billing-sqlite.mjs'
 
 const { acceptedReading, readingCharge } = await loadBilling('reading-session')
-const { readingPreview } = await loadBilling('reading-preview')
+const { readingPreview, maintainReadings } = await loadBilling('reading-preview')
 const { registerAccount } = await loadBilling('../account-auth')
 const { migrateArtworks, listArtworks, readArtworkImage } = await loadBilling('../account-artworks')
 const { recordRating, readRatingStats } = await loadBilling('../reply-rating')
@@ -190,4 +190,40 @@ test('feedback exports counts only, accepts older records and allows changing a 
     assert.deepEqual(stats.returnIntent,{yes:0,no:1})
     assert.doesNotMatch(raw,/secret|private/)
   } finally {if(original) Object.defineProperty(globalThis,'localStorage',original);else delete globalThis.localStorage}
+})
+
+test('maintenance recovers stale reservations without a new request and preserves completed charge keys',async () => {
+  const {db,env,send,balance}=await setup()
+  const stale=body(), complete=body()
+  assert.equal((await send(stale)).status,200)
+  assert.equal((await send(complete)).status,200)
+  const now=Date.now()
+  db.db.prepare("UPDATE app_reading_attempts SET state='pending' WHERE attempt_id=?").run(stale.id)
+  await maintainReadings(env,now+3700000)
+  assert.equal(balance(),0)
+  env.READING_MAINTENANCE='enabled'
+  env.READING_PREVIEW='disabled'
+  await maintainReadings(env,now+120000)
+  assert.equal(balance(),0)
+  await Promise.all([maintainReadings(env,now+3700000),maintainReadings(env,now+3700000)])
+  assert.equal(balance(),1)
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM app_credit_events WHERE kind='release'").get().n,1)
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM app_reading_attempts WHERE image_key=''").get().n,2)
+  env.READING_PREVIEW='enabled'
+  assert.equal((await send(complete)).status,409)
+  assert.equal((await send(body({story:'later',parent:complete.id}))).status,409)
+  assert.equal(balance(),1)
+})
+
+test('English preview forwards only an allowed locale and returns the credit for mismatched output',async () => {
+  const {env,send,balance}=await setup()
+  assert.equal((await send(body({locale:'fr'}))).status,400)
+  assert.equal((await send(body({locale:'en'}))).status,503)
+  assert.equal(balance(),2)
+  env.READING_ENGINE.fetch=async request=>{
+    assert.deepEqual(await request.json(),{image,story:'',mode:'listen',locale:'en'})
+    return Response.json({seen:'Blue marks',letter:'I see a blue line.'})
+  }
+  assert.equal((await send(body({locale:'en',other:'private'}))).status,200)
+  assert.equal(balance(),1)
 })

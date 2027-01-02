@@ -160,6 +160,18 @@ def radial_group(x,y):
     return '实心圆，圆的四周有向外放射的短线'
 
 
+def separated_marks(xs,ys):
+    # A median can land on blank paper between two distant clusters. Require
+    # substantial ink on both sides with a real gap across the middle third.
+    for values, size, labels in ((xs,720,'左右两侧'),(ys,480,'上下两侧')):
+        if len(values)<64:continue
+        lower=values < size/3
+        upper=values >= 2*size/3
+        if min(lower.mean(),upper.mean())>=.21 and (~(lower|upper)).mean()<.005:
+            return labels
+    return ''
+
+
 def visual_facts(q):
     """Low-level color locations, independent of semantic recognition."""
     img=rgb(q.image)
@@ -174,10 +186,11 @@ def visual_facts(q):
         if num<32 or len(facts)>=3:continue
         X=xs[groups==idx];Y=ys[groups==idx]
         shape=radial_group(X,Y) or compact_mark(X,Y)
-        if num<max(70,len(xs)*.045) and shape!='圆点':continue
+        if num<max(70,len(xs)*.045) and shape!='圆点' and num<len(xs)*.8:continue
         x,y=np.median(X)/720,np.median(Y)/480
         spread=((np.quantile(X,.97)-np.quantile(X,.03))/720,(np.quantile(Y,.97)-np.quantile(Y,.03))/480)
         loc='画面多处' if spread[0]>.59 and spread[1]>.49 else position(x,y)
+        loc=separated_marks(X,Y) or loc
         facts.append(loc+'有'+NAMES[idx]+'色'+shape)
     basic='，'.join(facts[:2])
     focus=''
@@ -246,6 +259,7 @@ def composition_fact(q):
         return f'{colors[0][0]}笔迹占比较大，{colors[1][0]}笔迹占比较小。'
     # Only report open space when the bulk of the pigments occupy a small area.
     bounds=np.quantile(xs,[.05,.95])/720,np.quantile(ys,[.05,.95])/480
+    if separated_marks(xs,ys):return ''
     if np.ptp(bounds[0])*np.ptp(bounds[1])<.18 and mask.mean()<.06:
         return '主要笔迹集中在'+position(float(np.median(xs)/720),float(np.median(ys)/480))+'，周围有较多留白。'
     return ''

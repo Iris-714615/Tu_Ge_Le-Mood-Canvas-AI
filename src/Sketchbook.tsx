@@ -156,87 +156,39 @@ function copy(c: HTMLCanvasElement) {
 function validDraftImage(value: unknown): value is string {
   return typeof value === "string" && /^data:image\/(?:webp|png|jpeg);base64,/i.test(value) && value.length <= draftImageLimit;
 }
-function Friend() {
-  return (
-    <svg
-      className="friend"
-      viewBox="0 0 400 223"
-      fill="none"
-      stroke="#1c3931"
-      strokeWidth="4.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <ellipse
-        cx="175"
-        cy="198"
-        rx="126"
-        ry="10"
-        fill="#e1dfca"
-        stroke="none"
-      />
-      <path
-        d="M112 169 Q114 203 84 193 M191 166 Q184 199 212 193"
-        strokeWidth="8"
-      />
-      <path
-        d="M70 157 C14 139 39 77 82 88 C62 33 126 15 151 56 C176 -1 245 40 222 85 C283 72 281 147 235 151 C252 202 174 198 158 166 C128 202 67 190 70 157Z"
-        fill="#86cba1"
-      />
-      <path d="M136 90l-1 9m48-13-1 9" strokeWidth="9" />
-      <path d="M149 107q16 18 25-3" />
-      <path stroke="#fa8b64" strokeWidth="8" d="M113 110l10-2m76-5 10-1" />
-      <path d="M87 130q-50 31-73-2m4-10-4 10 12 1" />
-      <g transform="rotate(32 276 114)">
-        <rect x="259" y="26" width="37" height="137" rx="5" fill="#ffc444" />
-        <path fill="#fb8760" d="M259 49V28q0-13 12-13h13q12 0 12 13v21z" />
-        <path fill="#ffedc9" d="M259 161l18 40 19-40z" />
-        <path d="M270 186h14l-7 15z" fill="#19392f" />
-        <path d="M277 61v87" />
-      </g>
-      <path
-        fill="#86cba1"
-        d="M206 137q18 17 46-6c21-14 36 16 9 32q-36 22-62-3"
-      />
-      <path
-        d="M232 188c85 33 82-40 116-25s-2 45-11 27q-9-17 45-30"
-        stroke="#ed7952"
-      />
-      <path fill="#ffca45" d="M340 50l7 25 23 6-21 10-3 24-11-21-23-5 21-12z" />
-      <path d="M67 46l-12-15m-6 33-21-5m209-33 6-13" />
-    </svg>
-  );
-}
 const readingExamplesZh = [
-  { label: "有点轻松", story: "下班路上，我终于能慢慢走了。", reply: "蓝线绕了个弯，右上角亮着一个黄点。你说“终于”，我才知道，今天能慢慢走让你有点轻松。" },
-  { label: "有点舍不得", story: "今天是最后一次走这条下班路。", reply: "看着这条蓝线，我又读了一遍你写的“最后一次”。想到要和这条路告别，确实有点舍不得。" },
+  { label: "松了口气", story: "蓝线是回家的路。今天不用赶车，我松了口气。", reply: "我看到了蓝线的转弯。听你说才知道，今天这条路可以慢慢走了。" },
+  { label: "有点舍不得", story: "蓝线是回家的路。明天搬家，我有点舍不得。", reply: "明天就要搬家了。你舍不得的这条路，连拐弯的地方都画下来了。" },
 ];
 const readingExamplesEn = [
-  { label: "Relieved", story: "I could finally walk home slowly after work.", reply: "A blue line curves under a yellow dot. “Finally” sounds like a sigh of relief." },
-  { label: "Bittersweet", story: "It was my last walk home along this route.", reply: "“Last walk” made me look at that bend again. A bittersweet goodbye to this route." },
+  { label: "Relieved", story: "The blue line is my way home. I’m relieved I don’t have to rush for the bus today.", reply: "I noticed the bend in the blue line. Now I know you can take your time on that stretch today." },
+  { label: "Bittersweet", story: "The blue line is my way home. I’m moving tomorrow. I’ll miss this route.", reply: "Tomorrow you move. Looking back at the route you’ll miss, I notice you even drew the bend in the road." },
 ];
-function FirstJourney({ onStart, locale, stage = "welcome" }: { onStart: () => void; locale: ProductLocale; stage?: OnboardingStage }) {
+function FirstJourney({ onStart, locale, canRead, stage = "welcome" }: { canRead: boolean; onStart: () => void; locale: ProductLocale; stage?: OnboardingStage }) {
   const [selected, setSelected] = useState(0);
   const en = locale === "en";
   const examples = en ? readingExamplesEn : readingExamplesZh;
   const example = examples[selected];
+  const [corrected, setCorrected] = useState(false);
   return (
     <section className="journey-demo" aria-labelledby="journey-title" data-onboarding-stage={stage}>
       <div className="journey-preview">
         <svg viewBox="0 0 144 96" role="img" aria-label={en ? "A curved blue line and a yellow dot" : "一条弯弯的蓝线和一个黄点"}>
+          {corrected && <circle cx="111" cy="24" r="17" fill="#fff3c9" stroke="#c88413" strokeWidth="2" strokeDasharray="4 3" />}
           <circle fill="#ffc247" cx="111" cy="24" r="10" />
-          <path d="M11 70C34 67 49 40 70 56S104 83 131 63" fill="none" stroke="#5489cd" strokeWidth="6" strokeLinecap="round" />
+          <path d="M11 70C34 67 49 40 70 56S104 83 131 63" fill="none" stroke="#5489cd" opacity={corrected ? 0.45 : 1} strokeWidth="6" strokeLinecap="round" />
         </svg>
         <div><small>{en ? "Free example" : "示例 · 不消耗次数"}</small><strong id="journey-title">{en ? "Same drawing, two stories" : "同一幅画，两种心情"}</strong></div>
       </div>
       <fieldset className="demo-options" aria-label={en ? "Switch example feeling" : "切换示例心情"}>
-        {examples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
+        {examples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => { setSelected(i); setCorrected(false); }}>{item.label}</button>)}
       </fieldset>
       <div aria-live="polite" aria-atomic="true" className="journey-letter">
-        <p>{example.story}</p>
-        <p className="demo-letter"><span className="sample-letter-label">{en ? "Sample letter" : "示例回信"}</span>{example.reply}</p>
+        <p>{corrected ? (en ? "Actually, the yellow dot is my porch light. That’s the part I’ll miss." : "其实我舍不得的是那盏门灯。它就是右上角的黄点。") : example.story}</p>
+        <p className="demo-letter"><span className="sample-letter-label">{en ? "Sample letter" : "示例回信"}</span>{corrected ? (en ? "It’s the porch light you’ll miss. I’ll look at that little yellow dot again, up above the bend." : "原来你舍不得的是门灯。再看这幅画，我的目光也从那道弯移到了右上角的黄点。") : example.reply}</p>
       </div>
+      {selected === 1 && <button type="button" className="sample-correct" aria-pressed={corrected} onClick={() => setCorrected(!corrected)}>{corrected ? (en ? "Back to the first reply" : "对照原来的回信") : (en ? "Try a correction · It’s the light I’ll miss" : "试着纠正它 · 我舍不得的是那盏灯")}</button>}
+      {!canRead && <p className="sample-availability">{en ? "This is an example. Draw and save a note here without signing in. Live AI letters need the local app." : "这是示例。网页版免登录画画、写手记，实时 AI 回信需使用本机版。"}</p>}
       <button type="button" className="journey-start journey-start-main" onClick={onStart}>{stage === "reflection" ? (en ? "Keep drawing" : "继续画") : (en ? "Make one mark" : "现在画一笔")} <ArrowRight /></button>
     </section>
   );
@@ -957,7 +909,7 @@ export function Sketchbook() {
       ]);
       const base = seed.getContext("2d")!.getImageData(0, 0, width, height);
       const initial = firstImage?.getContext("2d")?.getImageData(0, 0, width, height);
-      const observation = firstImage ? await inspect(firstImage) : null;
+      const observation = firstImage ? await inspect(firstImage, locale) : null;
       if (!ref.current) return;
       tone.current = observation?.tone ?? "";
       first.current = firstImage;
@@ -1054,7 +1006,7 @@ export function Sketchbook() {
     booting.current = true;
     setCanRead(localPage());
     const variant = new URLSearchParams(location.search).get("variant");
-    setSingle(variant === "single" || (localPage() && variant !== "double"));
+    setSingle(variant !== "double");
     start(0);
     try {
       const raw = localStorage.getItem(draftKey);
@@ -1213,11 +1165,11 @@ export function Sketchbook() {
             40
           )
             changed++;
-        if (changed < 25) return M("还没看到新的笔迹，换个位置再画一笔吧。");
+        if (changed < 25) return M(locale === "en" ? "Add a new mark before you finish." : "还没看到新的笔迹，换个位置再画一笔吧。");
       }
-      const obs = await inspect(c);
+      const obs = await inspect(c, locale);
       setFocused(false);
-      if (!obs) return M("画面太浅了，试试深一点的颜色。");
+      if (!obs) return M(locale === "en" ? "I can’t see the marks clearly. Try a darker color." : "画面太浅了，试试深一点的颜色。");
       window.scrollTo(0, 0);
       if (!step) {
         tone.current = obs.tone;
@@ -1228,7 +1180,7 @@ export function Sketchbook() {
             mood: card?.mood,
             note: card?.note,
             id: nextCardId(),
-            title: title.trim() || "今天的心情",
+            title: title.trim() || (locale === "en" ? "Today’s mood" : "今天的心情"),
             task,
             seedChange: authoredChange(c),
             palette: obs.palette,
@@ -1251,11 +1203,11 @@ export function Sketchbook() {
         C(3);
         M("");
       } else {
-        const where = difference(first.current!, c);
-        if (!where) return M("两幅画还一样，再试着改一处。");
+        const where = difference(first.current!, c, locale);
+        if (!where) return M(locale === "en" ? "The drawings look the same. Try changing one detail." : "两幅画还一样，再试着改一处。");
         const change =
           where +
-          (obs.tone !== tone.current ? "主色转为" + obs.tone + "。" : "");
+          (obs.tone !== tone.current ? (locale === "en" ? ` The main color is now ${obs.tone}.` : "主色转为" + obs.tone + "。") : "");
         K({
           id: nextCardId(),
           task,
@@ -1265,13 +1217,13 @@ export function Sketchbook() {
           palette: obs.palette,
           question:
             wish >= 0
-              ? "画完这一笔，离「" + wishes[wish][0] + "」近了一点吗？"
+              ? (locale === "en" ? `Does this new mark bring you closer to ${displayWishes[wish][0]}?` : "画完这一笔，离「" + wishes[wish][0] + "」近了一点吗？")
               : obs.question,
-          wish: wishes[wish]?.[0],
-          action: wishes[wish]?.[2],
+          wish: displayWishes[wish]?.[0],
+          action: displayWishes[wish]?.[2],
           title:
             title.trim() ||
-            (wish >= 0 ? "今天，我想" + wishes[wish][0] : "今天，我想换个画法"),
+            (locale === "en" ? (wish >= 0 ? displayWishes[wish][0] : "A different way to draw") : wish >= 0 ? "今天，我想" + wishes[wish][0] : "今天，我想换个画法"),
           desc,
           change,
           first: first.current!.toDataURL(),
@@ -1511,7 +1463,7 @@ export function Sketchbook() {
         </button>
         <button type="button" aria-label={uiCopy.preferences} onClick={() => setPreferencesOpen(true)}><Settings2 /><span>{uiCopy.preferences}</span></button>
       </header>
-      {offline && <div className="offline-note" role="status">{locale === "en" ? "Offline mode · drawings and your sketchbook stay on this device" : "离线模式 · 画作和画册仍保存在本机"}</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
+      {offline && <div className="offline-note" role="status">{locale === "en" ? "Offline mode · drawings and your sketchbook stay on this device" : "离线模式 · 画作和画册仍保存在本机"}</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 ? "first-journey" : ""}>
         <section>
           <small>
             <b />{" "}
@@ -1556,7 +1508,7 @@ export function Sketchbook() {
           ) : (
             <>
               <p>
-                {step === 2 && !single ? "起初 · " : ""}
+                {step === 2 && !single ? (locale === "en" ? "Before · " : "起初 · ") : ""}
                 {desc}
               </p>
               {step === 1 && (
@@ -1568,7 +1520,7 @@ export function Sketchbook() {
                   </p>
                   <input
                     className="title" autoComplete="off"
-                    aria-label="作品标题"
+                    aria-label={locale === "en" ? "Drawing title" : "作品标题"}
                     placeholder={locale === "en" ? "Write your version (optional)" : "写下你的版本（选填）"}
                     maxLength={22}
                     value={title}
@@ -1614,7 +1566,7 @@ export function Sketchbook() {
               )
           ) : step === 1 ? (
             <div className="wishes">
-              <strong>我想给自己…</strong>
+              <strong>{locale === "en" ? "I’d like to give myself…" : "我想给自己…"}</strong>
               <div>
                 {displayWishes.map(([label], i) => (
                   <button type="button"
@@ -1629,14 +1581,13 @@ export function Sketchbook() {
             </div>
           ) : (
             <>
-              {!canRead && <Friend />}
-              {canRead && <div className="first-value-card">
-                <FirstJourney locale={locale} stage={resolveOnboardingStage({ hasDrawn: idx > 0 || step > 0, hasReading: reading, signedIn: Boolean(accountUser) })} onStart={() => {
+              <div className="first-value-card">
+                <FirstJourney canRead={canRead} locale={locale} stage={resolveOnboardingStage({ hasDrawn: idx > 0 || step > 0, hasReading: reading, signedIn: Boolean(accountUser) })} onStart={() => {
                   const canvas = document.getElementById("drawing-canvas");
                   canvas?.focus({ preventScroll: true });
                   canvas?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
                 }} />
-              </div>}
+              </div>
               <button type="button" className="inspiration" onClick={() => Inspire(true)}>
                 {locale === "en" ? "Pick a drawing prompt" : "没灵感？挑一张起笔卡"} <ArrowRight />
               </button>

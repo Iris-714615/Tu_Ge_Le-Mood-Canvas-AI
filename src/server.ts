@@ -1,4 +1,4 @@
-import { readingPreview, type ReadingEnv } from './billing/reading-preview'
+import { maintainReadings, readingPreview, type ReadingEnv } from './billing/reading-preview'
 import handler from '@tanstack/react-start/server-entry'
 import { localeRedirect, pageLocales, publicHref } from './locale-paths'
 import { starter } from './starter-meta'
@@ -1124,7 +1124,7 @@ export default {
     return withBaselineSecurityHeaders(sanitizeAssetResponse(pathname, response))
   },
   ...(pipeline.queue ? { queue: (batch: unknown, env: Env, ctx?: unknown) => pipeline.queue!(batch, env, ctx) } : {}),
-  ...(pipeline.scheduled
-    ? { scheduled: (controller: unknown, env: Env, ctx?: unknown) => pipeline.scheduled!(controller, env, ctx) }
-    : {}),
+  async scheduled(controller: unknown, env: Env, ctx?: unknown) {
+    await Promise.all([maintainReadings(env), pipeline.scheduled?.(controller, env, ctx)])
+  },
 }

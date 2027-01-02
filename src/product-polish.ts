@@ -1,6 +1,12 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.433.0", title: "V531 读画挂单对账与过期摘要清理", titleEn: "V531 Reconcile stalled readings and clear expired image hashes" },
+  { version: "2.432.0", title: "V530 英语读画与双语画面依据", titleEn: "V530 English letters and bilingual visual evidence" },
+  { version: "2.431.0", title: "V529 免登录体验纠正前后的回信", titleEn: "V529 Try correcting a sample letter without signing in" },
+  { version: "2.430.0", title: "V528 识别分散笔迹与极简小画", titleEn: "V528 Separated marks and tiny sketches" },
+  { version: "2.429.0", title: "V527 尊重暂停与倾听，减少重复追问", titleEn: "V527 Respect pauses and vary follow-up questions" },
+  { version: "2.428.0", title: "V526 区分遗憾、愿望和并存的感受", titleEn: "V526 Wishes, regrets and mixed feelings" },
   { version: "2.427.0", title: "V525 回信追问与再次使用意愿评价", titleEn: "V525 Optional feedback on questions and returning" },
   { version: "2.426.0", title: "V524 单幅画与回信一起找回", titleEn: "V524 Restore drawings with their letters" },
   { version: "2.425.0", title: "V523 受限读画预览与超时退回", titleEn: "V523 Private reading preview and credit recovery" },

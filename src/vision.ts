@@ -17,7 +17,10 @@ export const names = [
 // Imported images may contain colors outside the six drawing tools.
 const observedColors = [...colors, "#191919", "#d72d3c", "#8e674b", "#808080"];
 const observedNames = [...names, "黑色", "红色", "棕色", "灰色"];
-export async function inspect(c: HTMLCanvasElement) {
+const englishNames = ["pine green", "orange", "yellow", "green", "blue", "purple", "black", "red", "brown", "gray"];
+const regionsEn = ["the top left", "the top", "the top right", "the left", "the center", "the right", "the bottom left", "the bottom", "the bottom right"];
+export async function inspect(c: HTMLCanvasElement, locale: "zh" | "en" = "zh") {
+  const labels = locale === "en" ? englishNames : observedNames;
   const { width: w, height: h } = c,
     d = c.getContext("2d")!.getImageData(0, 0, w, h).data;
   let l = w,
@@ -69,13 +72,13 @@ export async function inspect(c: HTMLCanvasElement) {
   const pos =
     (sum / n / w < 0.4 ? "左" : sum / n / w > 0.6 ? "右" : "") +
       (sy / n / h < 0.4 ? "上" : sy / n / h > 0.6 ? "下" : "") || "中间";
-  const tone = observedNames[count.indexOf(Math.max(...count))];
+  const tone = labels[count.indexOf(Math.max(...count))];
   // Object suggestions come from the read service, where the independent
   // recognition model can abstain and the author can confirm or correct them.
   const guess = "";
   const palette = count
     .map((v, i) => ({
-      name: observedNames[i],
+      name: labels[i],
       color: observedColors[i],
       share: Math.round((100 * v) / n),
     }))
@@ -90,6 +93,12 @@ export async function inspect(c: HTMLCanvasElement) {
   const gap = ["左边", "右边", "上边", "下边"][
     margins.indexOf(Math.max(...margins))
   ];
+  if (locale === "en") {
+    const side = ["left", "right", "top", "bottom"][margins.indexOf(Math.max(...margins))];
+    const question = Math.max(...margins) > .22 ? `There’s open space on the ${side}. Which detail would you like someone to notice?` : "If you could zoom in on one detail, which would you choose?";
+    const framingEn = shape > 1.6 ? "wider than it is tall" : shape < .64 ? "taller than it is wide" : "roughly as wide as it is tall";
+    return { guess, pos, tone, palette, question, description: `The drawing is ${framingEn}. About ${palette[0].share}% of the marks are close to ${tone}.` };
+  }
   const question =
     Math.max(...margins) > 0.22
       ? gap + "留有一片空白。你最想让人注意到画里的哪一处？"
@@ -115,7 +124,7 @@ export async function inspect(c: HTMLCanvasElement) {
         : "约 " + palette[0].share + "% 的笔迹接近" + tone + "。"),
   };
 }
-export function difference(a: HTMLCanvasElement, b: HTMLCanvasElement) {
+export function difference(a: HTMLCanvasElement, b: HTMLCanvasElement, locale: "zh" | "en" = "zh") {
   const pixels = (el: HTMLCanvasElement) =>
     el.getContext("2d")!.getImageData(0, 0, el.width, el.height).data;
   const x = pixels(a),
@@ -153,6 +162,11 @@ export function difference(a: HTMLCanvasElement, b: HTMLCanvasElement) {
     "右下方",
   ];
   const ranked = areas.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v);
+  if (locale === "en") {
+    const location = regionsEn[ranked[0].i] + (ranked[1].v / total > .24 ? ` and ${regionsEn[ranked[1].i]}` : "");
+    const action = erased > total * .55 ? "erased marks" : painted > total * .55 ? "changed colors" : added > total * .55 ? "added marks" : "changed the lines";
+    return `You ${action} near ${location}.`;
+  }
   const spot =
     zones[ranked[0].i] +
     (ranked[1].v / total > 0.24 ? "和" + zones[ranked[1].i] : "");

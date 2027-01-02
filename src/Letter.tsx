@@ -37,8 +37,8 @@ const modeLabels: Record<Mode, string> = {
 };
 const modeLabelsEn: Record<Mode, string> = {
   listen: "Listen to me",
-  ask: "Ask me one question",
-  act: "Give me one small action",
+  ask: "Ask a question",
+  act: "Suggest a step",
 };
 type PsychologyCard = { id: string; category: string; title: string; anchor: string; principle: string; prompt: string; evidenceLevel: string; source: string; doi: string; scope: string };
 type AiHealth = { ready?: boolean; recovering?: boolean; missing?: string[]; message?: string; version?: number };
@@ -166,7 +166,7 @@ function PaletteDetail({ palette, locale = "zh" }: { palette: Palette; locale?: 
         {minor >= 2 && <span style={{ background: "#d8d7cb", flexGrow: minor }} />}
       </div>
       <div className="ink-palette">
-        {meaningful.map((ink) => <span key={ink.name}><i style={{ background: ink.color }} />{ink.name} 约 {ink.share}%</span>)}
+        {meaningful.map((ink) => <span key={ink.name}><i style={{ background: ink.color }} />{ink.name} {locale === "en" ? "≈" : "约"} {ink.share}%</span>)}
       </div>
       <small>{locale === "en" ? "Estimated from colored marks only. Empty space is excluded." : "按画中有颜色的笔迹估算，留白不计入比例。"}</small>
     </div>
@@ -516,8 +516,9 @@ export function Letter({
         : aiStatus === "checking"
           ? (locale === "en" ? "Checking on-device AI" : "正在检查本机 AI")
           : (locale === "en" ? "On-device AI unavailable" : "本机 AI 暂未连接");
-  const aiStatusDetail = aiHealth?.message || (aiStatus === "offline" ? (locale === "en" ? "The web app still works. Your drawing and story stay here." : "网页仍可使用，画作和故事会保留。") : "");
+  const aiStatusDetail = (locale === "en" && aiHealth?.message ? "Some local AI files are missing. Your drawing and message stay on this device." : aiHealth?.message) || (aiStatus === "offline" ? (locale === "en" ? "The web app still works. Your drawing and story stay here." : "网页仍可使用，画作和故事会保留。") : "");
   const blocked = () =>
+    /\b(?:suicid\w*|(?:kill|harm|hurt|cut) myself|self[ -]?harm|end my life|want to die|(?:don['’]t|do not) want to live|kill (?:him|her|them))\b/i.test(`${story} ${card.title}`) ||
     /自杀|想死|结束生命|不想活|伤害自己|割腕|轻生|了结自己|活不下去|自残|跳楼|吞药|杀了他|杀了她|去死了/.test(
       (story + " " + card.title).replace(/[\s，。！？、…,.!?]/g, ""),
     );
@@ -602,7 +603,7 @@ export function Letter({
     const charge = readingCharge(session, readingOwner, card.id, words, Boolean(retry && prev && !prev.clarify));
     const attachment = !retry && !correct ? selected : undefined;
     const meaning = !retry && !correct ? chosenMeaning : null;
-    const readingFingerprint = JSON.stringify([readingOwner, card.id, retry, words, correct, focus, meaning, mode, attachment?.id]);
+    const readingFingerprint = JSON.stringify([readingOwner, card.id, locale, retry, words, correct, focus, meaning, mode, attachment?.id]);
     inFlight.current = true;
     const idempotencyKey = readingAttemptKeys.current.get(readingFingerprint) || crypto.randomUUID();
     setError("");
@@ -636,6 +637,7 @@ export function Letter({
         jpeg(attachment?.last || ""),
       ]);
       const data = {
+        ...(locale === "en" ? { locale } : {}),
         image,
         first,
         previous,
@@ -681,6 +683,10 @@ export function Letter({
         redirect: "error",
         cache: "no-store",
       });
+      if (res.status === 400 && aiHealth?.version && aiHealth.version < 54) {
+        setError(locale === "en" ? "Restart the updated local reader to use English. Your message is still here." : "请重新启动新版涂个乐 AI。画和文字仍在这里。")
+        return
+      }
       if (res.status === 429) {
         setError(locale === "en" ? "Another drawing is being read. Try again shortly." : "本机正在读另一幅画，稍后再试。");
         return;
@@ -933,7 +939,7 @@ export function Letter({
           )}
           {prev.visualNote && look && !!card.palette?.length && (
             <div className="visual-colors">
-              {card.single && <div className="visual-distribution"><strong>{ui.strokeDistribution}</strong><span>{card.desc.split("。")[0]}。</span></div>}
+              {card.single && <div className="visual-distribution"><strong>{ui.strokeDistribution}</strong><span>{locale === "en" ? prev.seen : `${card.desc.split("。")[0]}。`}</span></div>}
               <strong>{ui.colorUse}</strong>
               <PaletteDetail palette={card.palette} locale={locale} />
             </div>
@@ -1081,7 +1087,7 @@ export function Letter({
           <div className="story-invitation">
             <div className="feedback-heading"><span>{prev ? "02" : "✦"}</span> {ui.whatIsIt}</div>
             <p>{ui.oneLine}</p>
-            {prev?.visualNote && !prev.psychology?.length && card.single && card.question && <div className="drawing-reflection"><small>{ui.fromDrawing}</small><p>{card.question}</p></div>}
+            {prev?.visualNote && !prev.psychology?.length && card.single && card.question && (locale !== "en" || !/[一-龥]/.test(card.question)) && <div className="drawing-reflection"><small>{ui.fromDrawing}</small><p>{card.question}</p></div>}
             <div className="story-starters">
               {(locale === "en" ? [[ui.talkToday, "Today, "], [ui.talkFeeling, "While drawing, I felt "], [ui.pointDetail, "What I want you to notice is "]] : [[ui.talkToday, "今天，"], [ui.talkFeeling, "我画这幅画时，"], [ui.pointDetail, "这幅画里，我最想让你看到的是"]]).map(([label, beginning]) => <button type="button" key={label} onClick={() => {
                 if (!story.trim()) setStory(beginning);

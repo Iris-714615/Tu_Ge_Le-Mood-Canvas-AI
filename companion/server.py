@@ -1,4 +1,6 @@
 from runtime_version import HEALTH_VERSION
+from english_reading import english_read
+from reflection import EN_RISK, EN_STOP
 from evidence import location_conflict
 from grounding import wants_observation,observation_only_reply
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
@@ -172,6 +174,7 @@ class Read(BaseModel):
  first:str=Field(default='',max_length=1300000)
  previous:str=Field(default='',max_length=800000)
  focus:tuple[float,float]|None=None
+ locale:Literal['zh','en']='zh'
  mode:Literal['listen','ask','act']='listen'
  replyDepth:Literal['brief','full']='brief'
  story:str=Field(default='',max_length=220)
@@ -242,11 +245,12 @@ async def read(req:Request):
  if not q.correction and correction_intent(q.story):q.correction=True
  q.mode=effective_mode(q)
  observe_only=wants_observation(q)
- restricted=observe_only or bool(END_TURN.search(q.story) or NO_READING.search(q.story))
+ restricted=observe_only or bool(EN_STOP.search(q.story) or END_TURN.search(q.story) or NO_READING.search(q.story))
  reply_angle=choose_reply_angle(q)
  correction_chain=correction_history(q)
  if restricted:
   q.personalMeaning=None; q.explorationId=''; q.priorPsychology=[]
+ if EN_RISK.search(' '.join([q.story,q.title,*(t.answer for t in q.earlier)])):return {'support':True}
  if danger.search(re.sub(r'[\s，。！？、…,.!?]+','',q.story+' '+q.title+' '+' '.join(t.answer for t in q.earlier))):return {'support':True}
  if not app.state.ready or not app.state.proc or app.state.proc.poll() is not None:raise HTTPException(503,'engine unavailable')
  if limit.locked():raise HTTPException(429,'busy')
@@ -261,6 +265,10 @@ async def read(req:Request):
   if authored:parts.append(txt('画板已经通过起笔前后的实际像素变化核对了作者的创作：'+authored+'。系统起笔和作者笔迹要区分。'))
   hints,change,region=measure(q)
   basic,focus_fact=visual_facts(q)
+  if q.locale=='en':
+   try:
+    return await english_read(q,basic,focus_fact,change or (compare_works(q.image,q.previous) if q.previous else ''),region,generate,screen)
+   except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError,AttributeError):raise HTTPException(503,'response unavailable')
   composition=composition_fact(q)
   geometry=geometry_fact(q)
   composition=(composition+geometry) if geometry and geometry not in composition else composition
@@ -304,7 +312,7 @@ async def read(req:Request):
    if basis=='model' and '圆点' in basic and ('圆点' not in view['seen'] or any(color not in view['seen'] for color in re.findall(r'有(墨绿|.)色',basic))):
     view['seen']=basic+'。'
     basis='pixels'
-   if '向外放射的短线' in basic and not q.focus:
+   if any(key in basic for key in ('左右两侧','上下两侧','向外放射的短线')) and not q.focus:
     view['seen']=basic+'。'
     basis='pixels'
    if view['shift']==view['seen']:view['shift']=''
@@ -370,7 +378,7 @@ async def read(req:Request):
     voice=continuity_acknowledgment(q,view,voice,screen)
     if voice and q.story and not q.correction and not voice.get('correctionAcknowledgment'):
      signals=reply_quality_signals(q,voice,view)
-     weak=needs_grounded_recovery(q,voice,view) or signals['quotedRecap']
+     weak=not voice.get('quiet') and (needs_grounded_recovery(q,voice,view) or signals['quotedRecap'])
      if weak:
       hard_fault=hard_grounding_fault(q,voice)
       recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
@@ -378,7 +386,7 @@ async def read(req:Request):
        candidate=reply_quality_signals(q,recovered,view)
        candidate_hard_fault=hard_grounding_fault(q,recovered)
        if not candidate_hard_fault and (hard_fault or (candidate['emotionCoverage']>=signals['emotionCoverage'] and ((signals['quotedRecap'] and not candidate['quotedRecap'] and candidate['factCoverage']>=signals['factCoverage']) or voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']))):
-        if voice.get('next'):
+        if voice.get('next') and not (recovered.get('next') and (hard_fault or voice.get('followupFallback'))):
          recovered['next']=voice['next']
          recovered['followupFallback']=bool(voice.get('followupFallback'))
          recovered.pop('followupUnavailable',None)

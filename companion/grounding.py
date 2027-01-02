@@ -2,6 +2,7 @@
 import json,re
 from difflib import SequenceMatcher
 from evidence import unsupported_colors
+from reflection import EN_LISTEN, EN_STOP, WISH, NUANCE, reflect, repeated_question, wish_error
 
 
 def clean(text):
@@ -425,6 +426,9 @@ ADVICE=re.compile(r'建议你|不妨|试着|你可以|要不要|请你|可以试
 
 # Only explicitly stated feelings are used. Negated emotion words are removed before matching.
 EMOTIONS={
+    '遗憾':('遗憾','惋惜'),
+    '空落':('空落落','怅然'),
+    '着急':('着急','焦急'),
     '不舍':('舍不得','不舍','留恋','不愿离开','不想搬','不想走','留住'),
     '自在':('自在','自由','轻松','松口气','松了一口气','松了口气','放松','舒坦','自己的节奏','自己的空间'),
     '安心':('安心','踏实','放心'),
@@ -448,7 +452,7 @@ EMOTIONS={
 _OTHER=r'(?:我(?:的)?(?:妈妈|爸爸|父亲|母亲|爷爷|奶奶|外公|外婆|哥哥|姐姐|弟弟|妹妹|朋友|同事|同学|孩子|伴侣|对象)|他(?:们)?|她(?:们)?|妈妈|爸爸|爷爷|奶奶|姐姐|妹妹|同事|同学|朋友|家人|孩子|哥哥|弟弟|外公|外婆|母亲|父亲|伴侣|对象|室友|闺蜜)'
 _OTHER_SUBJECT=re.compile(_OTHER)
 _SELF_SUBJECT=re.compile(r'我(?!们|(?:的)?(?:妈妈|爸爸|父亲|母亲|爷爷|奶奶|外公|外婆|哥哥|姐姐|弟弟|妹妹|朋友|同事|同学|孩子|伴侣|对象))')
-_NEGATION=re.compile(r'(?:不用再|不再|不是|并非|没有|一点也不|一点都不|谈不上|说不上|不算|不太|不觉得|不必|不用|不)(?:很|真的|感到|那么|再)?(?:难过|伤心|悲伤|委屈|失落|快乐|生气|害怕|高兴|开心|孤单|孤独|紧张|疲惫|累|自在|担心|怕|期待|嫉妒|羡慕|内疚|自责|庆幸|痛快|安心|踏实|放心|平静|平和|宁静)')
+_NEGATION=re.compile(r'(?:不用再|不再|不是|并非|没有|一点也不|一点都不|谈不上|说不上|不算|不太|不觉得|不必|不用|不)(?:很|真的|感到|那么|再)?(?:遗憾|惋惜|空落落|怅然|着急|焦急|难过|伤心|悲伤|委屈|失落|快乐|生气|害怕|高兴|开心|孤单|孤独|紧张|疲惫|累|自在|担心|怕|期待|嫉妒|羡慕|内疚|自责|庆幸|痛快|安心|踏实|放心|平静|平和|宁静)')
 
 
 _TERM_CATEGORY={term:category for category,words in EMOTIONS.items() for term in words}
@@ -1028,7 +1032,7 @@ def faults(out,q,screen,view=None):
 
 
 # Match explicit conversation boundaries, never a bare word such as “不想继续工作”.
-_STOP_CORE=r'(?:(?:^|[，,。！；])不想(?:再|继续)(?:说|聊|讲)了|就到这[里儿]吧?|到此为止|先到这[里儿]吧?|别再说了|先不聊了)'
+_STOP_CORE=r'(?:(?:^|[，,。！；])(?:我)?(?:今天|现在|这次)?(?:就|先|就想|只想)?(?:说|聊|讲)到这(?:里|儿)?(?:吧|了)?|(?:^|[，,。！；])不想(?:再|继续)(?:说|聊|讲)了|就到这[里儿]吧?|到此为止|先到这[里儿]吧?|别再说了|先不聊了)'
 _STOP_SELF=r'(?:我(?:今天|现在|这次|暂时)?|(?:今天|现在|这次|暂时)[^。！？!?]{0,12})[，,\s]*不想(?:再|继续|多)?(?:说|讲|聊|谈)(?:下去|这个|这些|这件事|了)*'
 END_TURN=re.compile(r'(?:'+_STOP_CORE+r'|'+_STOP_SELF+r')(?:[。！.!?？]|$)')
 NO_READING=re.compile(r'(?:不要|不用|别|不想被)(?:再)?(?:分析|解读|猜测|揣测)(?:我|这幅画|画面|心情|了)?(?:[，。！？,;；\s]|$)')
@@ -1040,6 +1044,8 @@ def listening_shortcut(q,screen):
     if END_TURN.search(story):
         return {'letter':'好，就停在这里。你不用再解释什么。','next':'','paused':True}
     if q.mode!='listen' or q.correction or q.feedback or q.focus or getattr(q,'personalMeaning',None) or correction_history(q) or getattr(q,'priorObservation','') or getattr(q,'explorationId',''):return None
+    if _QUIET.search(story) and re.search(r'想(?:安静|静静)(?:地)?画',story):
+        return {'letter':'好，你慢慢画。我在这儿安静地陪你。','next':'','authorOnly':True,'quiet':True}
     options=[]
     mood=re.fullmatch(r'我此刻的感受是(轻松|开心|疲惫|失落|生气|说不清)。?',story)
     if mood:
@@ -1098,7 +1104,11 @@ def listening_shortcut(q,screen):
     return None
 
 
+_QUIET = re.compile(r'(?:^|[，。；,;！!\s])(?:也|请|请你|你)?(?:不用|不必|无需|别|不要)(?:再)?(?:追问|提问|问我|问问题)(?:了|问题)?(?=[，。；,;！!？?\s]|$)')
+
+
 def effective_mode(q):
+    if _QUIET.search(q.story) or EN_LISTEN.search(q.story) or EN_STOP.search(q.story):return 'listen'
     explicit_listen=re.search(r'只想(?:被听见|你听|有人听|说说)|别(?:再)?问|不要(?:再)?问|不想回答|不想再说|不想继续说|不想多讲|不想再讲|不想继续讲',q.story)
     no_advice=re.search(r'不想听建议|不需要建议|别(?:再)?(?:给我)?提建议|不要(?:再)?给(?:我)?建议',q.story)
     return 'listen' if END_TURN.search(q.story) or NO_READING.search(q.story) or explicit_listen or (no_advice and q.mode=='act') else q.mode
@@ -2008,7 +2018,9 @@ def confirmation(q,view,screen):
 
 def follow_issues(q,text,view,screen):
     if not text or screen({'next':text}):return ['缺少可用追问或行动']
-    if any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
+    if repeated_question(text,q.earlier) or any(similar(text,t.question) for t in q.earlier if t.question):return ['与先前问题重复']
+    if WISH.search(q.story) and re.search('位置关系|什么样的位置|最想留下哪一句',text):return ['回到愿望，避免无关的构图考题']
+    if q.mode=='ask' and re.search(r'出于什么|什么具体的(?:观察|念头)|最想让我先记住哪一点',text):return ['换一个具体、容易回答的问题']
     if q.mode=='ask' and re.search(r'(?:为什么|怎么会|是什么让你|什么(?:使|让)你|(?:哪一部分|哪种具体的|哪种原因|哪种事情|哪种部分)[^，。！？?？]{0,16}(?:让|使).{0,12}(?:你|我).{0,10}(?:舍不得|难过|担心|害怕|开心|孤单|庆幸|失落|紧张|生气|有这种感觉|觉得|感到|这样))',text):return ['不追问作者情绪的原因']
     if q.mode=='ask' and re.search(r'还没说完|还没有被你说完|不愿面对|没说出口|藏在心里|一直压着',text) and not re.search(r'没说完|不愿面对|没说出口|藏在心里|一直压着',q.story):return ['不预设还有没说完的事']
     if q.mode=='ask' and re.search(r'这段时间|这段日子|最近这段|现在最想怎么过|怎么安排这段时间',text) and not re.search(r'这段时间|这段日子|最近这段|怎么过|怎么安排',q.story):return ['不预设作者没有说过的时间跨度或生活安排']
@@ -2093,6 +2105,20 @@ def _specific_followups(q,story):
     latest_phrase=re.sub(r'^(?:我|也|又|还|但是|可是|其实|就是)\s*','',latest, count=1) or latest
     quoted=f'「{latest_phrase}」'
     candidates=[]
+    if WISH.search(story):
+        candidates.append(('如果愿望成真，你最想记住哪个瞬间？','meaning'))
+    if re.search('没能|没来得及',story) and re.search('道别|告别',story):
+        candidates.append(('如果能好好道别，你想说些什么？','meaning'))
+    if re.search('已经不.{1,6}了[，,]我还在担心',story):
+        candidates.append(('这会儿，你还在担心什么？','feeling'))
+    if '替' in story and '着急' in story:
+        candidates.append(('替人着急的时候，你自己最需要什么？','feeling'))
+    if '遗憾' in story:
+        candidates.append(('这份遗憾里，你最在意的是什么？','feeling'))
+    if '空落落' in story:
+        candidates.append(('你说的那点空落落，像什么？','feeling'))
+    if '还没决定' in story:
+        candidates.append(('关于还没决定的这件事，你想先聊哪一段？','open'))
     priority=author_focus(story)
     if priority:
         subject=priority['subject'].strip()
@@ -2112,6 +2138,8 @@ def _specific_followups(q,story):
         candidates.append(('这份庆幸，最想从哪一个具体瞬间说起？','meaning'))
     if '痛快' in latest:
         candidates.append(('这份痛快，最想让我先听哪一部分？','feeling'))
+    if '期待' in story and '舍不得' in latest:
+        candidates.append(('你期待的新变化里，最先想到的是什么？','meaning'))
     if '舍不得' in latest or '不舍' in latest:
         candidates.append(('这份舍不得，最想让我先记住哪一点？','keep'))
     if '头一回画这么简单' in story and '挺痛快' in story:
@@ -2408,6 +2436,50 @@ def _angle_fallback_options(story, clauses, angle):
     return []
 
 
+def reflection_options(story):
+    """Small, closed grammatical forms for when the free draft fails review."""
+    text=story.rstrip('。！. ')
+    unfinished=re.fullmatch(r'([^，。！？]{2,18})[，,]我((?:有点|有些|很|挺)?遗憾)(没来得及|没能)([^，。！？]{2,26})',text)
+    if unfinished and not re.search('你|我们|自己|我家',text):
+        event,feeling,missed,action=unfinished.groups()
+        return [f'{event}。{missed}{action.replace("我","你")}，你{feeling}。事情结束的那一刻，心情不一定也能跟着收尾。']
+    unresolved=re.fullmatch(r'我(已经[^，。！？]{2,18}了)[，,](?:可|可是|但|但是|却)?还没想好(怎么[^，。！？]{2,20})',text)
+    if unresolved and not re.search('你|我', ''.join(unresolved.groups())):
+        return [f'你{unresolved[1]}，{unresolved[2]}却还没想好。一件事有了着落，另一件也可以慢一点。']
+    undecided=re.fullmatch(r'([^，。！？]{1,18})是([^，。！？]{1,16})[，,]我还没决定要不要([^，。！？]{1,10})',text)
+    if undecided and not re.search('你|我|自己', ''.join(undecided.groups())):
+        mark,meaning,choice=undecided.groups()
+        return [f'你把{mark}叫作“{meaning}”。要不要{choice}，你还没决定。画可以先停在这里，不急着给它一个结局。']
+    different=re.fullmatch(r'(?:其实)?([他她])已经不(难过|紧张|伤心|害怕|生气)了[，,]我还在(担心|着急|难过|紧张)',text)
+    if different:
+        who,then,now=different.groups()
+        return [f'{who}已经不{then}了，你还在{now}。两个人的心情，不一定要在同一刻跟上彼此。']
+    pair=re.fullmatch(r'我(松了(?:一)?口气|放松了)[，,](?:可是|但|却)?(?:又|也)?((?:有点|有些|有一点)?空落落的?)',text)
+    if pair:
+        return [f'你{pair[1]}，又{pair[2]}。如果只听到前半句，我就会错过你接着说的那一点空落。']
+    mixed=re.fullmatch(r'([^，。！？]{1,10})[，,]我((?:很|挺|有点)?期待)([^，。！？]{1,12})[，,](?:但|也|却|又|可是)?((?:有点|有些|很|挺)?舍不得)([^，。！？]{1,16})',text)
+    if mixed and not re.search('你|我|不再|没有', ''.join(mixed.groups())):
+        moment,first,new,second,old=mixed.groups()
+        return [f'{moment}，你{first}{new}，也{second}{old}。期待接下来的日子，并不妨碍你惦记眼前的这一段。']
+    wish=re.fullmatch(r'(?:要是|如果|假如)([^，。！？]{2,32}?)(?:就好了|该多好|该有多好)(?:[，,]([^，。！？]{2,22}))?',text)
+    if wish:
+        hope,now=wish.groups()
+        if not re.search('你|我们|自己|我家',hope):
+            hope=hope.replace('我','你')
+            if now and re.search('你|我们|自己|我家',now):return []
+            if now:return [f'{now.replace("我","你")}。在这一刻，你的心愿是{hope}。',f'你盼着{hope}。眼下，{now.replace("我","你")}。']
+            return [f'你盼着{hope}。我也想陪你在这个愿望里多待一会儿。',f'要是{hope}就好了。你把这份盼望也留在了画旁。']
+    regret=re.fullmatch(r'我(?:有点|很|最)?遗憾的是[，,]?([^，。！？]{1,28})(没能|没来得及)([^，。！？]{0,16})(道别|告别)',text)
+    if regret and not re.search('你|我', ''.join(regret.groups())):
+        when,missed,who,what=regret.groups()
+        return [f'{when}{missed}{who}{what}，是你觉得遗憾的地方。想好好说声再见的那份心意，我听到了。']
+    others=re.fullmatch(r'(妹妹|姐姐|哥哥|弟弟|妈妈|爸爸|朋友|同学|同事|室友|伴侣)说([他她])((?:有点|很|挺)?(?:失落|难过|伤心))[，,]我(?:只是)?替\2((?:有点|很|挺)?(?:着急|担心|焦急))',text)
+    if others:
+        who,pronoun,feeling,mine=others.groups()
+        return [f'{who}说{pronoun}{feeling}，你替{pronoun}{mine}。说起{pronoun}的事，也有你自己的感受值得被听见。']
+    return []
+
+
 def grounded_fallback(q,view,screen):
     """Keep a rejected/failed model turn useful without inventing meaning."""
     story=story_content(getattr(q,'story','') or '')
@@ -2442,6 +2514,11 @@ def grounded_fallback(q,view,screen):
             options=_angle_fallback_options(story,clauses,angle)
             if not options:
                 options=story_echoes(story,clauses)
+    if not q.correction and not compare_art_requested(q):
+        preferred=reflection_options(story)
+        if preferred:options=preferred
+    if WISH.search(story) and not q.correction and not reflection_options(story):
+        options.append(f'「{story}」。这是你说的一个心愿。')
     if not q.correction and not view.get('shift') and object_name(q) and len(clauses)==2 and re.fullmatch('它一直在[^你我他她]+里',clauses[0]) and clauses[1] in ('今天我把它画出来了','今天我把它画下来了'):
         options=[f'{object_name(q)}{clauses[0][1:]}，今天也出现在了你的画里。']
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
@@ -2481,7 +2558,7 @@ def visual_observation_reply(q,view):
     if view.get('observationBasis')=='model':
         view={**view,'seen':''}
     fresh=visual_rotation_details(view, prior_observation) if prior_observation else []
-    if not prior_observation and not q.focus and '四周有向外放射的短线' in view.get('pixelFacts','') and view.get('shift','').strip('。') in ('','两幅画没有可确认的明显变化'):
+    if not prior_observation and not q.focus and any(k in view.get('pixelFacts','') for k in ('四周有向外放射的短线','左右两侧','上下两侧')) and view.get('shift','').strip('。') in ('','两幅画没有可确认的明显变化'):
         group=view['pixelFacts'].rstrip('。')+'。'
         if not any(similar(group,old) for old in [*getattr(q,'avoid',[]),*[t.reply for t in getattr(q,'earlier',[])]]):
             return {'letter':group,'next':'','visualNote':True}
@@ -2570,6 +2647,33 @@ async def compose_conversation(q,view,generate,screen,modes):
     """
     short=listening_shortcut(q,screen) if q.story else None
     if short:return short
+    if (NUANCE.search(q.story) or WISH.search(q.story)) and not (
+            q.correction or q.focus or corrections(q) or getattr(q,'explorationId','')
+            or getattr(q,'personalMeaning',None) or getattr(q,'previous','')):
+        # For a closed form with two different speakers or an explicit wish,
+        # keep the meaning intact instead of improvising a scene around it.
+        if reflection_options(story_content(q.story)) and q.mode!='act' and not q.feedback:
+            safe=grounded_fallback(q,view,screen)
+            if safe:return safe
+        def accurate(text):
+            return (len(text)<=105 and not invented_detail(q.story,text)
+                and not re.search(r'(?:^|[，。！？])我(?:也|还|很|有点|又|怕|想要|说|已经|只是|替)',text)
+                and not reply_integrity(q.story,text) and not hard_grounding_fault(q,{'letter':text})
+                and not quoted_recap(q.story,text) and not unsupported_emotion_claim(q.story,text)
+                and not unsupported_quote(q,text) and not other_reaction_issue(q.story,text)
+                and not unsupported_reason_issue(q.story,text) and not relation_issue(q.story,text)
+                and not unsupported_colors(text,view.get('palette',[]),q.story)
+                and all(term in text for term in explicit_emotion_terms(q.story))
+                and not any(similar(t.reply,text) for t in q.earlier if t.reply))
+        try:
+            draft=await reflect(q,{},generate,screen,accurate,lambda text:len(text)<=36 and not follow_issues(q,text,view,screen))
+            if draft:
+                if not draft['next'] and q.mode=='ask':
+                    draft['next']=_choose_followup(q,q.story,view,screen)
+                    draft['followupUnavailable']=not draft['next']
+                    draft['followupFallback']=bool(draft['next'])
+                return draft
+        except (ValueError,KeyError,TypeError,AttributeError):pass
     if view.get('shift') and compare_art_requested(q) and not q.correction and not explicit_emotions(q.story):
         return grounded_fallback(q,view,screen)
     acknowledged=direct_correction(q,view,screen) if q.story else None
@@ -2713,6 +2817,12 @@ def hard_grounding_fault(q, out):
         or re.search(r'是你说的[，,]?不是我猜的|是我(?:今天|昨天|刚才|当时)?(?:画|写|做|给自己|留给自己)',re.sub(r'「[^」]+」|“[^”]+”','',text))
         or re.search(r'这(?:担心|感觉|心情|份.{1,5})是真有的',text)
         or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
+        or wish_error(q.story, text)
+        or (NUANCE.search(q.story) and (re.search(r'(?:^|[，。！？])我(?:还在|替|很|有点|已经|只是)',text) or invented_detail(q.story,text)))
+        or bool(re.search('也可是|也但是|却可是|也也有',text))
+        or (bool(re.search('没能|没来得及',q.story)) and '说出口' in text and '说出口' not in q.story)
+        or bool(re.search('差一点没看出来|但确实存在',text))
+        or (NUANCE.search(q.story) and len(clean(q.story))>16 and clean(text).replace('你','我')==clean(q.story))
         or lost_return_action(q.story, text)
         or temporal_emotion_inference_issue(getattr(q, 'story', '') or '', text)
         or author_wish_completion_issue(getattr(q, 'story', '') or '', text)

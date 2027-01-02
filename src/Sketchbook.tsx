@@ -32,7 +32,8 @@ import { AccountButton, AccountDialog, type AccountUser } from "./components/Acc
 import { consumeProductCredits, readProductEntitlement, releaseProductCredits, SubscriptionDialog } from "./components/SubscriptionDialog";
 import { TRIAL_CREDITS, planById, type ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
-import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding";
+import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding"
+import { readPendingCheckout } from "./billing/pending-checkout";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
   ["有人陪", "给画里的主角添一个小伙伴", "给想念的人发一句“今天过得怎么样？”"],
@@ -381,6 +382,7 @@ export function Sketchbook() {
         if (!active || !value?.user) return;
         const user = value.user as AccountUser;
         setAccountUser(user);
+        if (readPendingCheckout()) setSubscriptionOpen(true);
         const entitlementResponse = await fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
         const entitlementBody = entitlementResponse?.ok ? await entitlementResponse.json().catch(() => null) : null;
         if (active && entitlementBody?.entitlement) setEntitlement(entitlementBody.entitlement as ProductEntitlement);
@@ -1990,6 +1992,10 @@ export function Sketchbook() {
       <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onOpenMembership={() => { setAccountOpen(false); setSubscriptionOpen(true); }} onSignedIn={user => {
         setAccountUser(user);
         if (!user) { setMigrationOpen(false); setMigrationCards([]); }
+        else if (readPendingCheckout()) {
+          setAccountOpen(false);
+          window.setTimeout(() => setSubscriptionOpen(true), 120);
+        }
       }} />
       <SubscriptionDialog locale={locale} open={subscriptionOpen} accountUser={accountUser} onClose={() => setSubscriptionOpen(false)} onRequestAccount={() => { setSubscriptionOpen(false); setAccountOpen(true); }} onEntitlementChange={setEntitlement} />
       {migrationOpen && (

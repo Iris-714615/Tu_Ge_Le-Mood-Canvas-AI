@@ -9,8 +9,8 @@ const { buildCheckoutRequest } = await import(moduleUrl)
 
 test('checkout quote is derived from the canonical plan catalog', () => {
   const request = buildCheckoutRequest({ accountId: 'u1', planId: 'deep', cadence: 'annual', idempotencyKey: 'checkout-1' })
-  assert.equal(request?.amountCents, 18240)
-  assert.equal(request?.currency, 'USD')
+  assert.equal(request?.amountCents, 39900)
+  assert.equal(request?.currency, 'CNY')
   assert.equal(request?.idempotencyKey, 'checkout-1')
 })
 

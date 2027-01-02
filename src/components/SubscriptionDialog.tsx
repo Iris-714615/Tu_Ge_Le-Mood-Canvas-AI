@@ -16,6 +16,7 @@ import { productCopy, type ProductLocale } from '../product-locale'
 import type { AccountUser } from './AccountDialog'
 import { creditsGuidance } from '../billing/credits-guidance'
 import { trialConversionMessage } from '../billing/trial-conversion'
+import { clearPendingCheckout, createPendingCheckout, markPendingCheckoutReady, readPendingCheckout, savePendingCheckout, type PendingCheckout } from '../billing/pending-checkout'
 
 type SubscriptionDialogProps = {
   locale: ProductLocale
@@ -87,7 +88,8 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [billingConfigured, setBillingConfigured] = useState(false)
   const [interestSaved, setInterestSaved] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready'>('idle')
+  const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready' | 'restored'>('idle')
+  const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
@@ -97,6 +99,13 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     setNotice('')
     setInterestSaved(false)
     setCheckoutState('idle')
+    const pending = readPendingCheckout()
+    setPendingCheckout(pending)
+    if (pending) {
+      setSelectedPlan(pending.planId)
+      setCadence(pending.cadence)
+      setCheckoutState(accountUser ? 'restored' : 'idle')
+    }
     setEntitlement(readEntitlement(ownerId))
     Promise.all([
       fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
@@ -107,13 +116,13 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
         setEntitlement(entitlementBody.entitlement as ProductEntitlement)
       }
-      if (interestBody?.interest?.plan_id && ['gentle', 'deep'].includes(interestBody.interest.plan_id)) {
+      if (!pending && interestBody?.interest?.plan_id && ['gentle', 'deep'].includes(interestBody.interest.plan_id)) {
         setSelectedPlan(interestBody.interest.plan_id as ProductPlanId)
         setCadence(interestBody.interest.cadence === 'annual' ? 'annual' : 'monthly')
         setInterestSaved(true)
       }
     }).catch(() => setBillingConfigured(false))
-  }, [open, ownerId])
+  }, [open, ownerId, accountUser])
 
   function commit(next: ProductEntitlement) {
     saveProductEntitlement(next)
@@ -149,6 +158,18 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     setSelectedPlan(planId)
     setInterestSaved(false)
     setNotice('')
+    if (planId === 'free') {
+      clearPendingCheckout()
+      setPendingCheckout(null)
+      return
+    }
+    if (pendingCheckout) {
+      const next = createPendingCheckout(planId, cadence)
+      if (next) {
+        savePendingCheckout(next)
+        setPendingCheckout(next)
+      }
+    }
   }
 
   async function startCheckout() {
@@ -157,6 +178,11 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       return
     }
     if (!accountUser) {
+      const pending = createPendingCheckout(selectedPlan, cadence)
+      if (pending) {
+        savePendingCheckout(pending)
+        setPendingCheckout(pending)
+      }
       setNotice(copy.interestRequiresAccount)
       onRequestAccount?.()
       return
@@ -164,6 +190,8 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     setBusy(true)
     setCheckoutState('idle')
     try {
+      const pending = readPendingCheckout()
+      if (pending) setPendingCheckout(markPendingCheckoutReady() ?? pending)
       const requestId = crypto.randomUUID()
       const response = await fetch('/api/billing/checkout', {
         method: 'POST',
@@ -173,6 +201,8 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       })
       const body = await response.json().catch(() => ({})) as { checkout?: { amountCents?: number; currency?: string }; error?: string }
       if (response.ok && body.checkout) {
+        clearPendingCheckout()
+        setPendingCheckout(null)
         setCheckoutState('ready')
         setNotice(copy.checkoutReady)
         return
@@ -196,6 +226,11 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       return
     }
     if (!accountUser) {
+      const pending = createPendingCheckout(selectedPlan, cadence)
+      if (pending) {
+        savePendingCheckout(pending)
+        setPendingCheckout(pending)
+      }
       setNotice(copy.interestRequiresAccount)
       onRequestAccount?.()
       return
@@ -253,14 +288,15 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         )}
 
         {notice && <p className="subscription-notice" role="status">{notice}</p>}
+        {pendingCheckout && <aside className="subscription-recovery-banner" role="status"><span className="subscription-recovery-dot" aria-hidden="true" /><div><strong>{copy.checkoutRestoreTitle}</strong><small>{accountUser ? copy.checkoutAccountReady : copy.checkoutRestoreText}</small></div><span className="subscription-recovery-state">{copy.checkoutIntentStatus}</span></aside>}
         {conversion && <aside className="subscription-conversion-hint" role="note"><strong>{conversion.title}</strong><span>{conversion.body}</span></aside>}
 
         <div className="subscription-section-heading">
           <div><span>{copy.planEyebrow}</span><h3>{copy.choosePlan}</h3></div>
           <fieldset className="subscription-cadence">
             <legend className="sr-only">{locale === 'en' ? 'Billing cadence' : '计费周期'}</legend>
-            <button type="button" className={cadence === 'monthly' ? 'is-active' : ''} onClick={() => { setCadence('monthly'); setInterestSaved(false) }}>{copy.monthly}</button>
-            <button type="button" className={cadence === 'annual' ? 'is-active' : ''} onClick={() => { setCadence('annual'); setInterestSaved(false) }}>{copy.annual}<em>{copy.annualSave}</em></button>
+            <button type="button" className={cadence === 'monthly' ? 'is-active' : ''} onClick={() => { setCadence('monthly'); setInterestSaved(false); if (pendingCheckout) { const next = createPendingCheckout(selectedPlan, 'monthly'); if (next) { savePendingCheckout(next); setPendingCheckout(next) } } }}>{copy.monthly}</button>
+            <button type="button" className={cadence === 'annual' ? 'is-active' : ''} onClick={() => { setCadence('annual'); setInterestSaved(false); if (pendingCheckout) { const next = createPendingCheckout(selectedPlan, 'annual'); if (next) { savePendingCheckout(next); setPendingCheckout(next) } } }}>{copy.annual}<em>{copy.annualSave}</em></button>
           </fieldset>
         </div>
         <div className="subscription-plan-grid">
@@ -282,7 +318,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
 
         <div className="subscription-commit-bar">
           <div><span>{locale === 'en' ? 'Your choice' : '你的选择'}</span><strong>{locale === 'en' ? chosenPlan.nameEn : chosenPlan.name} · {formatPlanPrice(chosenPlan, locale, cadence)}</strong><small>{selectedPlan === 'free' ? (locale === 'en' ? 'No account or payment required to start.' : '开始体验无需注册，也不会扣款。') : copy.planPriceHint}</small></div>
-          <div className="subscription-commit-actions"><button type="button" className="subscription-interest-button subscription-interest-secondary" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}</button><button type="button" className="subscription-interest-button" onClick={() => void startCheckout()} disabled={busy}>{checkoutState === 'pending' ? copy.checkoutPending : checkoutState === 'ready' ? copy.checkoutReady : selectedPlan === 'free' ? copy.startTrial : copy.checkoutCta}<ChevronRight aria-hidden="true" /></button></div>
+          <div className="subscription-commit-actions"><button type="button" className="subscription-interest-button subscription-interest-secondary" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}</button><button type="button" className="subscription-interest-button" onClick={() => void startCheckout()} disabled={busy}>{checkoutState === 'pending' ? copy.checkoutPending : checkoutState === 'ready' ? copy.checkoutReady : checkoutState === 'restored' ? copy.checkoutCta : selectedPlan === 'free' ? copy.startTrial : copy.checkoutCta}<ChevronRight aria-hidden="true" /></button></div>
         </div>
         <p className="subscription-privacy-note">{copy.interestPrivacy}</p>
 

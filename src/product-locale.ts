@@ -85,6 +85,10 @@ export const productCopy = {
     checkoutCta: '继续结算',
     checkoutPending: '已记录，等待支付接入',
     checkoutReady: '结算已准备好',
+    checkoutRestoreTitle: '你的方案还在这里',
+    checkoutRestoreText: '登录后会恢复刚才选择的方案和计费周期，不会重复选择。',
+    checkoutAccountReady: '已恢复选择，登录后即可继续结算。',
+    checkoutIntentStatus: '结算意向',
   },
   en: {
     language: 'Language',
@@ -168,6 +172,10 @@ export const productCopy = {
     checkoutCta: 'Continue to checkout',
     checkoutPending: 'Saved while billing connects',
     checkoutReady: 'Checkout is ready',
+    checkoutRestoreTitle: 'Your plan is still here',
+    checkoutRestoreText: 'Sign in and we will restore the plan and billing cadence you just chose.',
+    checkoutAccountReady: 'Your choice is restored. You can continue to checkout.',
+    checkoutIntentStatus: 'Checkout intent',
   },
 } as const
 

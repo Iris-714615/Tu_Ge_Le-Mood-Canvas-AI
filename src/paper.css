@@ -2382,3 +2382,9 @@ header {
   .account-entry { min-width: 208px; grid-template-columns: 34px minmax(72px, 1fr) auto 14px; }
   .language-trigger { padding-inline: 10px; }
 }
+
+
+.subscription-commit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+.subscription-interest-secondary { background: transparent; color: var(--tugele-forest); border: 1px solid #cfdcc9; box-shadow: none; }
+.subscription-interest-secondary:hover { background: #f4f8f1; }
+@media (max-width: 680px) { .subscription-commit-actions { width: 100%; } .subscription-commit-actions .subscription-interest-button { flex: 1 1 190px; } }

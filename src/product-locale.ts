@@ -82,6 +82,9 @@ export const productCopy = {
     interestSaved: '已保存。支付开通后会优先通知你。',
     interestRequiresAccount: '登录后才能保存开通偏好。',
     interestPrivacy: '这里只保存你的方案偏好，不会提前扣款。',
+    checkoutCta: '继续结算',
+    checkoutPending: '已记录，等待支付接入',
+    checkoutReady: '结算已准备好',
   },
   en: {
     language: 'Language',
@@ -162,6 +165,9 @@ export const productCopy = {
     interestSaved: 'Saved. You will be first to know when billing opens.',
     interestRequiresAccount: 'Sign in to save your launch preference.',
     interestPrivacy: 'We only save the plan you prefer. Nothing is charged now.',
+    checkoutCta: 'Continue to checkout',
+    checkoutPending: 'Saved while billing connects',
+    checkoutReady: 'Checkout is ready',
   },
 } as const
 

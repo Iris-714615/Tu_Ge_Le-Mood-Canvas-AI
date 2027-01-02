@@ -116,6 +116,16 @@ export function consumeCredits(entitlement: ProductEntitlement, units: number, n
   }
 }
 
+export function releaseCredits(entitlement: ProductEntitlement, units: number, now = Date.now()): ProductEntitlement | null {
+  if (!Number.isInteger(units) || units <= 0 || entitlement.consumedCredits < units) return null
+  return {
+    ...entitlement,
+    credits: entitlement.credits + units,
+    consumedCredits: entitlement.consumedCredits - units,
+    updatedAt: now,
+  }
+}
+
 export function formatPlanPrice(plan: ProductPlan, locale: 'zh' | 'en', cadence: 'monthly' | 'annual' = 'monthly') {
   if (plan.priceCents === 0) return locale === 'en' ? 'Free' : '免费'
   const cents = cadence === 'annual' ? plan.annualPriceCents : plan.priceCents

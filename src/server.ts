@@ -61,7 +61,7 @@ import { loginAccount, logoutAccount, registerAccount, resolveAccountUser } from
 import { listArtworks, migrateArtworks, readArtworkImage } from './account-artworks'
 import type { Bucket } from './media/contracts'
 import { PRODUCT_PLANS } from './account-entitlements'
-import { consumeAccountCredits, ensureAccountTrial } from './account-entitlements-server'
+import { consumeAccountCredits, ensureAccountTrial, releaseAccountCredits } from './account-entitlements-server'
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
@@ -425,6 +425,21 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       const result = await consumeAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
       if (result.insufficient) return json({ error: 'insufficient_credits', entitlement: result.entitlement }, 402)
       return json({ entitlement: result.entitlement, replayed: result.replayed })
+    } catch {
+      return json({ error: 'entitlement_storage_unavailable' }, 503)
+    }
+  }
+  if (path === '/api/account/credits/release' && request.method === 'POST') {
+    if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user) return json({ error: 'sign_in_required' }, 401)
+    const body = await readJson(request)
+    const units = Number(body?.units)
+    const idempotencyKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
+    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
+    try {
+      const result = await releaseAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
+      return json({ entitlement: result.entitlement, released: result.released, replayed: result.replayed }, 200, { 'X-Idempotency-Key': `${idempotencyKey}:release` })
     } catch {
       return json({ error: 'entitlement_storage_unavailable' }, 503)
     }

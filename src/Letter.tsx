@@ -176,6 +176,7 @@ export function Letter({
   locale = "zh",
   onRequestAccount,
   onConsume,
+  onRelease,
   onLeave,
 }: {
   card: Card;
@@ -188,6 +189,7 @@ export function Letter({
   locale?: ProductLocale;
   onRequestAccount?: () => void;
   onConsume?: (units?: number, idempotencyKey?: string) => Promise<boolean>;
+  onRelease?: (units?: number, idempotencyKey?: string) => Promise<boolean>;
   onLeave?: () => void;
 }) {
   const copy = productCopy[locale];
@@ -571,6 +573,7 @@ export function Letter({
     setZoom(false);
   }
   const readingAttemptKeys = useRef(new Map<string, string>());
+  const failedReadingKeys = useRef(new Set<string>());
   async function send(retry: false | "visual" | "voice" | "detail" = false) {
     const words = retry ? prev?.story || "" : story.trim();
     if (busy) return;
@@ -585,9 +588,15 @@ export function Letter({
     const readingFingerprint = `${card.id}:${retry || "first"}:${words}`.slice(0, 140);
     const idempotencyKey = readingAttemptKeys.current.get(readingFingerprint) || crypto.randomUUID();
     readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
-    if (onConsume && !(await onConsume(1, idempotencyKey))) {
-      setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
-      return;
+    let creditReserved = false;
+    let creditSettled = false;
+    const retryingFailedAttempt = failedReadingKeys.current.has(readingFingerprint);
+    if (onConsume && !retry && !retryingFailedAttempt) {
+      if (!(await onConsume(1, idempotencyKey))) {
+        setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
+        return;
+      }
+      creditReserved = true;
     }
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -679,6 +688,8 @@ export function Letter({
         setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : retry === "detail" ? "这次还没写出更具体的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
         return;
       }
+      creditSettled = true;
+      failedReadingKeys.current.delete(readingFingerprint);
       if (correct && words)
         setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
       if (!retry) visualHistory.current = [];
@@ -720,6 +731,10 @@ export function Letter({
     } finally {
       clearTimeout(timeout);
       clearTimeout(slowTimer);
+      if (creditReserved && !creditSettled) {
+        const released = onRelease ? await onRelease(1, idempotencyKey) : false;
+        if (released) failedReadingKeys.current.add(readingFingerprint);
+      }
       setBusy(false);
     }
   }

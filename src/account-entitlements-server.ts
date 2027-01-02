@@ -56,3 +56,26 @@ export async function consumeAccountCredits(db: D1DatabaseLike, userId: string, 
     .bind(crypto.randomUUID(), userId, idempotencyKey, 'consume', units, nextBalance, updated).run()
   return { entitlement: await readAccountEntitlement(db, userId), replayed: false, insufficient: false }
 }
+
+
+/**
+ * Releases a reading reservation after a provider, transport, or response-contract failure.
+ * The original consume event stays in the ledger and a unique release event makes retries safe.
+ */
+export async function releaseAccountCredits(db: D1DatabaseLike, userId: string, units: number, idempotencyKey: string, now = Date.now()) {
+  const releaseKey = `${idempotencyKey}:release`
+  const replay = await db.prepare('SELECT balance_after FROM app_credit_events WHERE user_id = ? AND idempotency_key = ?').bind(userId, releaseKey).first<{ balance_after?: number }>()
+  if (replay && typeof replay.balance_after === 'number') return { entitlement: await readAccountEntitlement(db, userId), replayed: true, released: true }
+  const consumed = await db.prepare('SELECT units FROM app_credit_events WHERE user_id = ? AND idempotency_key = ? AND kind = ?').bind(userId, idempotencyKey, 'consume').first<{ units?: number }>()
+  if (!consumed || typeof consumed.units !== 'number' || consumed.units < units) return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: false }
+  const current = await ensureAccountTrial(db, userId, now)
+  if (!current) return { entitlement: null, replayed: false, released: false }
+  const updated = new Date(now).toISOString()
+  const nextBalance = current.credits + units
+  const result = await db.prepare('UPDATE app_entitlements SET credits = ?, consumed_credits = MAX(0, consumed_credits - ?), updated_at = ? WHERE user_id = ?')
+    .bind(nextBalance, units, updated, userId).run() as { meta?: { changes?: number } }
+  if ((result.meta?.changes ?? 0) < 1) return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: false }
+  await db.prepare('INSERT INTO app_credit_events (id, user_id, idempotency_key, kind, units, balance_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), userId, releaseKey, 'release', units, nextBalance, updated).run()
+  return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: true }
+}

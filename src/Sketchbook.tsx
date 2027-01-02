@@ -29,7 +29,7 @@ import {
 import { inspect, difference, colors, names } from "./vision";
 import { latestQualityNote } from "./product-polish";
 import { AccountButton, AccountDialog, type AccountUser } from "./components/AccountDialog";
-import { consumeProductCredits, readProductEntitlement, SubscriptionDialog } from "./components/SubscriptionDialog";
+import { consumeProductCredits, readProductEntitlement, releaseProductCredits, SubscriptionDialog } from "./components/SubscriptionDialog";
 import { TRIAL_CREDITS, planById, type ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
 import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding";
@@ -207,12 +207,17 @@ function Friend() {
     </svg>
   );
 }
-const readingExamples = [
+const readingExamplesZh = [
   { label: "有点轻松", story: "下班路上，终于能慢慢走了。", reply: "蓝线在下方，右上角有个黄点。你说的那点轻松，我在「终于能慢慢走了」这句里读到了。" },
   { label: "有点舍不得", story: "最后一次走这条下班路了。", reply: "还是这条蓝线和右上角的黄点。听你说是最后一次走这条路，这次我想多听听你的舍不得。" },
 ];
+const readingExamplesEn = [
+  { label: "A little lighter", story: "I could finally walk home slowly after work.", reply: "There is a blue line below and a yellow dot in the upper right. I hear the lightness you named in the word “finally”." },
+  { label: "A little bittersweet", story: "It was my last walk home along this route.", reply: "The blue line and yellow dot are still here. Since you said it was the last time, I want to stay with the bittersweet part a little longer." },
+];
 function FirstJourney({ onStart, locale, stage = "welcome" }: { onStart: () => void; locale: ProductLocale; stage?: OnboardingStage }) {
   const [selected, setSelected] = useState(0);
+  const readingExamples = locale === "en" ? readingExamplesEn : readingExamplesZh;
   const example = readingExamples[selected];
   return (
     <section className="journey-demo" aria-labelledby="journey-title" data-onboarding-stage={stage}>
@@ -235,7 +240,7 @@ function FirstJourney({ onStart, locale, stage = "welcome" }: { onStart: () => v
             {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
           </fieldset>
           <div aria-live="polite" aria-atomic="true">
-            <p>{locale === "en" ? "You said　" : "你说　"}{example.story}{example.label}。</p>
+            <p>{locale === "en" ? "You said　" : "你说　"}{example.story} {example.label}.</p>
             <p className="demo-letter">{locale === "en" ? "Example letter　" : "示例回信　"}{example.reply}</p>
           </div>
         </div>
@@ -321,6 +326,25 @@ export function Sketchbook() {
   useEffect(() => {
     setEntitlement(readProductEntitlement(accountUser?.id || 'guest'));
   }, [accountUser]);
+  async function releaseReadingCredit(units = 1, idempotencyKey = '') {
+    if (!idempotencyKey) return false
+    if (accountUser) {
+      try {
+        const response = await fetch('/api/account/credits/release', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ units, idempotencyKey }),
+        })
+        const body = await response.json().catch(() => ({})) as { entitlement?: ProductEntitlement }
+        if (response.ok && body.entitlement) { setEntitlement(body.entitlement); return true }
+      } catch { /* A later entitlement refresh can recover a transient release failure. */ }
+      return false
+    }
+    const next = releaseProductCredits('guest', units)
+    if (next) setEntitlement(next)
+    return Boolean(next)
+  }
   async function consumeReadingCredit(units = 1, idempotencyKey: string = crypto.randomUUID()) {
     if (accountUser) {
       try {
@@ -1519,6 +1543,7 @@ export function Sketchbook() {
                   locale={locale}
                   onRequestAccount={() => setAccountOpen(true)}
                   onConsume={consumeReadingCredit}
+                   onRelease={releaseReadingCredit}
                   shareContext={shareContext}
                   onLeave={() => setReading(false)}
                 />

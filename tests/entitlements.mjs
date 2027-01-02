@@ -12,7 +12,7 @@ const bundled = await esbuild.build({
   write: false,
 })
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`
-const { PRODUCT_PLANS, createTrialEntitlement, consumeCredits, isTrialActive, planById, formatPlanPrice } = await import(moduleUrl)
+const { PRODUCT_PLANS, createTrialEntitlement, consumeCredits, releaseCredits, isTrialActive, planById, formatPlanPrice } = await import(moduleUrl)
 
 test('product plan catalog exposes a free tier and a recommended paid tier', () => {
   assert.equal(PRODUCT_PLANS[0].id, 'free')
@@ -38,4 +38,13 @@ test('credit consumption is bounded and never creates negative balance', () => {
   assert.equal(next?.credits, 1)
   assert.equal(next?.consumedCredits, 1)
   assert.equal(consumeCredits(entitlement, 99), null)
+})
+
+
+test('failed reading reservations can be released without creating negative usage', () => {
+  const consumed = consumeCredits(createTrialEntitlement('guest', 100), 1, 200)
+  const released = releaseCredits(consumed, 1, 300)
+  assert.equal(released?.credits, 2)
+  assert.equal(released?.consumedCredits, 0)
+  assert.equal(releaseCredits(released, 1), null)
 })

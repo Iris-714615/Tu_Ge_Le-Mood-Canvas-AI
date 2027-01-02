@@ -5,6 +5,7 @@ import {
   TRIAL_CREDITS,
   createTrialEntitlement,
   consumeCredits,
+  releaseCredits,
   formatPlanPrice,
   planById,
   isTrialActive,
@@ -56,6 +57,15 @@ export function readProductEntitlement(ownerId: string) {
   return readEntitlement(ownerId)
 }
 
+export function releaseProductCredits(ownerId: string, units = 1) {
+  if (typeof window === 'undefined') return null
+  const current = readEntitlement(ownerId)
+  if (!current) return null
+  const next = releaseCredits(current, units)
+  if (next) saveProductEntitlement(next)
+  return next
+}
+
 export function consumeProductCredits(ownerId: string, units = 1) {
   if (typeof window === 'undefined') return null
   const current = readEntitlement(ownerId)
@@ -77,6 +87,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [billingConfigured, setBillingConfigured] = useState(false)
   const [interestSaved, setInterestSaved] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready'>('idle')
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
@@ -85,6 +96,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     if (!open) return
     setNotice('')
     setInterestSaved(false)
+    setCheckoutState('idle')
     setEntitlement(readEntitlement(ownerId))
     Promise.all([
       fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
@@ -137,6 +149,45 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     setSelectedPlan(planId)
     setInterestSaved(false)
     setNotice('')
+  }
+
+  async function startCheckout() {
+    if (selectedPlan === 'free') {
+      await startTrial()
+      return
+    }
+    if (!accountUser) {
+      setNotice(copy.interestRequiresAccount)
+      onRequestAccount?.()
+      return
+    }
+    setBusy(true)
+    setCheckoutState('idle')
+    try {
+      const requestId = crypto.randomUUID()
+      const response = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+        body: JSON.stringify({ planId: selectedPlan, cadence, idempotencyKey: requestId }),
+      })
+      const body = await response.json().catch(() => ({})) as { checkout?: { amountCents?: number; currency?: string }; error?: string }
+      if (response.ok && body.checkout) {
+        setCheckoutState('ready')
+        setNotice(copy.checkoutReady)
+        return
+      }
+      if (response.status === 503 && body.checkout) {
+        setCheckoutState('pending')
+        setNotice(copy.checkoutNotReady)
+        return
+      }
+      setNotice(copy.accountUnavailable)
+    } catch {
+      setNotice(copy.accountUnavailable)
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function saveInterest() {
@@ -231,7 +282,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
 
         <div className="subscription-commit-bar">
           <div><span>{locale === 'en' ? 'Your choice' : '你的选择'}</span><strong>{locale === 'en' ? chosenPlan.nameEn : chosenPlan.name} · {formatPlanPrice(chosenPlan, locale, cadence)}</strong><small>{selectedPlan === 'free' ? (locale === 'en' ? 'No account or payment required to start.' : '开始体验无需注册，也不会扣款。') : copy.planPriceHint}</small></div>
-          <button type="button" className="subscription-interest-button" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}<ChevronRight aria-hidden="true" /></button>
+          <div className="subscription-commit-actions"><button type="button" className="subscription-interest-button subscription-interest-secondary" onClick={() => void saveInterest()} disabled={busy || interestSaved}>{interestSaved ? copy.interestSaved : copy.interestCta}</button><button type="button" className="subscription-interest-button" onClick={() => void startCheckout()} disabled={busy}>{checkoutState === 'pending' ? copy.checkoutPending : checkoutState === 'ready' ? copy.checkoutReady : selectedPlan === 'free' ? copy.startTrial : copy.checkoutCta}<ChevronRight aria-hidden="true" /></button></div>
         </div>
         <p className="subscription-privacy-note">{copy.interestPrivacy}</p>
 

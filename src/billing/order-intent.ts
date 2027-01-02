@@ -11,6 +11,11 @@ export type CheckoutOrderIntent = {
   state: CheckoutOrderState
   provider: string
   providerRef: string | null
+  providerSessionId: string | null
+  checkoutUrl: string | null
+  checkoutUrlExpiresAt: number | null
+  providerErrorCode: string | null
+  sessionCreatedAt: number | null
   idempotencyKey: string
   createdAt: number
   updatedAt: number
@@ -26,6 +31,11 @@ export type CheckoutOrderRow = {
   state: CheckoutOrderState
   provider: string
   provider_ref?: string | null
+  provider_session_id?: string | null
+  checkout_url?: string | null
+  checkout_url_expires_at?: number | null
+  provider_error_code?: string | null
+  session_created_at?: number | null
   idempotency_key: string
   created_at: number
   updated_at: number
@@ -59,6 +69,11 @@ export function createCheckoutOrderIntent(input: {
     state: 'created',
     provider: input.provider ?? 'pending',
     providerRef: null,
+    providerSessionId: null,
+    checkoutUrl: null,
+    checkoutUrlExpiresAt: null,
+    providerErrorCode: null,
+    sessionCreatedAt: null,
     idempotencyKey: input.idempotencyKey,
     createdAt: now,
     updatedAt: now,
@@ -77,6 +92,11 @@ export function mapCheckoutOrderRow(row: CheckoutOrderRow | null): CheckoutOrder
     state: row.state,
     provider: row.provider,
     providerRef: row.provider_ref ?? null,
+    providerSessionId: row.provider_session_id ?? null,
+    checkoutUrl: row.checkout_url ?? null,
+    checkoutUrlExpiresAt: row.checkout_url_expires_at == null ? null : Number(row.checkout_url_expires_at),
+    providerErrorCode: row.provider_error_code ?? null,
+    sessionCreatedAt: row.session_created_at == null ? null : Number(row.session_created_at),
     idempotencyKey: row.idempotency_key,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),

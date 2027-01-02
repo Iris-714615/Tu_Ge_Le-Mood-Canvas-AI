@@ -1,6 +1,7 @@
-export type QualityNote = { version: string; title: string };
+export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.405.0", title: "V503 结算会话契约、支付地址安全校验与可恢复失败状态", titleEn: "V503 checkout session safety and recovery" },
   { version: "2.404.0", title: "V502 支付 webhook 安全校验、额度幂等发放与退款回收" },
   { version: "2.402.0", title: "V500 可恢复结算意向与登录后自动续接" },
   { version: "2.400.0", title: "V498 立体商业化表面：额度、语言与身份入口统一分层" },
@@ -267,6 +268,7 @@ export const qualityLog: QualityNote[] = [
   { version: "2.20.0", title: "加密备份与恢复预检" },
 ];
 
-export function latestQualityNote() {
-  return qualityLog[0] ?? { version: "2.20.0", title: "本机优先绘画" };
+export function latestQualityNote(locale: "zh" | "en" = "zh") {
+  const note = qualityLog[0] ?? { version: "2.20.0", title: "本机优先绘画", titleEn: "On-device sketching" };
+  return locale === "en" ? { ...note, title: note.titleEn ?? "On-device sketching" } : note;
 }

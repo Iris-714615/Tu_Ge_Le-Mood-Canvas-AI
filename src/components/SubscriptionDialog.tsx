@@ -91,7 +91,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [busy, setBusy] = useState(false)
   const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready' | 'restored'>('idle')
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null)
-  const [latestOrder, setLatestOrder] = useState<{ id: string; planId: string; cadence: BillingCadence; amountCents: number; state: CheckoutOrderState; providerReady: boolean; nextAction: string } | null>(null)
+  const [latestOrder, setLatestOrder] = useState<{ id: string; planId: string; cadence: BillingCadence; amountCents: number; state: CheckoutOrderState; providerReady: boolean; checkoutUrl?: string | null; checkoutSessionState?: 'created' | 'pending' | 'unavailable'; nextAction: string } | null>(null)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
@@ -207,18 +207,25 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
         body: JSON.stringify({ planId: selectedPlan, cadence, idempotencyKey: requestId }),
       })
-      const body = await response.json().catch(() => ({})) as { checkout?: { id: string; amountCents?: number; currency?: string; state?: CheckoutOrderState; providerReady?: boolean; nextAction?: string; planId?: string; cadence?: BillingCadence }; error?: string; replayed?: boolean }
+      const body = await response.json().catch(() => ({})) as { checkout?: { id: string; amountCents?: number; currency?: string; state?: CheckoutOrderState; providerReady?: boolean; checkoutUrl?: string | null; checkoutSessionState?: 'created' | 'pending' | 'unavailable'; nextAction?: string; planId?: string; cadence?: BillingCadence }; error?: string; replayed?: boolean }
       if (response.ok && body.checkout) {
-        setLatestOrder({ id: body.checkout.id, planId: body.checkout.planId ?? selectedPlan, cadence: body.checkout.cadence ?? cadence, amountCents: body.checkout.amountCents ?? 0, state: body.checkout.state ?? 'created', providerReady: Boolean(body.checkout.providerReady), nextAction: body.checkout.nextAction ?? 'connect_payment' })
-        clearPendingCheckout()
-        setPendingCheckout(null)
-        setCheckoutState('ready')
-        setNotice(copy.checkoutReady)
+        setLatestOrder({ id: body.checkout.id, planId: body.checkout.planId ?? selectedPlan, cadence: body.checkout.cadence ?? cadence, amountCents: body.checkout.amountCents ?? 0, state: body.checkout.state ?? 'created', providerReady: Boolean(body.checkout.providerReady), checkoutUrl: body.checkout.checkoutUrl ?? null, checkoutSessionState: body.checkout.checkoutSessionState, nextAction: body.checkout.nextAction ?? 'connect_payment' })
+        if (body.checkout.providerReady && body.checkout.checkoutUrl) {
+          clearPendingCheckout()
+          setPendingCheckout(null)
+          setCheckoutState('ready')
+          setNotice(copy.checkoutOpen)
+          window.location.assign(body.checkout.checkoutUrl)
+          return
+        }
+        setCheckoutState('pending')
+        setNotice(copy.checkoutProviderUnavailable)
         return
       }
       if (response.status === 503 && body.checkout) {
+        setLatestOrder({ id: body.checkout.id, planId: body.checkout.planId ?? selectedPlan, cadence: body.checkout.cadence ?? cadence, amountCents: body.checkout.amountCents ?? 0, state: body.checkout.state ?? 'created', providerReady: false, checkoutUrl: null, checkoutSessionState: body.checkout.checkoutSessionState ?? 'unavailable', nextAction: body.checkout.nextAction ?? 'connect_payment' })
         setCheckoutState('pending')
-        setNotice(copy.checkoutNotReady)
+        setNotice(body.error === 'provider_unavailable' ? copy.checkoutProviderUnavailable : copy.checkoutNotReady)
         return
       }
       setNotice(copy.accountUnavailable)

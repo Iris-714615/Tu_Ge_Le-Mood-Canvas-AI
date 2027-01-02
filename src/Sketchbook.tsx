@@ -1906,7 +1906,7 @@ export function Sketchbook() {
       </main>
       <footer hidden={focused && step < 2}>
         <LockKeyhole />
-        {locale === "en" ? `Tu Ge Le ${starter.version} · ${latestQualityNote().title} · On-device processing · For self-exploration, not diagnosis` : `涂个乐 ${starter.version} · ${latestQualityNote().title} · 本机处理 · 仅供自我探索，不作心理诊断`} {" "}
+        {locale === "en" ? `Tu Ge Le ${starter.version} · ${latestQualityNote(locale).title} · On-device processing · For self-exploration, not diagnosis` : `涂个乐 ${starter.version} · ${latestQualityNote(locale).title} · 本机处理 · 仅供自我探索，不作心理诊断`} {" "}
         <a
           href={
             typeof location !== "undefined" && location.protocol === "file:"

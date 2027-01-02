@@ -70,7 +70,8 @@ import { applyPaymentEvent } from './billing/payment-state'
 import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
 import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
 import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
-import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type ProviderCheckoutInput } from './billing/payment-provider'
+import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type PaymentProviderName, type ProviderCheckoutInput } from './billing/payment-provider'
+import { evaluatePaymentReadiness, publicPaymentReadiness } from './billing/payment-readiness'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
@@ -297,9 +298,11 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (user && env.ACCOUNT_DB) {
       try { entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id) } catch { entitlement = null }
     }
+    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
     return json({
       configured: Boolean(env.ACCOUNT_DB),
       billingConfigured: Boolean(env.COMMERCE_DB),
+      billingReadiness: publicPaymentReadiness(billingReadiness),
       user,
       entitlement,
       plans: PRODUCT_PLANS.filter(plan => plan.id !== 'creator').map(plan => ({
@@ -346,6 +349,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     }
   }
   if (path === '/api/health/launch' && request.method === 'GET') {
+    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
     const readiness = evaluateLaunchReadiness({
       accountDb: Boolean(env.ACCOUNT_DB),
       commerceDb: Boolean(env.COMMERCE_DB),
@@ -357,7 +361,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     })
     const blockers = readiness.checks.filter(check => !check.ready && check.severity === 'blocker').map(check => check.key)
     const warnings = readiness.checks.filter(check => !check.ready && check.severity === 'warning').map(check => check.key)
-    return json({ ...readiness, report: buildLaunchReport({ version: starter.version, ready: readiness.ready, blockers, warnings }), generatedAt: new Date().toISOString() }, readiness.ready ? 200 : 503)
+    return json({ ...readiness, billingReadiness: publicPaymentReadiness(billingReadiness), report: buildLaunchReport({ version: starter.version, ready: readiness.ready, blockers, warnings }), generatedAt: new Date().toISOString() }, readiness.ready ? 200 : 503)
   }
   if (path === '/api/billing/checkout' && request.method === 'POST') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
@@ -413,7 +417,13 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         await env.COMMERCE_DB.prepare(`UPDATE app_checkout_orders SET provider = ?, provider_session_id = ?, checkout_url = ?, checkout_url_expires_at = ?, provider_error_code = ?, session_created_at = ?, updated_at = ? WHERE id = ? AND account_id = ?`)
           .bind(resolvedOrder.provider, resolvedOrder.providerSessionId, resolvedOrder.checkoutUrl, resolvedOrder.checkoutUrlExpiresAt, resolvedOrder.providerErrorCode, resolvedOrder.sessionCreatedAt, resolvedOrder.updatedAt, order.id, user.id).run()
       }
-      const responseCheckout = { ...resolvedOrder, nextAction: checkoutOrderNextAction(resolvedOrder), providerReady: sessionState === 'created', checkoutSessionState: sessionState, checkoutUrl: resolvedOrder.checkoutUrl }
+      const billingReadiness = evaluatePaymentReadiness({
+        ...(env as unknown as Record<string, unknown>),
+        selectedProvider: selectedProvider as PaymentProviderName,
+        commerceConfigured: true,
+        adapterAvailable: sessionState === 'created',
+      })
+      const responseCheckout = { ...resolvedOrder, nextAction: checkoutOrderNextAction(resolvedOrder), providerReady: sessionState === 'created', checkoutSessionState: sessionState, checkoutUrl: resolvedOrder.checkoutUrl, billingReadiness: publicPaymentReadiness(billingReadiness) }
       if (sessionState !== 'created' && ['created', 'failed', 'canceled'].includes(resolvedOrder.state)) {
         return json({ error: 'provider_unavailable', providerErrorCode, checkout: responseCheckout, replayed: Boolean(existing) }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
       }
@@ -500,9 +510,11 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         latestOrder = null
       }
     }
+    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
     return json({
       configured: Boolean(env.ACCOUNT_DB),
       billingConfigured: Boolean(env.COMMERCE_DB),
+      billingReadiness: publicPaymentReadiness(billingReadiness),
       user,
       entitlement,
       latestOrder,

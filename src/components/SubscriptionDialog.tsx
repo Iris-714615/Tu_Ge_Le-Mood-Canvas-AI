@@ -87,6 +87,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [cadence, setCadence] = useState<BillingCadence>('monthly')
   const [notice, setNotice] = useState('')
   const [billingConfigured, setBillingConfigured] = useState(false)
+  const [billingReadiness, setBillingReadiness] = useState<{ status: 'ready' | 'setup_required' | 'adapter_pending' | 'demo_locked' | 'storage_missing'; publicMessageCode?: string; checkoutCapable?: boolean; webhookCapable?: boolean } | null>(null)
   const [interestSaved, setInterestSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready' | 'restored'>('idle')
@@ -115,6 +116,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       fetch('/api/account/overview', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
     ]).then(([entitlementBody, interestBody, overviewBody]) => {
       setBillingConfigured(Boolean(entitlementBody?.billingConfigured))
+      setBillingReadiness(overviewBody?.billingReadiness ?? entitlementBody?.billingReadiness ?? null)
       setLatestOrder(overviewBody?.latestOrder ?? null)
       if (entitlementBody?.entitlement) {
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
@@ -125,7 +127,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         setCadence(interestBody.interest.cadence === 'annual' ? 'annual' : 'monthly')
         setInterestSaved(true)
       }
-    }).catch(() => setBillingConfigured(false))
+    }).catch(() => { setBillingConfigured(false); setBillingReadiness(null) })
   }, [open, ownerId, accountUser])
 
   function commit(next: ProductEntitlement) {
@@ -304,6 +306,12 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         )}
 
         {notice && <p className="subscription-notice" role="status">{notice}</p>}
+        {billingReadiness && billingReadiness.status !== 'ready' && <aside className={`subscription-billing-readiness subscription-billing-${billingReadiness.status}`} role="status">
+          <span className="subscription-billing-readiness-dot" aria-hidden="true" />
+          <div><strong>{locale === 'en' ? (billingReadiness.status === 'adapter_pending' ? 'Secure checkout is being connected' : billingReadiness.status === 'demo_locked' ? 'Demo mode is active' : 'Membership checkout is preparing') : (billingReadiness.status === 'adapter_pending' ? '安全支付正在接入' : billingReadiness.status === 'demo_locked' ? '当前为演示模式' : '会员支付正在准备')}</strong><small>{locale === 'en' ? (billingReadiness.status === 'adapter_pending' ? 'Your plan choice is saved. We will never mark an order paid before the payment provider confirms it.' : 'You can still start the free reading. Paid membership will become available after the payment setup is complete.') : (billingReadiness.status === 'adapter_pending' ? '你的套餐选择已保存。只有支付通道确认后才会标记为已付款。' : '你仍然可以先开始免费读画，支付配置完成后再开通会员。')}</small></div>
+          <span className="subscription-billing-readiness-state">{locale === 'en' ? billingReadiness.status.replace('_', ' ') : billingReadiness.status === 'adapter_pending' ? '待接入' : billingReadiness.status === 'demo_locked' ? '演示模式' : '待配置'}</span>
+        </aside>}
+
         {latestOrder && <aside className={`subscription-order-status subscription-order-${latestOrder.state}`} role="status">
           <div className="subscription-order-status-icon" aria-hidden="true">{latestOrder.state === 'paid' ? '✓' : latestOrder.state === 'failed' ? '!' : latestOrder.state === 'canceled' ? '×' : '•'}</div>
           <div><strong>{locale === 'en' ? 'Order ' : '订单 '}{latestOrder.id.slice(-8)}</strong><span>{latestOrder.state === 'created' ? (locale === 'en' ? 'Saved. Payment channel is being connected.' : '已保存，支付通道正在接入。') : latestOrder.state === 'pending' ? (locale === 'en' ? 'Waiting for payment confirmation.' : '等待支付确认。') : latestOrder.state === 'paid' ? (locale === 'en' ? 'Paid. Membership credits can be granted.' : '已支付，可发放会员额度。') : latestOrder.state === 'failed' ? (locale === 'en' ? 'Payment failed. You can retry.' : '支付失败，可以重试。') : latestOrder.state === 'canceled' ? (locale === 'en' ? 'Canceled. You can start again.' : '已取消，可以重新发起。') : (locale === 'en' ? 'Refunded. Contact support if needed.' : '已退款，如需帮助请联系客服。')}</span></div>

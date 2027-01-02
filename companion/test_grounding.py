@@ -263,7 +263,11 @@ class GroundingContracts(TestCase):
     def test_event_fallback_varies_by_coexisting_feeling(self):
         first=request(story='门卡今天还回去了，有点失落，还是想回原来的工位看看。')
         first.replyDepth='full'
+        incomplete={'letter':'门卡今天回去了，有点失落。'}
+        self.assertAlmostEqual(reply_quality_signals(first,incomplete,{})['factCoverage'],1/3)
+        self.assertTrue(needs_grounded_recovery(first,incomplete,{}))
         value=grounded_fallback(first,{'replyAngle':'event'},lambda _:False)
+        self.assertEqual(reply_quality_signals(first,value,{})['factCoverage'],1.0)
         self.assertIsNotNone(value)
         self.assertIn('失落',value['letter'])
 
@@ -1025,6 +1029,13 @@ class V385FollowupSpecificityContracts(TestCase):
         self.assertIn('小点',terms)
         question=_choose_followup(request(story='我画的那个小点才是主角。',mode='ask'),'我画的那个小点才是主角。',{'replyAngle':'art'},lambda _:False)
         self.assertIn('小点',question)
+
+    def test_focal_question_does_not_require_art_criticism(self):
+        q=request(story='右边这个很小的点才是主角，别被旁边的线带走。',mode='ask')
+        self.assertTrue(follow_issues(q,'你提到右边那个小点是主角，它在画面里具体承担了什么样的角色或功能？',{},lambda _:False))
+        self.assertIn('点',_choose_followup(q,q.story,{},lambda _:False))
+        q.story='右边这个小点才是主角，我想聊聊它的功能。'
+        self.assertFalse(follow_issues(q,'这个小点有什么功能？',{},lambda _:False))
 
     def test_rejects_mechanical_focal_praise(self):
         q=request(story='右边这个小点才是主角。')

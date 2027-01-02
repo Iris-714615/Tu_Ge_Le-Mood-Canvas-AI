@@ -44,6 +44,9 @@ jobs:
       - name: Core runtime unit tests
         run: pnpm run test:core
 
+      - name: Reading, consent and release checks
+        run: pnpm run test:reading
+
       - name: Membership settlement and credit ledger tests
         run: pnpm run test:billing
 

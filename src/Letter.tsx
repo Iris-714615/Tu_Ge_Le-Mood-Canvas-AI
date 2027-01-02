@@ -18,7 +18,8 @@ import { productCopy, type ProductLocale } from "./product-locale";
 import { resultNudge } from "./billing/result-guidance";
 import { classifyResponseLayer } from "./billing/response-layer";
 import { mergeCorrections } from "./billing/correction-memory";
-import { assessReplyQuality } from "./billing/reply-quality";
+import { meaningChoices, selectedMeaning, type MeaningChoice } from "./reading-memory";
+import { assessReplyQuality, redundantRewrite } from "./billing/reply-quality";
 import { clarificationDecision } from "./billing/clarify";
 import { ReadingStudioPanel } from "./components/ReadingStudioPanel";
 const endpoint = "http://127.0.0.1:17863";
@@ -55,6 +56,8 @@ function shouldUseFullReply(text: string, retry: false | "visual" | "voice" | "d
 
 type Reply = {
   paused?: boolean;
+  observationOnly?: boolean;
+  quality?: ReturnType<typeof assessReplyQuality>;
   authorOnly?: boolean;
   psychology?: PsychologyCard[];
   personalMeaning?: PersonalMeaning | null;
@@ -78,7 +81,7 @@ type Reply = {
   correctionAcknowledgment?: boolean;
   correctionCount?: number;
   correctionSummary?: string;
-  qualitySignals?: { factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualNoNewEvidence?: boolean; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean; attributes?: { color?: string; mark?: string; position?: string; composition?: string } }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
+  qualitySignals?: { emotionClauseMap?: { term: string; degree: string; clause: string }[]; factCoverage?: number; emotionCoverage?: number; visualGrounded?: boolean; evidenceMode?: string; angleChanged?: boolean; visualDetailCount?: number; visualDetailsTotal?: number; visualRotationRequested?: boolean; visualRotationCount?: number; visualNoNewEvidence?: boolean; visualDetails?: { text: string; source?: string; mentioned?: boolean; new?: boolean; attributes?: { color?: string; mark?: string; position?: string; composition?: string } }[]; emotionEcho?: { text: string; mentioned?: boolean }[]; specific?: boolean; angle?: string };
   followupFallback?: boolean;
   followupUnavailable?: boolean;
   fallbackReply?: boolean;
@@ -110,6 +113,8 @@ function validResponse(value: unknown) {
   if (r.qualitySignals != null) {
     if (typeof r.qualitySignals !== "object" || Array.isArray(r.qualitySignals)) return false;
     const signals = r.qualitySignals as Record<string, unknown>;
+    const clauses = signals.emotionClauseMap;
+    if (clauses != null && (!Array.isArray(clauses) || !clauses.every(item => item && typeof item.term === "string" && typeof item.degree === "string" && typeof item.clause === "string"))) return false;
     for (const name of ["emotionEcho", "visualDetails"]) {
       const rows = signals[name];
       if (rows != null && (!Array.isArray(rows) || !rows.every(item => item && typeof item.text === "string" &&
@@ -357,7 +362,7 @@ export function Letter({
     meaningPlaceholder: "只写你愿意记下的含义",
     remember: "随画记住",
     saveMeaningHint: "添加或移除后，点「存入画册」或「更新画册」保存更改。含义默认留在本机画册。",
-    previousMeaning: "{ui.previousMeaning}",
+    previousMeaning: "从画册选一条你写过的含义",
     noMeaning: "不提供（默认）",
     onlyThisReply: "只用于这次回信。",
     responseMode: "你希望我怎样回应？",
@@ -442,7 +447,7 @@ export function Letter({
   const [names, setNames] = useState<string[]>(() => mergeCorrections([], card.aiCorrections || []));
   const [meaningSubject, setMeaningSubject] = useState("");
   const [meaningText, setMeaningText] = useState("");
-  const [meaningChoice, setMeaningChoice] = useState("");
+  const [meaningChoice, setMeaningChoice] = useState<MeaningChoice | null>(null);
   const [explorePrompt, setExplorePrompt] = useState<PsychologyCard | null>(null);
   const [feedback, setFeedback] = useState("");
   const copyTimer = useRef<number | undefined>(undefined);
@@ -476,17 +481,17 @@ export function Letter({
     abort = useRef<AbortController | null>(null);
   const prev = thread.at(-1),
     old = book.filter((c) => c.id !== card.id),
-    nudge = prev ? resultNudge({ clarify: prev.clarify, visualDetailCount: prev.qualitySignals?.visualDetailCount, emotionCoverage: prev.qualitySignals?.emotionCoverage, correctionCount: prev.correctionCount }, locale) : "",
+    nudge = prev && !prev.paused && !prev.observationOnly && !prev.story ? resultNudge({ clarify: prev.clarify, visualDetailCount: prev.qualitySignals?.visualDetailCount, emotionCoverage: prev.qualitySignals?.emotionCoverage, correctionCount: prev.correctionCount }, locale) : "",
     layer = prev ? classifyResponseLayer({ clarify: prev.clarify, observationBasis: prev.observationBasis, visualGrounded: prev.qualitySignals?.visualGrounded, factCoverage: prev.qualitySignals?.factCoverage, emotionCoverage: prev.qualitySignals?.emotionCoverage }) : "clarify",
-    quality = prev ? assessReplyQuality(prev.letter, recent.current) : "fresh",
+    quality = prev?.quality ?? "fresh",
     clarification = prev ? clarificationDecision({ visualGrounded: prev.qualitySignals?.visualGrounded, visualDetailCount: prev.qualitySignals?.visualDetailCount, candidate: prev.candidate, correctionCount: prev.correctionCount }, locale) : { ask: false, reason: "none", prompt: "" },
     selected = old.find((c) => String(c.id) === compare);
-  const meaningOptions = [card, ...old].flatMap((c) => (c.personalMeanings || []).map((m, i) => ({ key: `${c.id}-${i}`, label: c.title || "未命名画作", value: m })));
-  const chosenMeaning = meaningOptions.find((m) => m.key === meaningChoice)?.value;
+  const meaningOptions = meaningChoices([card, ...old], story);
+  const suggestion = meaningOptions.find(item => item.match);
+  const chosenMeaning = selectedMeaning(meaningOptions, meaningChoice, story, correct);
   const details = prev?.qualitySignals?.visualDetails || [];
-  const feelings = prev?.qualitySignals?.emotionEcho || [];
   const observed = prev?.seen.split(/[，,；。]/).filter(Boolean) || [];
-  const repeatsObservation = prev?.visualNote && !!prev.letter && observed.length > 0 && observed.every(part => prev.letter.includes(part) || details.some(d => d.text.includes(part)));
+  const repeatsObservation = (prev?.visualNote || prev?.observationOnly) && !!prev.letter && observed.length > 0 && observed.every(part => prev.letter.includes(part) || details.some(d => d.text.includes(part)));
   const composition = prev?.visualNote
     ? (prev.composition || "").replace(prev.letter, "").trim()
     : prev?.composition;
@@ -531,6 +536,7 @@ export function Letter({
     responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [prev?.id]);
   function correctReply() {
+    setMeaningChoice(null);
     setCorrect(true);
     setFeedback("更正刚才的理解，以我这次说的为准");
     focusStory();
@@ -565,7 +571,7 @@ export function Letter({
     setFocus(null);
     setCorrect(false);
     setCompare("");
-    setMeaningChoice("");
+    setMeaningChoice(null);
     setExplorePrompt(null);
     setLastRetry(false);
     setError("");
@@ -584,27 +590,32 @@ export function Letter({
       input.current?.focus();
       return;
     }
-    const readingFingerprint = `${card.id}:${retry || "first"}:${words}`.slice(0, 140);
+    const readingFingerprint = JSON.stringify([card.id, retry, words, correct, focus, chosenMeaning, mode, compare]);
     const idempotencyKey = readingAttemptKeys.current.get(readingFingerprint) || crypto.randomUUID();
-    readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
+    setError("");
+    const ctrl = new AbortController();
+    abort.current = ctrl;
     let creditReserved = false;
     let creditSettled = false;
-    if (onConsume && !retry) {
-      if (!(await onConsume(1, idempotencyKey))) {
-        setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
+    if (onConsume && (!retry || prev?.clarify)) {
+      readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
+      setBusy(true);
+      let reserved = false;
+      try { reserved = await onConsume(1, idempotencyKey); } catch { /* Keep the key for a safe retry. */ }
+      if (!reserved) {
+        setBusy(false);
+        setError(locale === 'en' ? 'Could not reserve a reading. Check your connection and remaining credits, then retry.' : '暂时没能预留读画次数。请检查网络和剩余次数后重试。');
         return;
       }
       creditReserved = true;
     }
-    const ctrl = new AbortController();
-    abort.current = ctrl;
     setBusy(true);
     setLastRetry(retry);
-    setError("");
     setSlow(false);
     const slowTimer = setTimeout(() => setSlow(true), 6500);
     const timeout = setTimeout(() => ctrl.abort("timeout"), 100000);
     try {
+      if (ctrl.signal.aborted) return;
       const [image, first, previous] = await Promise.all([
         jpeg(card.last),
         jpeg(card.first),
@@ -657,15 +668,15 @@ export function Letter({
         cache: "no-store",
       });
       if (res.status === 429) {
-        setError("本机正在读另一幅画，稍后再试。");
+        setError(locale === "en" ? "Another drawing is being read. Try again shortly." : "本机正在读另一幅画，稍后再试。");
         return;
       }
       if (res.status === 503) {
-        setError(aiHealth?.message || "本机 AI 暂时不可用，画作和你写的话都已保留。稍等片刻再试。");
+        setError(locale === "en" ? "On-device AI is unavailable. Your drawing and message are still here." : aiHealth?.message || "本机 AI 暂时不可用，画作和你写的话都已保留。稍等片刻再试。");
         return;
       }
       if (!res.ok) {
-        setError("这次没能生成可靠的回应。可以换个说法，或稍后重试。");
+        setError(locale === "en" ? "I could not give a reliable reading. Try again in a moment." : "这次没能生成可靠的回应。可以换个说法，或稍后重试。");
         return;
       }
       const r = await res.json().catch(() => null);
@@ -675,19 +686,24 @@ export function Letter({
         return;
       }
       if (!validResponse(r)) {
-        setError("回信格式异常，画作和输入都已保留。请重新试试。");
+        setError(locale === "en" ? "The reply was incomplete. Your drawing and message are still here. Please retry." : "回信格式异常，画作和输入都已保留。请重新试试。");
         return;
       }
       if (retry === "visual" && r.noNewVisualEvidence && prev?.letter) {
-        setError("这幅画暂时没发现新的可靠细节，已保留上一封回信。");
+        setError(locale === "en" ? "I could not verify another detail. Your previous letter is still here." : "这幅画暂时没发现新的可靠细节，已保留上一封回信。");
         return;
       }
       if (retry && (r.clarify || r.confirmation) && prev?.letter && !prev.confirmation) {
-        setError(retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : retry === "detail" ? "这次还没写出更具体的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
+        setError(locale === "en" ? "I could not offer a more specific reading this time. Your previous letter is still here." : retry === "voice" ? "这次还没写出贴合你的新回信，先保留上一封。" : retry === "detail" ? "这次还没写出更具体的新回信，先保留上一封。" : "我还没找到足够具体的新角度，先保留上一封回信。");
         return;
       }
-      creditSettled = true;
-      readingAttemptKeys.current.delete(readingFingerprint);
+      const quality = assessReplyQuality(r.letter || "", recent.current);
+      if (prev?.letter && !r.clarify && !r.paused && !correct && !r.correctionAcknowledgment && redundantRewrite(r.letter || "", recent.current, Boolean(retry))) {
+        setError(locale === "en" ? "That repeated an earlier reply. I kept the original. Try marking a different detail." : "这次的回信和前面重复了，已保留原文。可以标出另一处想让我细看的地方。");
+        return;
+      }
+      creditSettled = !r.clarify;
+      if (creditSettled || !creditReserved) readingAttemptKeys.current.delete(readingFingerprint);
       if (correct && words)
         setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
       if (!retry) visualHistory.current = [];
@@ -696,7 +712,7 @@ export function Letter({
         const cited = signals?.visualDetails?.filter(item => item.mentioned).map(item => item.text) || [];
         visualHistory.current = [...new Set([...visualHistory.current, ...(cited.length ? cited : [r.letter || r.seen])])].slice(-12);
       }
-      if (r.letter) recent.current = [...recent.current, r.letter].slice(-5);
+      if (!r.clarify && r.letter) recent.current = [...recent.current, r.letter].slice(-5);
       setLook(false);
       setRatings({});
       setRatingNotice("");
@@ -707,6 +723,7 @@ export function Letter({
           ...(retry ? list.slice(0, -1) : list),
           {
             ...r,
+            quality,
             id,
             requestFocus: data.focus,
             story: words,
@@ -715,23 +732,24 @@ export function Letter({
           },
         ].slice(-5),
       );
-      if (!retry) { pairDraft.current = ""; setStory(""); setMeaningChoice(""); setExplorePrompt(null); }
+      if ((!retry || prev?.clarify) && creditSettled) { pairDraft.current = ""; setStory(""); setMeaningChoice(null); setExplorePrompt(null); }
       if (r.paused) setMode("listen");
       setCorrect(false);
       setZoom(false);
     } catch {
       if (!ctrl.signal.aborted)
         setError(
-          "没有连上本机读画服务。请启动涂个乐 AI 后重试，画作仍可保存。",
+          locale === "en" ? "Could not connect to on-device AI. Start the companion and retry." : "没有连上本机读画服务。请启动涂个乐 AI 后重试，画作仍可保存。",
         );
       else if (ctrl.signal.reason === "timeout")
-        setError("等得有点久，文字已保留，稍后可以重试。");
+        setError(locale === "en" ? "This took too long. Your message is saved here. Please retry." : "等得有点久，文字已保留，稍后可以重试。");
     } finally {
       clearTimeout(timeout);
       clearTimeout(slowTimer);
       if (creditReserved && !creditSettled) {
-        const released = onRelease ? await onRelease(1, idempotencyKey) : false;
+        const released = onRelease ? await onRelease(1, idempotencyKey).catch(() => false) : false;
         if (released) readingAttemptKeys.current.delete(readingFingerprint);
+        else setError(locale === "en" ? "I couldn’t confirm the credit return. Check your balance before trying again." : "暂时没能确认次数是否退回，请核对余额后再试。");
       }
       setBusy(false);
     }
@@ -760,6 +778,7 @@ export function Letter({
         <button type="button"
           onClick={() => {
             setSupport(false);
+            setMeaningChoice(null);
             setStory("");
           }}
         >
@@ -805,7 +824,6 @@ export function Letter({
           ))}
         </details>
       )}
-      {prev && <ReadingStudioPanel locale={locale} reply={prev} recentAngles={thread.map(item => item.replyAngle).filter(Boolean) as import("./billing/reply-variation").ReplyAngle[]} onChoose={(angle) => { if (angle === "evidence") void send("visual"); else if (angle === "play") { setMode("act"); focusStory(); } else { setMode(angle === "emotion" ? "listen" : "ask"); focusStory(); } }} />}
       {prev && (
         <div className="letter-body" aria-live="polite" data-response-layer={layer} data-reply-quality={quality} data-clarify={clarification.ask ? clarification.reason : "none"}>
           {prev.story && <div className="mywords">{prev.story}</div>}
@@ -813,13 +831,8 @@ export function Letter({
             <div className="feedback-heading"><span>✦</span> {prev.paused ? ui.paused : ui.yourLetter}<small className="reply-angle">{currentModeLabels[prev.mode]}</small></div>
             <p>{prev.clarify ? ui.unclear : prev.letter}</p>
             {prev.fallbackReply && prev.letter?.includes("「") && <small>{ui.quoteNote}</small>}
-            {!prev.paused && feelings.length > 0 && (
-              <section className="echo-strip" aria-label={locale === "en" ? "Feelings you named" : "你说出的感受"}>
-                <span>{ui.youSaid}</span>
-                {feelings.map(item => <span key={item.text} className={item.mentioned ? "heard" : "missed"}>{item.text}{!item.mentioned && ` · ${ui.notMentioned}`}</span>)}
-              </section>
-            )}
-            {(prev.next || nudge) && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next || nudge}</div>}
+            {prev && <ReadingStudioPanel locale={locale} reply={prev} />}
+            {!prev.paused && !prev.observationOnly && prev.mode !== "listen" && prev.next && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next || nudge}</div>}
             {!prev.paused && <div className="reply-next-actions">
               <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.keepTalking} <ArrowRight /></button>
               <button type="button" className="story-jump" disabled={busy} onClick={correctReply}>{ui.correctMe}</button>
@@ -834,7 +847,7 @@ export function Letter({
             <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.talkAboutFeeling} <ArrowRight /></button>
             <button type="button" className="story-jump" disabled={busy} onClick={() => {
               if (pairBox.current) { pairBox.current.open = true; pairBox.current.scrollIntoView({ block: "center" }); }
-            }}>对照画前画后</button>
+            }}>{locale === "en" ? "Before and after drawing" : "对照画前画后"}</button>
           </div>}
           {!prev.visualNote && <div className="feedback-heading"><span>{prev.story ? "02" : "01"}</span> {ui.sawInDrawing}</div>}
           <button type="button"
@@ -847,7 +860,7 @@ export function Letter({
             <span>{look ? ui.hideEvidence : ui.showEvidence}</span>
           </button>
           {details.length > 0 && (
-            <details className="visual-evidence" key={prev.id} open={details.length > 0}>
+            <details className="visual-evidence" key={prev.id} open={look}>
               <summary className="visual-evidence-head">{ui.evidenceTitle} · {details.length} {ui.evidenceCount} <small>{ui.evidenceHint}</small></summary>
               <ul aria-label={locale === "en" ? "Checkable visual details" : "画面里的可核对细节"}>
                 {details.map(detail => {
@@ -885,7 +898,7 @@ export function Letter({
                   setThread((old) => old.map((t,i)=>i===old.length-1 ? {...t, candidate:"", confirmedCandidate:name, observationReceipt:""} : t));
                 }}>{locale === "en" ? "Yes" : "是的"}</button>
                 <button type="button" disabled={busy} onClick={() => {
-                  setCorrect(true);setFeedback("物件候选需要更正，以作者新命名为准");setStory((old) => old.trim() ? old : "这是");input.current?.focus();
+                  setMeaningChoice(null);setCorrect(true);setFeedback("物件候选需要更正，以作者新命名为准");setStory((old) => old.trim() ? old : "这是");input.current?.focus();
                 }}>{locale === "en" ? "No, I’ll name it" : "不是，我来命名"}</button>
               </div>
             </div>
@@ -943,9 +956,9 @@ export function Letter({
           )}
           {!!prev.story && !!prev.psychology?.length && <details className="psychology-methods"><summary>{ui.methodsUsed} · {prev.psychology.length}</summary>{prev.psychology.map((c) => <div key={c.id}><strong>{c.title}</strong><p>{c.principle}</p><small>{c.evidenceLevel === "research-informed" ? ui.researchInformed : ui.creativePractice} · {c.source}{c.doi ? ` · DOI ${c.doi}` : ""}</small><small>{c.scope}</small></div>)}</details>}
           {prev.selectedExploration && <div className="meaning-used"><small>{ui.chosenAngle} · {prev.selectedExploration.title}</small><p>{prev.selectedExploration.prompt}</p></div>}
-          {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? ui.meaningMentioned : ui.meaningProvided}</small><p>你之前为「{prev.personalMeaning.subject}」留下了这句含义：{prev.personalMeaning.meaning}</p><small>{ui.meaningCanChange}</small></div>}
+          {prev.personalMeaning && !prev.contextualAcknowledgment && <div className="meaning-used"><small>{prev.meaningRelated ? ui.meaningMentioned : ui.meaningProvided}</small><p>{prev.personalMeaning.subject} · {prev.personalMeaning.meaning}</p><small>{ui.meaningCanChange}</small></div>}
           {!prev.story && (prev.next || nudge) && <div className="follow">{prev.followupFallback && <small className="followup-note">{locale === "en" ? "Optional prompt" : "可选交流提示"}</small>}{prev.next || nudge}</div>}
-          {prev.followupUnavailable && <small className="followup-note">这次先停在回信，暂时没有足够贴合的新问题或行动。</small>}
+          {prev.followupUnavailable && <small className="followup-note">{ui.noPrompt}</small>}
 
           <div className="reply-controls">
             {!!prev.letter && <button type="button" disabled={busy} onClick={() => void copyReply(prev.letter)}><Copy /> {ui.copyLetter}</button>}
@@ -954,7 +967,7 @@ export function Letter({
               disabled={busy || correct || !!story.trim()}
               onClick={() => send("visual")}
             >{ui.retryVisual}</button>
-            {prev.story && !prev.correctionAcknowledgment && (
+            {prev.story && !prev.observationOnly && !prev.correctionAcknowledgment && (
               <>
                 <button
                   type="button"
@@ -1043,45 +1056,53 @@ export function Letter({
           </div>
         </details>
       )}
-      {prev?.paused && <button type="button" className="story-jump" onClick={reset}>重新开始对话 <ArrowRight /></button>}
+      {prev?.paused && <button type="button" className="story-jump" onClick={reset}>{locale === "en" ? "Start over" : "重新开始对话"} <ArrowRight /></button>}
       <fieldset disabled={busy} hidden={prev?.paused}>
         {!correct && !prev?.story && (
           <div className="story-invitation">
-            <div className="feedback-heading"><span>{prev ? "02" : "✦"}</span> 这幅画对你来说是什么？</div>
-            <p>只要一句就好。告诉我一件事、一个感受，或者你最在意的细节，我会从这里继续回应。暂时不想说，也可以先只看画面。</p>
-            {prev?.visualNote && !prev.psychology?.length && card.single && card.question && <div className="drawing-reflection"><small>从你的画出发</small><p>{card.question}</p></div>}
+            <div className="feedback-heading"><span>{prev ? "02" : "✦"}</span> {ui.whatIsIt}</div>
+            <p>{ui.oneLine}</p>
+            {prev?.visualNote && !prev.psychology?.length && card.single && card.question && <div className="drawing-reflection"><small>{ui.fromDrawing}</small><p>{card.question}</p></div>}
             <div className="story-starters">
-              {[["聊聊今天", "今天，"], ["说说心情", "我画这幅画时，"], ["指出重点", "这幅画里，我最想让你看到的是"]].map(([label, beginning]) => <button type="button" key={label} onClick={() => {
+              {(locale === "en" ? [[ui.talkToday, "Today, "], [ui.talkFeeling, "While drawing, I felt "], [ui.pointDetail, "What I want you to notice is "]] : [[ui.talkToday, "今天，"], [ui.talkFeeling, "我画这幅画时，"], [ui.pointDetail, "这幅画里，我最想让你看到的是"]]).map(([label, beginning]) => <button type="button" key={label} onClick={() => {
                 if (!story.trim()) setStory(beginning);
                 input.current?.focus();
               }}>{label}</button>)}
             </div>
-            <div className="mood-start"><span>如果不想打字，选一个此刻的感受</span>
-              <div className="story-starters">{["轻松", "开心", "疲惫", "失落", "生气", "说不清"].map((feeling) => <button type="button" key={feeling} aria-pressed={story === `我此刻的感受是${feeling}。`} onClick={() => {
-                const draft = `我此刻的感受是${feeling}。`;
+            <div className="mood-start"><span>{ui.noTyping}</span>
+              <div className="story-starters">{(locale === "en" ? ["relieved", "happy", "tired", "disappointed", "angry", "unsure"] : ["轻松", "开心", "疲惫", "失落", "生气", "说不清"]).map((feeling) => <button type="button" key={feeling} aria-pressed={story.endsWith(locale === "en" ? `I feel ${feeling}.` : `我此刻的感受是${feeling}。`)} onClick={() => {
+                const draft = locale === "en" ? `I feel ${feeling}.` : `我此刻的感受是${feeling}。`;
                 setStory((old) => {
-                  const body = old.replace(/\s*我此刻的感受是(?:轻松|开心|疲惫|失落|生气|说不清)。$/, "").trim();
+                  const body = old.replace(/\s*I feel (?:relieved|happy|tired|disappointed|angry|unsure)\.$/, "").replace(/\s*我此刻的感受是(?:轻松|开心|疲惫|失落|生气|说不清)。$/, "").trim();
                   return body && body.length + draft.length + 1 > 220 ? old : body ? `${body} ${draft}` : draft;
                 });
                 input.current?.focus();
               }}>{feeling}</button>)}</div>
             </div>
-            <small>选中的感受会填入下方输入框，由你确认后发送；也可以跳过。</small>
+            <small>{ui.selectedFeeling}</small>
           </div>
         )}
         {explorePrompt && <div className="drawing-reflection"><small>{locale === "en" ? "The angle you chose" : "你选择的探索角度"}</small><p>{explorePrompt.prompt}</p><button type="button" onClick={() => setExplorePrompt(null)}>{ui.cancelAngle}</button></div>}
         <details className="personal-meaning">
-          <summary>我的绘画含义 {card.personalMeanings?.length ? `· ${card.personalMeanings.length} 条` : "· 可选"}</summary>
+          <summary>{ui.meaningSummary} · {card.personalMeanings?.length || ui.optional}</summary>
           <p>{ui.meaningHint}</p>
-          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={JSON.stringify([m.subject, m.meaning])}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(""); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>{ui.remove}</button></div>)}
+          {(card.personalMeanings || []).map((m, i) => <div className="meaning-entry" key={JSON.stringify([m.subject, m.meaning])}><div><strong>{m.subject}</strong><p>{m.meaning}</p></div><button type="button" onClick={() => { setMeaningChoice(null); editMeanings((card.personalMeanings || []).filter((_, n) => n !== i)); }}>{ui.remove}</button></div>)}
           {(card.personalMeanings || []).length < 3 && <div className="meaning-fields">
             <label>{ui.subject}<input maxLength={24} value={meaningSubject} onChange={(e) => setMeaningSubject(e.target.value)} placeholder={ui.subjectPlaceholder} /></label>
-            <label>它对我意味着<textarea maxLength={100} rows={2} value={meaningText} onChange={(e) => setMeaningText(e.target.value)} placeholder="只写你愿意记下的含义" /></label>
+            <label>{ui.means}<textarea maxLength={100} rows={2} value={meaningText} onChange={(e) => setMeaningText(e.target.value)} placeholder={ui.meaningPlaceholder} /></label>
             <button type="button" disabled={!meaningSubject.trim() || !meaningText.trim()} onClick={() => { editMeanings([...(card.personalMeanings || []), { subject: meaningSubject.trim(), meaning: meaningText.trim() }]); setMeaningSubject(""); setMeaningText(""); }}>{ui.remember}</button>
           </div>}
           <small>{ui.saveMeaningHint}</small>
         </details>
-        {!!meaningOptions.length && <div className="meaning-choice"><label>{ui.previousMeaning}<select value={meaningChoice} onChange={(e) => setMeaningChoice(e.target.value)}><option value="">{ui.noMeaning}</option>{meaningOptions.map((m) => <option value={m.key} key={m.key}>{m.label} · {m.value.subject}</option>)}</select></label>{chosenMeaning && <p>{locale === "en" ? `This letter includes “${chosenMeaning.subject}” ${chosenMeaning.meaning}.` : `本次发送时附上「${chosenMeaning.subject}」${chosenMeaning.meaning}。`} {ui.onlyThisReply}</p>}</div>}
+        {!correct && !!meaningOptions.length && <div className="meaning-choice">
+          {suggestion && !chosenMeaning && <div className="memory-match">
+            <small>{locale === "en" ? `You saved a meaning for “${suggestion.value.subject}”. Nothing is attached.` : `你曾为「${suggestion.value.subject}」写过含义，当前没有附上。`}</small>
+            <button type="button" onClick={() => setMeaningChoice(suggestion)}>{locale === "en" ? "Attach to this reply" : "仅这封回信使用"}</button>
+          </div>}
+          <label>{ui.previousMeaning}<select value={meaningChoice?.key ?? ""} onChange={(e) => setMeaningChoice(meaningOptions.find(item => item.key === e.target.value) ?? null)}><option value="">{ui.noMeaning}</option>{meaningOptions.map((m) => <option value={m.key} key={m.key}>{m.title || (locale === "en" ? "Untitled" : "未命名画作")} · {m.value.subject}</option>)}</select></label>
+          {chosenMeaning && <div className="memory-match"><p>{locale === "en" ? `“${chosenMeaning.subject}” meant “${chosenMeaning.meaning}”.` : `那时的「${chosenMeaning.subject}」是「${chosenMeaning.meaning}」。`} {ui.onlyThisReply}</p><button type="button" onClick={() => setMeaningChoice(null)}>{ui.remove}</button></div>}
+          {!story.trim() && meaningChoice && <small>{locale === "en" ? "Add a line to use this meaning. An image alone sends no memory." : "写一句话后才会附上含义。只读画面时不会发送。"}</small>}
+        </div>}
         <div className="mode-label">{ui.responseMode}</div>
         <div className="modes">
           {options.map(([v, label]) => (
@@ -1090,7 +1111,7 @@ export function Letter({
               aria-pressed={mode === v}
               onClick={() => setMode(v)}
             >
-              {label}
+              {locale === "en" ? currentModeLabels[v] : label}
             </button>
           ))}
         </div>
@@ -1107,7 +1128,7 @@ export function Letter({
         )}
         {correct && (
           <div className="fixKinds">
-            {["看错了画", "误会了心情", "说得太笼统"].map((label) => (
+            {["看错了画", "误会了心情", "说得太笼统"].map((label, index) => (
               <button type="button"
                 key={label}
                 aria-pressed={label === feedback}
@@ -1116,17 +1137,17 @@ export function Letter({
                   input.current?.focus();
                 }}
               >
-                {label}
+                {locale === "en" ? ["Drawing misread", "Feeling misunderstood", "Too vague"][index] : label}
               </button>
             ))}
           </div>
         )}
-        {!correct && <FeelingPair box={pairBox} key={prev?.id ?? 0} onDraft={(draft) => {
+        {!correct && <FeelingPair locale={locale} box={pairBox} key={`${locale}-${prev?.id ?? 0}`} onDraft={(draft) => {
           const previous = pairDraft.current;
           const body = previous && story.endsWith(previous) ? story.slice(0, -previous.length).trimEnd() : story;
           if (body.endsWith(draft)) { focusStory(); return; }
           if (body.length + draft.length + (body ? 1 : 0) > 220) {
-            setError("草稿空间不足，你写的内容已保留。请缩短后再添加。");
+            setError(locale === "en" ? "Shorten your message before adding another line." : "草稿空间不足，你写的内容已保留。请缩短后再添加。");
             return;
           }
           pairDraft.current = draft;
@@ -1136,11 +1157,15 @@ export function Letter({
         }} />}
         <textarea
           ref={input}
-          aria-label="告诉 AI 这幅画的故事"
+          aria-label={locale === "en" ? "Tell the story of this drawing" : "告诉 AI 这幅画的故事"}
           maxLength={220}
           value={story}
-          onChange={(e) => { pairDraft.current = ""; setStory(e.target.value); }}
-          placeholder={
+          onChange={(e) => {
+            pairDraft.current = "";
+            if (!e.target.value.trim()) setMeaningChoice(null);
+            setStory(e.target.value);
+          }}
+          placeholder={locale === "en" ? (correct ? "What did I miss?" : "Which detail matters to you?") :
             correct
               ? feedback === "误会了心情"
                 ? "你当时的感受是什么？可以同时有好几种。"
@@ -1159,7 +1184,7 @@ export function Letter({
             <label>
               <BookOpen />
               <select
-                aria-label="选一张旧画对照"
+                aria-label={ui.compareOld}
                 value={compare}
                 onChange={(e) => setCompare(e.target.value)}
               >
@@ -1219,13 +1244,13 @@ export function Letter({
         <button type="button" className="primary send" onClick={() => send(retryError)}>
           <Sparkles />
           {retryError === "voice"
-            ? "再换种说法"
+            ? (locale === "en" ? "Rephrase again" : "再换种说法")
             : retryError === "visual"
-              ? "再看一个角度"
+              ? (locale === "en" ? "Try another angle" : "再看一个角度")
               : error && !story.trim()
-                ? "重新试试"
+                ? (locale === "en" ? "Try again" : "重新试试")
                 : correct
-                  ? "重新看这幅画"
+                  ? (locale === "en" ? "Reread this drawing" : "重新看这幅画")
                   : prev
                     ? story.trim() ? ui.respondStory : ui.continueReading
                     : story.trim() ? ui.respondStory : ui.hearLetter}

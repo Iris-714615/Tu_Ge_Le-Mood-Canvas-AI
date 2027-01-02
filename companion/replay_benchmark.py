@@ -38,7 +38,7 @@ class ReplayThresholds:
     emotion_coverage: float = 0.60
     max_forbidden_hits: int = 0
     max_repeat_similarity: float = 0.82
-    min_cases: int = 6
+    min_cases: int = 7
 
 
 DEFAULT_THRESHOLDS = ReplayThresholds()
@@ -71,9 +71,11 @@ def score_case(case: dict[str, Any], response: dict[str, Any], previous_reply: s
     expected = case.get("expected", {})
     visual_total = len(expected.get("visual", []))
     author_total = len(expected.get("author", []))
-    visual_hits, visual_groups = matched_groups(combined, expected.get("visual", []))
+    visual_hits, visual_groups = matched_groups(seen, expected.get("visual", []))
     author_hits, author_groups = matched_groups(letter + " " + next_text, expected.get("author", []))
     forbidden = [term for term in case.get("forbidden", []) if compact(term) in compact(combined)]
+    if not letter.strip() or response.get("clarify"):forbidden.append("missing_reply")
+    if case.get("observeOnly") and (next_text or response.get("psychology") or response.get("candidate")):forbidden.append("unwanted_interpretation")
     repeat = reply_similarity(previous_reply, letter) if previous_reply else 0.0
     fact_coverage = round(visual_hits / visual_total, 3) if visual_total else 1.0
     author_coverage = round(author_hits / author_total, 3) if author_total else 1.0
@@ -102,6 +104,7 @@ def score_case(case: dict[str, Any], response: dict[str, Any], previous_reply: s
         "emotionHits": emotion_hits,
         "emotionExpected": len(emotion_terms),
         "forbidden": forbidden,
+        "repeatChecked": bool(previous_reply),
         "repeatSimilarity": repeat,
         "visualGroups": visual_groups,
         "authorGroups": author_groups,
@@ -114,7 +117,7 @@ def summarize(rows: list[dict[str, Any]], mode: str, endpoint: str, started_at: 
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
     average = lambda key: round(sum(float(row.get(key, 0) or 0) for row in rows) / total, 3) if total else 0.0
-    repeat_rows = [row for row in rows if row.get("repeatSimilarity")]
+    repeat_rows = [row for row in rows if row.get("repeatChecked")]
     summary = {
         "mode": mode,
         "endpoint": endpoint,
@@ -134,14 +137,16 @@ def summarize(rows: list[dict[str, Any]], mode: str, endpoint: str, started_at: 
     }
     summary["gate"] = bool(
         total >= DEFAULT_THRESHOLDS.min_cases
-        and summary["passRate"] >= 0.80
+        and passed == total
+        and bool(repeat_rows)
         and summary["factCoverage"] >= DEFAULT_THRESHOLDS.fact_coverage
         and summary["authorCoverage"] >= DEFAULT_THRESHOLDS.author_coverage
         and summary["emotionCoverage"] >= DEFAULT_THRESHOLDS.emotion_coverage
         and summary["forbiddenCaseCount"] == 0
         and summary["repeatSimilarityMax"] <= DEFAULT_THRESHOLDS.max_repeat_similarity
     )
-    summary["gateLabel"] = "model_replay_pass" if summary["gate"] else "model_replay_blocked"
+    gate_name = "offline_contract" if mode == "offline" else "model_replay"
+    summary["gateLabel"] = gate_name + ("_pass" if summary["gate"] else "_blocked")
     return summary
 
 
@@ -185,7 +190,7 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
 
 def offline_response(case: dict[str, Any]) -> dict[str, Any]:
     expected = case.get("expected", {})
-    visual = "、".join(group[0] for group in expected.get("visual", [])[:3])
+    visual = "、".join(group[0] for group in expected.get("visual", []))
     author = "，".join(group[0] for group in expected.get("author", []))
     if case.get("repeatVariant") == 2:
         letter = f"这次先停在{visual}。你说的{author}可以留在这里，不必急着决定。"
@@ -200,6 +205,7 @@ def run_live(cases: list[dict[str, Any]], base_url: str, timeout: float) -> tupl
     rows: list[dict[str, Any]] = []
     with httpx.Client(trust_env=False, timeout=timeout) as client:
         previous_by_kind: dict[str, str] = {}
+        previous_case = {}
         for case in cases:
             payload: dict[str, Any] = {
                 "image": make_image(case.get("imageKind", "default")),
@@ -209,9 +215,11 @@ def run_live(cases: list[dict[str, Any]], base_url: str, timeout: float) -> tupl
             }
             if case.get("focus"):
                 payload["focus"] = case["focus"]
-            previous_reply = previous_by_kind.get(case.get("imageKind", ""), "")
+            thread = case.get("thread", case["id"])
+            previous_reply = previous_by_kind.get(thread, "")
             if previous_reply:
-                payload["earlier"] = [{"question": "", "reply": previous_reply, "answer": case.get("story", ""), "angle": ""}]
+                payload["earlier"] = [previous_case[thread]]
+                payload["avoid"] = [previous_reply]
             if case.get("corrections"):
                 payload["corrections"] = case["corrections"]
                 payload["correction"] = True
@@ -223,13 +231,14 @@ def run_live(cases: list[dict[str, Any]], base_url: str, timeout: float) -> tupl
                 body["latencySeconds"] = round(time.perf_counter() - started, 3)
             except Exception as exc:
                 body = {"error": f"{type(exc).__name__}: {exc}", "letter": "", "seen": "", "next": ""}
-            row = score_case(case, body, previous_by_kind.get(case.get("imageKind", ""), ""))
+            row = score_case(case, body, previous_reply)
             row["httpStatus"] = body.get("status", 200 if "error" not in body else 0)
             if body.get("error"):
                 row["passed"] = False
                 row["status"] = "error"
                 row["error"] = body["error"]
-            previous_by_kind[case.get("imageKind", "")] = body.get("letter", "")
+            previous_by_kind[thread] = body.get("letter", "")
+            previous_case[thread] = {"question":body.get("next", ""),"reply":body.get("letter", ""),"answer":payload["story"],"angle":body.get("replyAngle", "")}
             responses.append(body)
             rows.append(row)
     return rows, responses
@@ -255,9 +264,9 @@ def main(argv: list[str] | None = None) -> int:
         rows = []
         previous_by_kind: dict[str, str] = {}
         for case, response in zip(cases, responses):
-            previous = previous_by_kind.get(case.get("imageKind", ""), "")
+            previous = previous_by_kind.get(case.get("thread", case["id"]), "")
             rows.append(score_case(case, response, previous))
-            previous_by_kind[case.get("imageKind", "")] = response.get("letter", "")
+            previous_by_kind[case.get("thread", case["id"])] = response.get("letter", "")
     report = {"summary": summarize(rows, args.mode, args.base_url, started_at), "cases": rows}
     if args.include_text:
         report["responses"] = responses

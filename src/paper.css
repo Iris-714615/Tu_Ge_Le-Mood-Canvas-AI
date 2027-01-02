@@ -1379,25 +1379,6 @@ textarea:focus-visible {
 .journey-reassure { display: block; font-size: 12px; color: #557263; margin-top: 8px; font-weight: 650; }
 .first-value-card { margin-top: 12px; }
 .journey-demo { padding: 15px; border-radius: 16px; border: 1px solid #d5e0cd; background: #fffefa; color: #244c3c; box-shadow: 0 8px 24px rgba(46,112,85,.06); }
-.journey-lead { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.journey-lead strong { display: block; font-size: 16px; }
-.journey-lead p { margin: 5px 0 0; color: #557263; font-size: 13px; line-height: 1.65; }
-.journey-start-main { flex: none; white-space: nowrap; padding-inline: 14px; }
-.journey-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
-.journey-steps > div { min-width: 0; padding: 10px; border-radius: 12px; background: #f1f6ed; }
-.journey-steps b { display: inline-grid; place-items: center; width: 23px; height: 23px; margin-bottom: 7px; border-radius: 50%; background: #2e7055; color: #fff; font-size: 12px; }
-.journey-steps strong, .journey-steps small { display: block; }
-.journey-steps strong { font-size: 13px; }
-.journey-steps small { margin-top: 3px; color: #557263; font-size: 11px; line-height: 1.4; }
-.journey-example { border-top: 1px solid #dae3d5; padding-top: 9px; }
-.journey-example summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; color: #35624c; font-size: 12px; }
-.journey-example summary svg { width: 15px; }
-.journey-example[open] summary svg { transform: rotate(90deg); }
-.journey-demo summary::-webkit-details-marker { display: none; }
-
-.demo-body { border-top: 1px solid #dae3d5; padding: 12px 0; }
-.demo-body p { margin: 10px 0; font-size: 14px; line-height: 1.7; color: #355847; }
-.demo-letter { padding: 9px 12px; background: #edf5ea; border-radius: 10px; }
 .demo-options { margin: 0; border: 0; padding: 0; min-width: 0; display: flex; gap: 8px; flex-wrap: wrap; }
 .demo-options button { min-height: 44px; padding: 6px 12px; background: transparent; border: 1px solid #d4ddcd; color: #315c47; font-size: 14px; }
 .demo-options button[aria-pressed=true] { background: #2e7055; color: white; }
@@ -1468,7 +1449,6 @@ textarea:focus-visible {
 .letter-privacy { margin-top: 10px; }
 @media (max-width: 800px) {
   .first-journey { margin-top: 12px; }
-  .journey-lead { align-items: flex-start; flex-direction: column; }
   .journey-start-main { width: 100%; justify-content: center; }
   .first-journey section { padding-left: 0; margin-bottom: 15px; }
   .first-journey h1 { font-size: clamp(29px, 7.8vw, 40px); margin: 7px 0 13px; }
@@ -2357,7 +2337,7 @@ header {
   .subscription-cycle-card small { grid-column: 1; }
   .subscription-cycle-action { grid-column: 2; grid-row: 1 / 3; min-height: 42px; max-width: 125px; }
   .subscription-dialog .subscription-current-card { grid-template-columns: minmax(0, 1fr); }
-  .subscription-dialog .subscription-current-card small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .subscription-dialog .subscription-current-card small { min-width: 0; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
   .subscription-dialog .subscription-history-row-main small { white-space: normal; text-wrap: pretty; }
   .subscription-dialog .subscription-history-export, .subscription-dialog .subscription-history-retry { min-height: 42px; }
   .subscription-dialog .subscription-plan-price strong { font-size: clamp(15px, 4.8vw, 19px); white-space: normal; }
@@ -2535,3 +2515,109 @@ header {
 .subscription-history-export { display: inline-flex; align-items: center; gap: 5px; padding: 8px 11px; border: 1px solid #cbdcc8; border-radius: 10px; background: #f8fbf5; color: var(--tugele-forest); font-size: 11px; font-weight: 800; text-decoration: none; }
 .subscription-history-export:hover { background: #edf6e9; border-color: var(--tugele-forest-soft); }
 .subscription-history-actions small { color: var(--tugele-muted); font-size: 10px; line-height: 1.45; }
+
+/* Interactive sample and evidence notes */
+.first-journey .journey-demo { padding: 18px; margin: 18px 0 8px; border: 1px solid #dfdfd2; border-radius: 20px; background: linear-gradient(150deg,#fffef9,#faf8ee); box-shadow: 0 9px 24px #5646260a, inset 0 1px #fff; }
+.journey-preview { display: flex; align-items: center; gap: 16px; }
+.journey-preview svg { flex: none; width: 26%; max-width: 102px; border-radius: 7px; background: #fff; box-shadow: 0 2px 8px #59493118; transform: rotate(-4deg); }
+.journey-preview small, .journey-letter .sample-letter-label { display: block; color: #637566; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.journey-preview strong { display: block; margin-top: 4px; font-size: 18px; line-height: 1.35; }
+.journey-demo .demo-options { display: grid; grid-template-columns: 1fr 1fr; margin: 14px 0 0; padding: 3px; gap: 3px; border-radius: 14px; background: #eceee4; }
+.journey-demo .demo-options button { border: 0; border-radius: 11px; font-weight: 600; }
+.journey-demo .demo-options button[aria-pressed=true] { color: #154639; background: white; box-shadow: 0 2px 5px #173b3020; }
+.journey-letter p { margin: 12px 0; font-size: 14px; line-height: 1.65; color: #344d45; }
+.journey-letter .demo-letter { padding: 11px 14px; border-radius: 3px 14px 14px; background: #e9f1e6; }
+.journey-letter .sample-letter-label { margin-bottom: 3px; color: #2e7055; }
+.journey-demo .journey-start-main { width: 100%; justify-content: center; }
+.reading-sources.reading-studio { margin: 10px 0; padding: 0 12px; background: #ffffff85; border-radius: 12px; }
+.reading-sources summary { min-height: 44px; align-content: center; cursor: pointer; font-size: 13px; }
+.reading-sources q, .reading-sources small { display: block; margin: 0 0 10px; overflow-wrap: anywhere; }
+.memory-match { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: #fff6e2; overflow-wrap: anywhere; }
+.memory-match button { min-height: 44px; flex-shrink: 0; padding: 8px; color: #19503e; font-weight: 600; max-width: 45%; }
+.letter .meaning-choice select { width: 100%; min-width: 0; max-width: 100%; }
+@media(max-width:760px) {
+  .first-journey .journey-demo { margin: 10px 0; padding: 12px; }
+  .journey-preview svg { width: 60px; }
+  .journey-preview strong { margin-top: 0; font-size: 16px; }
+  .journey-demo .demo-options { margin-top: 9px; }
+  .journey-letter p { margin: 8px 0; font-size: 13px; }
+  .journey-letter .demo-letter { padding: 8px 12px; }
+  .letter :is(input,textarea,select) { font-size: 16px; }
+}
+
+/* Keep the actions together even when the global button text styles apply. */
+header .membership-entry .membership-entry-action { display: inline-flex; }
+header .header-actions .account-entry-copy strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media(max-width:1200px) {
+  header:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px 10px; padding: 7px 4% 12px; }
+  header .brand-lockup { min-width: 0; }
+  header .header-actions { grid-row: 2; grid-column: 1 / -1; order: 4; width: 100%; margin: 0; gap: 8px; display: grid; grid-template-columns: minmax(0,1.2fr) auto minmax(0,1fr); }
+  header .header-actions > button, header .header-actions .language-trigger { min-width: 0; min-height: 46px; padding: 5px 10px; gap: 8px; border-radius: 14px; align-items: center; }
+  header .header-actions .membership-entry { grid-template-columns: auto minmax(0,1fr) auto; }
+  header .header-actions .membership-entry-meter, header .header-actions .account-entry-arrow { display: none; }
+  header .header-actions .account-entry { grid-template-columns: auto minmax(0,1fr) auto; }
+  header .header-actions .language-trigger { height: 100%; }
+  header .header-actions .language-menu { left: 50%; right: auto; translate: -50% 0; }
+}
+@media(max-width:600px) {
+  header:not([hidden]) { gap: 4px 6px; }
+  header .brand-lockup strong { gap: 6px; }
+  header .brand-lockup strong b { white-space: nowrap; font-size: 18px; }
+  header > button:last-child span, header .membership-entry .membership-entry-action, header .header-actions .account-entry-status, header .header-actions .account-entry-copy small, header .header-actions .language-trigger svg { display: none; }
+  header > button:last-child { padding: 0; justify-content: center; }
+  header .header-actions { gap: 6px; }
+  header .header-actions .language-trigger span { display: inline; }
+  header .header-actions .membership-entry, header .header-actions .account-entry { grid-template-columns: auto minmax(0,1fr); padding: 4px 6px; gap: 6px; }
+  header .header-actions .membership-entry-mark, header .header-actions .account-entry-avatar { width: 28px; height: 28px; border-radius: 10px; }
+  header .header-actions .membership-entry-copy small { letter-spacing: 0; font-size: 10px; line-height: 1.25; }
+  header .header-actions .membership-entry-copy strong { font-size: 15px; }
+  header .header-actions .language-trigger { padding-inline: 8px; min-width: 48px; }
+  header .header-actions .account-entry-copy strong { font-size: 12px; }
+  .first-journey > section > h1 { font-size: 24px; line-height: 1.16; margin-block: 6px; }
+  .first-journey > section > h1 br { display: none; }
+}
+header .brand-lockup strong small { max-width: 225px; white-space: normal; line-height: 1.35; }
+@media(min-width:1201px) and (max-width:1480px) {
+  header > button:last-child span { display: none; }
+  header > button:last-child { min-width: 44px; justify-content: center; padding-inline: 0; }
+  header .brand-lockup { min-width: 160px; }
+  header .brand-lockup strong small { max-width: 165px; }
+}
+main .inspiration { max-width: 100%; white-space: normal; }
+.journey-preview small { letter-spacing: .01em; }
+@media(max-width:540px) {
+  .workbar { flex-wrap: wrap; gap: 4px; }
+  .workbar > button { flex: none; }
+  .workbar .format-choice button { padding-inline: 6px; }
+  html[lang^=en] .workbar .format-choice { width: 100%; }
+  html[lang^=en] .workbar .format-choice button { flex: 1; }
+  html[lang^=en] .first-journey > section > h1 { font-size: 21px; }
+  html[lang^=en] .first-journey .journey-letter p { line-height: 1.48; }
+}
+@media(max-width:389px) {
+  header .book span { display: none; }
+  header .book { padding: 0; width: 44px; justify-content: center; }
+}
+@media(max-width:600px) {
+  html[lang^=en] article .task { flex-wrap: wrap; gap: 0; }
+  html[lang^=en] article .task > strong { flex: 0 0 100%; line-height: 1.35; }
+  html[lang^=en] article .paper-choice { width: 100%; justify-content: space-between; }
+}
+.account-dialog-card { overflow: clip; }
+.account-dialog .account-auth-form .account-link, .account-dialog .account-auth-form .account-guest-link { white-space: normal; min-height: 44px; }
+article .task > strong { text-wrap: balance; }
+.account-dialog .account-auth-form, .account-dialog form, .account-dialog label, .account-dialog input { min-width: 0; }
+.account-dialog .account-auth-form input { width: 100%; font-size: 16px; }
+.account-dialog .dialog-close, .subscription-dialog .subscription-close { min-height: 44px; min-width: 44px; }
+@media(max-width:760px) {
+  .account-dialog .account-dialog-card { padding: 16px; }
+  .account-dialog .account-auth-layout { grid-template-columns: minmax(0,1fr); min-height: 0; }
+  .account-dialog .account-auth-rail { min-height: 0; padding: 20px; }
+  .account-dialog .account-auth-rail h2 { max-width: none; margin: 0; font-size: 22px; letter-spacing: -.04em; line-height: 1.22; }
+  .account-dialog .account-auth-rail :is(.account-rail-kicker, .account-rail-list, p) { display: none; }
+  .account-dialog .account-auth-form { padding: 20px 16px 14px; }
+  .account-dialog .account-auth-form .account-dialog-heading { margin-bottom: 14px; }
+  .account-dialog .account-auth-form .account-eyebrow { display: none; }
+  .account-dialog .account-auth-form form { gap: 10px; }
+  .account-dialog .account-auth-form::before { display: none; }
+}

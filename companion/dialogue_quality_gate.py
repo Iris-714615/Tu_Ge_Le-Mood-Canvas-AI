@@ -29,8 +29,8 @@ CASES = [
         "story": "门卡今天还回去了，有点失落，还是想回原来的工位看看。",
         "mode": "listen",
         "extra": {},
-        "must": ("失落",),
-        "forbid": ("轻松", "已经放下", "空着", "没放东西"),
+        "must": ("失落", "工位"),
+        "forbid": ("门卡今天回去了", "轻松", "已经放下", "空着", "没放东西"),
     },
     {
         "id": "F3",
@@ -254,6 +254,8 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append("重复故事请求失败")
             if any("充实" in reply.get("letter", "") for reply in (first,second)):
                 problems.append("将情绪解释成未经说明的生活评价")
+            if any("你说橙色是我给自己" in reply.get("letter", "") for reply in (first, second)):
+                problems.append("回信把画者给自己的心意说成了回信人的经历")
             if not first.get("letter") or not second.get("letter"):
                 problems.append("重复故事回复为空")
             if first.get("letter") == second.get("letter"):

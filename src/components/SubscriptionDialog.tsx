@@ -1,3 +1,4 @@
+import { useProductDialog } from './use-product-dialog'
 import { Check, ChevronRight, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -113,6 +114,7 @@ export function SubscriptionDialog(props: SubscriptionDialogProps) {
 
 function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestAccount, onEntitlementChange }: SubscriptionDialogProps) {
   const copy = productCopy[locale]
+  const dialog = useProductDialog(open, '.membership-entry')
   const ownerId = accountUser?.id || 'guest'
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<ProductPlanId>('deep')
@@ -274,7 +276,8 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
     setBusy(true)
     setCheckoutState('idle')
     try {
-      const pending = readPendingCheckout() ?? createPendingCheckout(selectedPlan, cadence)
+      const saved = readPendingCheckout()
+      const pending = saved?.planId === selectedPlan && saved.cadence === cadence ? saved : createPendingCheckout(selectedPlan, cadence)
       const stablePending = pending ? ensurePendingCheckoutRequestId(pending) : null
       if (stablePending) {
         savePendingCheckout({ ...stablePending, state: 'ready_to_resume' })
@@ -306,7 +309,21 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
         setNotice(copy.checkoutNotReady)
         return
       }
-      if (body.error === 'subscription_already_exists') {
+      if (response.status === 409) {
+        if (body.error === 'checkout_in_progress') {
+          setNotice(locale === 'en' ? 'Another checkout is open. Check your previous plan and payment status before switching.' : '还有一笔结账未完成。请先核对之前的套餐和支付状态，再切换方案。')
+          return
+        }
+        if (body.error === 'checkout_review_required' || body.error === 'checkout_provider_changed') {
+          setNotice(locale === 'en' ? 'Please contact support to check your previous order before paying again.' : '上笔订单状态需要核对，请联系支持，暂时不要重复付款。')
+          return
+        }
+        clearPendingCheckout()
+        setPendingCheckout(null)
+        setLatestOrder(null)
+        setNotice(body.error === 'subscription_already_exists'
+          ? (locale === 'en' ? 'Your subscription or payment is already on file. Check your billing history.' : '已找到订阅或付款记录，请查看账单。')
+          : (locale === 'en' ? 'This checkout has closed. Check your bill before starting again.' : '本次结账已关闭，请核对账单后重新选择。'))
         setRefresh(value => value + 1)
         return
       }
@@ -383,7 +400,7 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
 
   if (!open) return null
   return (
-    <dialog className="subscription-dialog" ref={dialog => { if (dialog && !dialog.open) dialog.showModal() }} onCancel={onClose} aria-label={copy.membershipTitle}>
+    <dialog className="subscription-dialog" ref={dialog} onCancel={event => { event.preventDefault(); onClose() }} aria-label={copy.membershipTitle}>
       <div className="subscription-card">
         <button type="button" className="subscription-close" onClick={onClose} aria-label={copy.close}><X aria-hidden="true" /></button>
         <div className="subscription-hero">

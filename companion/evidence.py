@@ -22,6 +22,12 @@ def pigment_groups(samples):
     groups=np.argmin(((samples[:,None,:]-COLORS)**2).sum(2),axis=1)
     neutral=np.ptp(samples,axis=1)<=13
     groups[neutral]=np.where(samples[neutral].mean(1)<105,6,9)
+    # Muted blue and violet ink can be nearer to grey than the bright swatch.
+    # Require chroma and a clear hue before moving a sample out of neutral.
+    r,g,b=samples.astype(float).T
+    chromatic=((groups==9)|(groups==5))&(b-np.minimum(r,g)>=32)&(b>np.maximum(r,g)+12)
+    groups[chromatic & (r>g+7)]=5
+    groups[chromatic & (g>=r)]=4
     # Light neutral pixels surrounding dark ink are antialiasing, not a second pigment.
     if (groups==6).sum()>=max(4,(groups==9).sum()*.5):groups[(groups==9)&neutral]=6
     return groups
@@ -101,6 +107,31 @@ def measure(q):
     return hints,change,region
 
 
+def compact_mark(x,y):
+    """Name only filled, compact dots. Reject rings, squares and separated specks."""
+    if len(x)<32:return '笔迹'
+    x0,x1=x.min(),x.max();y0,y1=y.min(),y.max()
+    w,h=x1-x0+1,y1-y0+1
+    if max(w,h)>66 or not .86<=w/h<=1.16:return '笔迹'
+    radius=((2*x-x0-x1)/w)**2+((2*y-y0-y1)/h)**2
+    edge_limit=1.20 if max(w,h)<=10 else 1.12
+    if .68<len(x)/(w*h)<.86 and (radius>edge_limit).mean()<.025 and (radius<.25).sum()>.16*w*h:
+        return '圆点'
+    return '笔迹'
+
+
+def location_conflict(text,basic):
+    """Veto contradictory absolute locations, ignoring relative descriptions."""
+    positions=dict((color,place) for place,color in re.findall(r'([左右上下侧方中央]+)有(墨绿|[橙黄绿蓝紫黑红棕灰])色',basic))
+    for clause in re.split(r'[，,。；;]',text):
+        colors=re.findall(r'(墨绿|[橙黄绿蓝紫黑红棕灰])色',clause)
+        if len(colors)!=1 or colors[0] not in positions:continue
+        place=positions[colors[0]]
+        stated=re.findall(r'左上|左下|右上|右下|左侧|右侧|左边|右边|上方|下方',clause)
+        if len(stated)==1 and any(a in place and b in stated[0] for a,b in [('左','右'),('右','左'),('上','下'),('下','上')]):return True
+    return False
+
+
 def visual_facts(q):
     """Low-level color locations, independent of semantic recognition."""
     img=rgb(q.image)
@@ -112,12 +143,14 @@ def visual_facts(q):
     groups=pigment_groups(pixels)
     facts=[]
     for idx,num in sorted(enumerate(np.bincount(groups,minlength=len(NAMES))),key=lambda t:-t[1]):
-        if num<max(70,len(xs)*.045) or len(facts)>=3:continue
+        if num<32 or len(facts)>=3:continue
         X=xs[groups==idx];Y=ys[groups==idx]
+        shape=compact_mark(X,Y)
+        if num<max(70,len(xs)*.045) and shape!='圆点':continue
         x,y=np.median(X)/720,np.median(Y)/480
         spread=((np.quantile(X,.97)-np.quantile(X,.03))/720,(np.quantile(Y,.97)-np.quantile(Y,.03))/480)
         loc='画面多处' if spread[0]>.59 and spread[1]>.49 else position(x,y)
-        facts.append(loc+'有'+NAMES[idx]+'色笔迹')
+        facts.append(loc+'有'+NAMES[idx]+'色'+shape)
     basic='，'.join(facts[:2])
     focus=''
     if q.focus:
@@ -130,7 +163,7 @@ def visual_facts(q):
             # If a small isolated cluster is selected, distinguish it from larger marks.
             same=groups==idx
             if same.sum()/len(groups)<.25 and disc.sum()/same.sum()>.8:
-                focus='你标出的'+position(x,y)+'有一小处'+NAMES[idx]+'色笔迹'
+                focus='你标出的'+position(x,y)+'有一小处'+NAMES[idx]+'色'+compact_mark(xs[same],ys[same])
     if focus and len(facts)>1:
         # The focused color is already named, keep only the other color as surrounding context.
         focus_color=NAMES[idx]+'色' if disc.sum()>=6 else ''

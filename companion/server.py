@@ -1,4 +1,6 @@
 from runtime_version import HEALTH_VERSION
+from evidence import location_conflict
+from grounding import wants_observation,observation_only_reply
 from psychology import select_cards,guidance,selected_exploration,continuity_acknowledgment,STOP
 from grounding import attach_story_observation,END_TURN,NO_READING,compose_conversation,grounded_fallback,corrections,correction_history,correction_summary,avoid,object_name,effective_mode,choose_reply_angle,REPLY_ANGLE_LABELS,reply_quality_signals,needs_grounded_recovery,hard_grounding_fault,listening_shortcut,correction_intent,preserve_correction_choice
 from evidence import measure,visual_facts,compare_works,composition_fact,geometry_fact,visible_colors,unsupported_colors,literal_shape_description
@@ -239,7 +241,8 @@ async def read(req:Request):
  except ValidationError:raise HTTPException(400,'invalid input')
  if not q.correction and correction_intent(q.story):q.correction=True
  q.mode=effective_mode(q)
- restricted=bool(END_TURN.search(q.story) or NO_READING.search(q.story))
+ observe_only=wants_observation(q)
+ restricted=observe_only or bool(END_TURN.search(q.story) or NO_READING.search(q.story))
  reply_angle=choose_reply_angle(q)
  correction_chain=correction_history(q)
  if restricted:
@@ -295,8 +298,11 @@ async def read(req:Request):
    if not q.focus and basic and ('暂无可确认' in basic or len(view['seen'])<8):
     view['seen']=basic+'。'
     basis='pixels'
-   if unsupported_colors(view['seen'],palette,' '.join(corrections(q))):
+   if location_conflict(view['seen'],basic) or unsupported_colors(view['seen'],palette,' '.join(corrections(q))):
     view['seen']=(basic or '暂时无法确认画面的细节')+'。'
+    basis='pixels'
+   if basis=='model' and '圆点' in basic and ('圆点' not in view['seen'] or any(color not in view['seen'] for color in re.findall(r'有(墨绿|.)色',basic))):
+    view['seen']=basic+'。'
     basis='pixels'
    if view['shift']==view['seen']:view['shift']=''
    if object_name(q):
@@ -342,6 +348,13 @@ async def read(req:Request):
    view['psychology']=cards
    view['personalMeaning']=meaning.model_dump() if meaning else None
    view['meaningRelated']=bool(meaning and meaning.subject in q.story)
+   if observe_only:
+    view['replyAngle']='art'
+    if basic and not q.focus and not corrections(q) and (basis!='model' or any(color not in view['seen'] for color in re.findall(r'有(墨绿|.)色',basic))):
+     view['seen']=basic+'。'
+     view['observationBasis']='pixels'
+    voice=observation_only_reply(q,view)
+    return {**view,**voice,'qualitySignals':reply_quality_signals(q,voice,view),'authored':authored,'region':region,'effectiveMode':'listen','replyAngle':'art'}
    if restricted:
     paused=listening_shortcut(q,screen) or {'letter':'好，就停在这里。你不用再解释什么。','next':'','paused':True}
     return {**view,**paused,'qualitySignals':reply_quality_signals(q,paused,view),'authored':authored,'region':region,'effectiveMode':q.mode,'replyAngle':reply_angle,'replyAngleLabel':REPLY_ANGLE_LABELS.get(reply_angle,''),'correctionCount':len(correction_chain),'correctionSummary':correction_summary(q),'correctionAcknowledgment':bool(correction_chain),'clarify':False}
@@ -361,12 +374,14 @@ async def read(req:Request):
       if recovered:
        candidate=reply_quality_signals(q,recovered,view)
        candidate_hard_fault=hard_grounding_fault(q,recovered)
-       if candidate['emotionCoverage']>=signals['emotionCoverage'] and (hard_fault and not candidate_hard_fault or voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']):
+       if not candidate_hard_fault and (hard_fault or (candidate['emotionCoverage']>=signals['emotionCoverage'] and (voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']))):
         if voice.get('next'):
          recovered['next']=voice['next']
          recovered['followupFallback']=bool(voice.get('followupFallback'))
          recovered.pop('followupUnavailable',None)
         voice=recovered
+      if hard_fault and hard_grounding_fault(q,voice):
+       return {**view,'clarify':True,'letter':'','next':'','effectiveMode':'listen'}
    if voice is None:
     fallback=attach_story_observation(q,view,grounded_fallback(q,view,screen),screen)
     if fallback:

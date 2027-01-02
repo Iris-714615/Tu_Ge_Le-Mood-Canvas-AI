@@ -1,6 +1,13 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.420.0", title: "V518 读画体验与上线准备检查", titleEn: "V518 Reading experience and launch checks" },
+  { version: "2.419.0", title: "V517 跨设备结账与到账核对", titleEn: "V517 Cross-device checkout and credit checks" },
+  { version: "2.418.0", title: "V516 双语首页与互动示例", titleEn: "V516 Bilingual onboarding and an interactive example" },
+  { version: "2.417.0", title: "V515 原话感受与单次授权的绘画记忆", titleEn: "V515 Feelings in your words and opt-in memories" },
+  { version: "2.416.0", title: "V514 回信去重与澄清退回次数", titleEn: "V514 Distinct replies and credit recovery" },
+  { version: "2.415.0", title: "V513 倾听边界与画面主角", titleEn: "V513 Listening boundaries and the artist’s focal point" },
+  { version: "2.414.0", title: "V512 实测读画与颜色位置核对", titleEn: "V512 Drawing replay and visual checks" },
   { version: "2.413.0", title: "V511 首期额度去重、退款核对与到账状态", titleEn: "V511 single first-cycle grant, refund checks and credit status" },
   { version: "2.412.0", title: "V510 账单明细安全导出与用户自助核对", titleEn: "V510 safe billing export and self-service verification" },
   { version: "2.411.0", title: "V509 账单与权益中心、异常恢复提示和账期可追踪", titleEn: "V509 billing center, recovery signals and subscription traceability" },

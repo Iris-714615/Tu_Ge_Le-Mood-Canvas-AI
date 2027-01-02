@@ -234,14 +234,13 @@ try {
   });
   await page.goto("http://localhost:5173/");
   const demo = page.locator(".journey-demo");
-  await demo.locator("summary").click();
+  await demo.locator(".journey-preview svg").waitFor();
   assert.match(await demo.locator(".demo-letter").innerText(), /轻松/);
   await demo.getByRole("button", {name:"有点舍不得"}).click();
   assert.match(await demo.locator(".demo-letter").innerText(), /舍不得/);
   assert.doesNotMatch(await demo.locator(".demo-letter").innerText(), /轻松/);
   assert.equal(requests,0);
   await demo.getByRole("button", {name:"现在画一笔"}).click();
-  await demo.locator("summary").click();
   await page.screenshot({path:"test-results/sketch-local.png",fullPage:true});
   await button("画一幅").waitFor();
   await stroke();

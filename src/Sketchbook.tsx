@@ -32,7 +32,7 @@ import { AccountButton, AccountDialog, type AccountUser } from "./components/Acc
 import { consumeProductCredits, readProductEntitlement, releaseProductCredits, SubscriptionDialog } from "./components/SubscriptionDialog";
 import { TRIAL_CREDITS, planById, type ProductEntitlement } from "./account-entitlements";
 import { getProductLocale, productCopy, setProductLocale, type ProductLocale } from "./product-locale";
-import { onboardingLabel, resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding"
+import { resolveOnboardingStage, type OnboardingStage } from "./billing/onboarding"
 import { readPendingCheckout } from "./billing/pending-checkout";
 const wishes = [
   ["松口气", "留一块空白，或给画面开一扇窗", "给自己十分钟，把手机放远一点。"],
@@ -209,43 +209,35 @@ function Friend() {
   );
 }
 const readingExamplesZh = [
-  { label: "有点轻松", story: "下班路上，终于能慢慢走了。", reply: "蓝线在下方，右上角有个黄点。你说的那点轻松，我在「终于能慢慢走了」这句里读到了。" },
-  { label: "有点舍不得", story: "最后一次走这条下班路了。", reply: "还是这条蓝线和右上角的黄点。听你说是最后一次走这条路，这次我想多听听你的舍不得。" },
+  { label: "有点轻松", story: "下班路上，我终于能慢慢走了。", reply: "蓝线绕了个弯，右上角亮着一个黄点。你说“终于”，我才知道，今天能慢慢走让你有点轻松。" },
+  { label: "有点舍不得", story: "今天是最后一次走这条下班路。", reply: "看着这条蓝线，我又读了一遍你写的“最后一次”。想到要和这条路告别，确实有点舍不得。" },
 ];
 const readingExamplesEn = [
-  { label: "A little lighter", story: "I could finally walk home slowly after work.", reply: "There is a blue line below and a yellow dot in the upper right. I hear the lightness you named in the word “finally”." },
-  { label: "A little bittersweet", story: "It was my last walk home along this route.", reply: "The blue line and yellow dot are still here. Since you said it was the last time, I want to stay with the bittersweet part a little longer." },
+  { label: "Relieved", story: "I could finally walk home slowly after work.", reply: "A blue line curves under a yellow dot. “Finally” sounds like a sigh of relief." },
+  { label: "Bittersweet", story: "It was my last walk home along this route.", reply: "“Last walk” made me look at that bend again. A bittersweet goodbye to this route." },
 ];
 function FirstJourney({ onStart, locale, stage = "welcome" }: { onStart: () => void; locale: ProductLocale; stage?: OnboardingStage }) {
   const [selected, setSelected] = useState(0);
-  const readingExamples = locale === "en" ? readingExamplesEn : readingExamplesZh;
-  const example = readingExamples[selected];
+  const en = locale === "en";
+  const examples = en ? readingExamplesEn : readingExamplesZh;
+  const example = examples[selected];
   return (
     <section className="journey-demo" aria-labelledby="journey-title" data-onboarding-stage={stage}>
-      <div className="journey-lead">
-        <div>
-          <strong id="journey-title">{onboardingLabel(stage, locale)} · {locale === "en" ? "New here? See the value in 30 seconds" : "第一次来？30 秒就能知道它有什么用"}</strong>
-          <p>{locale === "en" ? "You do not need to draw well or know what to say. Make one mark, write one line, and receive a letter grounded in your drawing and words." : "不用会画，也不用先想清楚。涂一笔，写一句，收到一封只围绕你的画和原话的回信。"}</p>
-        </div>
-        <button type="button" className="journey-start journey-start-main" onClick={onStart}>{locale === "en" ? "Make one mark" : "现在画一笔"} <ArrowRight /></button>
+      <div className="journey-preview">
+        <svg viewBox="0 0 144 96" role="img" aria-label={en ? "A curved blue line and a yellow dot" : "一条弯弯的蓝线和一个黄点"}>
+          <circle fill="#ffc247" cx="111" cy="24" r="10" />
+          <path d="M11 70C34 67 49 40 70 56S104 83 131 63" fill="none" stroke="#5489cd" strokeWidth="6" strokeLinecap="round" />
+        </svg>
+        <div><small>{en ? "Free example" : "示例 · 不消耗次数"}</small><strong id="journey-title">{en ? "Same drawing, two stories" : "同一幅画，两种心情"}</strong></div>
       </div>
-      <div className="journey-steps">
-        <div><b>1</b><strong>{locale === "en" ? "Make a mark" : "画一笔"}</strong><small>{locale === "en" ? "A dot, line or color" : "点、线、颜色都可以"}</small></div>
-        <div><b>2</b><strong>{locale === "en" ? "Say one thing" : "说一句"}</strong><small>{locale === "en" ? "Name how this moment feels" : "告诉我此刻的感受"}</small></div>
-        <div><b>3</b><strong>{locale === "en" ? "Get a letter" : "收回信"}</strong><small>{locale === "en" ? "Evidence first, then a response" : "先看证据，再听回应"}</small></div>
+      <fieldset className="demo-options" aria-label={en ? "Switch example feeling" : "切换示例心情"}>
+        {examples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
+      </fieldset>
+      <div aria-live="polite" aria-atomic="true" className="journey-letter">
+        <p>{example.story}</p>
+        <p className="demo-letter"><span className="sample-letter-label">{en ? "Sample letter" : "示例回信"}</span>{example.reply}</p>
       </div>
-      <details className="journey-example">
-        <summary><span>{locale === "en" ? "See an example · one drawing, two feelings" : "看一个示例 · 同一幅画，两种心情"}</span><ArrowRight /></summary>
-        <div className="demo-body">
-          <fieldset className="demo-options" aria-label={locale === "en" ? "Switch example feeling" : "切换示例心情"}>
-            {readingExamples.map((item, i) => <button type="button" key={item.label} aria-pressed={i === selected} onClick={() => setSelected(i)}>{item.label}</button>)}
-          </fieldset>
-          <div aria-live="polite" aria-atomic="true">
-            <p>{locale === "en" ? "You said　" : "你说　"}{example.story} {example.label}.</p>
-            <p className="demo-letter">{locale === "en" ? "Example letter　" : "示例回信　"}{example.reply}</p>
-          </div>
-        </div>
-      </details>
+      <button type="button" className="journey-start journey-start-main" onClick={onStart}>{stage === "reflection" ? (en ? "Keep drawing" : "继续画") : (en ? "Make one mark" : "现在画一笔")} <ArrowRight /></button>
     </section>
   );
 }
@@ -300,6 +292,25 @@ export function Sketchbook() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const languages = useRef<HTMLDivElement>(null);
+  const languageTrigger = useRef<HTMLButtonElement>(null);
+  function closeLanguages() {
+    setLanguageOpen(false);
+    languageTrigger.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!languageOpen) return;
+    languages.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({ preventScroll: true });
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !languages.current?.contains(event.target)) setLanguageOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, [languageOpen]);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
@@ -325,7 +336,14 @@ export function Sketchbook() {
     document.title = locale === "en" ? "Tu Ge Le · Draw this moment" : "涂个乐 · 画下今天的心情";
   }, [locale]);
   useEffect(() => {
-    setEntitlement(readProductEntitlement(accountUser?.id || 'guest'));
+    if (!accountUser) { setEntitlement(readProductEntitlement('guest')); return; }
+    let active = true;
+    setEntitlement(null);
+    fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => { if (active && body?.entitlement) setEntitlement(body.entitlement as ProductEntitlement); })
+      .catch(() => {});
+    return () => { active = false; };
   }, [accountUser]);
   const availableReadings = entitlement?.activeUntil != null && entitlement.activeUntil <= Date.now() ? 0 : entitlement?.credits ?? TRIAL_CREDITS;
   const issuedReadings = Math.max(availableReadings, entitlement?.grantedCredits ?? TRIAL_CREDITS);
@@ -380,14 +398,11 @@ export function Sketchbook() {
     let active = true;
     fetch("/api/account/me", { credentials: "same-origin", cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
-      .then(async value => {
+      .then(value => {
         if (!active || !value?.user) return;
         const user = value.user as AccountUser;
         setAccountUser(user);
         if (readPendingCheckout()) setSubscriptionOpen(true);
-        const entitlementResponse = await fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
-        const entitlementBody = entitlementResponse?.ok ? await entitlementResponse.json().catch(() => null) : null;
-        if (active && entitlementBody?.entitlement) setEntitlement(entitlementBody.entitlement as ProductEntitlement);
       })
       .catch(() => {});
     return () => { active = false; };
@@ -1425,32 +1440,42 @@ export function Sketchbook() {
               <path d="M7 32C-5 16 18 0 31 7s10 27-4 31S2 24 13 14q10-9 17 1" />
               <path d="M16 24q7 8 13-1m-11-5v1m8-2v1" />
             </svg>
-            <span><b>涂个乐</b><small>{uiCopy.appTagline}</small></span>
+            <span><b>{locale === "en" ? "Tu Ge Le" : "涂个乐"}</b><small>{uiCopy.appTagline}</small></span>
           </strong>
         </div>
         <div className="header-actions">
           <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }} aria-label={uiCopy.membership}>
             <span className="membership-entry-mark" aria-hidden="true"><Sparkles /></span>
             <span className="membership-entry-copy">
-              <small>{entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
-              <strong className="tabular-nums">{availableReadings}<em>{entitlement && entitlement.planId !== 'free' ? (locale === 'en' ? ' left' : ' 次') : ` / ${TRIAL_CREDITS}`}</em></strong>
+              <small>{accountUser && !entitlement ? uiCopy.membership : entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
+              <strong className="tabular-nums">{accountUser && !entitlement ? "—" : availableReadings}<em hidden={Boolean(accountUser && !entitlement)}>{entitlement && entitlement.planId !== 'free' ? (locale === 'en' ? ' left' : ' 次') : ` / ${TRIAL_CREDITS}`}</em></strong>
             </span>
-            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (availableReadings / Math.max(1, issuedReadings)) * 100)}%` }} /></span>
+            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${accountUser && !entitlement ? 0 : Math.min(100, (availableReadings / Math.max(1, issuedReadings)) * 100)}%` }} /></span>
             <span className="membership-entry-action">{locale === 'en' ? 'Plans' : '方案'}<ArrowRight aria-hidden="true" /></span>
           </button>
-          <div className="language-switcher-shell">
-            <button type="button" className="language-trigger" aria-haspopup="menu" aria-expanded={languageOpen} onClick={() => setLanguageOpen(value => !value)}>
+          <div className="language-switcher-shell" ref={languages}>
+            <button type="button" className="language-trigger" ref={languageTrigger} onKeyDown={event => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setLanguageOpen(true); }
+            }} aria-label={locale === "en" ? "Language · English" : "切换语言 · 中文"} aria-haspopup="menu" aria-expanded={languageOpen} onClick={() => setLanguageOpen(value => !value)}>
               <Globe2 aria-hidden="true" /><span>{locale === 'en' ? 'English' : '中文'}</span><ChevronDown aria-hidden="true" />
             </button>
-            {languageOpen && <div className="language-menu" role="menu">
-              <button type="button" role="menuitemradio" aria-checked={locale === 'zh'} className={locale === 'zh' ? 'is-active' : ''} onClick={() => { setLocale('zh'); setLanguageOpen(false); }}><span>中文</span><small>简体中文</small><Check aria-hidden="true" /></button>
-              <button type="button" role="menuitemradio" aria-checked={locale === 'en'} className={locale === 'en' ? 'is-active' : ''} onClick={() => { setLocale('en'); setLanguageOpen(false); }}><span>English</span><small>English</small><Check aria-hidden="true" /></button>
+            {languageOpen && <div className="language-menu" role="menu" aria-label={locale === 'en' ? 'Language' : '语言'} onKeyDown={event => {
+              if (event.key === 'Escape') { event.stopPropagation(); closeLanguages(); return; }
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+              const index = buttons.findIndex(button => button === event.target);
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+              buttons[next]?.focus();
+            }}>
+              <button type="button" role="menuitemradio" aria-checked={locale === 'zh'} className={locale === 'zh' ? 'is-active' : ''} onClick={() => { setLocale('zh'); closeLanguages(); }}><span>中文</span><small>简体中文</small><Check aria-hidden="true" /></button>
+              <button type="button" role="menuitemradio" aria-checked={locale === 'en'} className={locale === 'en' ? 'is-active' : ''} onClick={() => { setLocale('en'); closeLanguages(); }}><span>English</span><small>EN</small><Check aria-hidden="true" /></button>
             </div>}
           </div>
           <AccountButton locale={locale} signedIn={accountUser} onClick={() => { setSubscriptionOpen(false); setAccountOpen(true); }} />
         </div>
         <button type="button"
-          className="book"
+          className="book" aria-label={uiCopy.album}
           onClick={() => {
             Q("");
             F("");
@@ -1462,10 +1487,9 @@ export function Sketchbook() {
             A(true);
           }}
         >
-          <BookOpen />
-          {uiCopy.album} {book.length || ""}
+          <BookOpen /><span>{uiCopy.album} {book.length || ""}</span>
         </button>
-        <button type="button" aria-label={uiCopy.preferences} onClick={() => setPreferencesOpen(true)}><Settings2 />{uiCopy.preferences}</button>
+        <button type="button" aria-label={uiCopy.preferences} onClick={() => setPreferencesOpen(true)}><Settings2 /><span>{uiCopy.preferences}</span></button>
       </header>
       {offline && <div className="offline-note" role="status">{locale === "en" ? "Offline mode · drawings and your sketchbook stay on this device" : "离线模式 · 画作和画册仍保存在本机"}</div>}<main className={focused && step < 2 ? "focused" : step === 2 && reading ? "reading" : step === 0 && canRead ? "first-journey" : ""}>
         <section>
@@ -1506,7 +1530,7 @@ export function Sketchbook() {
           )}
           {step === 2 && reading ? null : !step ? (
             <p>
-              {canRead ? (locale === "en" ? "Draw a few lines and see what the on-device AI notices. Add one feeling and receive a letter written to you." : "随手画几笔，看看本机 AI 发现了什么。再说一句心情，收到写给你的回信。") : (locale === "en" ? "You do not need to know how to draw. Leave a few marks and one note for today." : "不用会画。随手涂几笔，给今天留一句手记。")}
+              {canRead ? (locale === "en" ? "Draw, then tap “See my drawing”. Tell the AI what your marks mean to you." : "随手画几笔，点「看看我的画」。本机 AI 会先说它看到了什么，再听你讲这一笔的故事。") : (locale === "en" ? "You do not need to know how to draw. Leave a few marks and one note for today." : "不用会画。随手涂几笔，给今天留一句手记。")}
               {canRead && <span className="journey-reassure">{locale === "en" ? "No account needed · drawings and stories stay here" : "不用注册 · 画和故事留在本机"}</span>}
             </p>
           ) : (
@@ -1582,7 +1606,7 @@ export function Sketchbook() {
             </div>
           ) : (
             <>
-              <Friend />
+              {!canRead && <Friend />}
               {canRead && <div className="first-value-card">
                 <FirstJourney locale={locale} stage={resolveOnboardingStage({ hasDrawn: idx > 0 || step > 0, hasReading: reading, signedIn: Boolean(accountUser) })} onStart={() => {
                   const canvas = document.getElementById("drawing-canvas");
@@ -1591,7 +1615,7 @@ export function Sketchbook() {
                 }} />
               </div>}
               <button type="button" className="inspiration" onClick={() => Inspire(true)}>
-                {locale === "en" ? "Need a starting idea? Pick a prompt card" : "没灵感？挑一张起笔卡"} <ArrowRight />
+                {locale === "en" ? "Pick a drawing prompt" : "没灵感？挑一张起笔卡"} <ArrowRight />
               </button>
             </>
           )}
@@ -1623,7 +1647,7 @@ export function Sketchbook() {
                 <button type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (!idx || confirm("换题会清空当前画布，继续吗？"))
+                    if (!idx || confirm(locale === "en" ? "Changing the prompt clears this drawing. Continue?" : "换题会清空当前画布，继续吗？"))
                       start((task + 1) % tasks.length);
                   }}
                 >
@@ -1633,7 +1657,7 @@ export function Sketchbook() {
               ) : (
                 <button type="button"
                   onClick={() => {
-                    if (idx && !confirm("返回后将撤掉第二幅的修改，继续吗？"))
+                    if (idx && !confirm(locale === "en" ? "Going back removes your changes to the second drawing. Continue?" : "返回后将撤掉第二幅的修改，继续吗？"))
                       return;
                     history.current = originalHistory.current;
                     L(history.current.length);

@@ -8,11 +8,11 @@ const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundled.outputFiles
 const { evaluateLaunchReadiness } = await import(moduleUrl)
 
 test('launch readiness blocks missing billing and persistence', () => {
-  const result = evaluateLaunchReadiness({ accountDb: true, commerceDb: false, webhookSecret: false, siteUrl: true, sessionSecret: true, artworkBucket: true, migrationsReady: true })
+  const result = evaluateLaunchReadiness({ accountDb: true, commerceDb: false, webhookSecret: false, siteUrl: true, sessionSecret: true, artworkBucket: true, migrationsReady: true, livePayment: true, publicReading: true })
   assert.equal(result.ready, false)
   assert.equal(result.checks.find(check => check.key === 'commerceDb')?.severity, 'blocker')
 })
 test('warnings do not hide a fully configured launch', () => {
-  const result = evaluateLaunchReadiness({ accountDb: true, commerceDb: true, webhookSecret: true, siteUrl: false, sessionSecret: true, artworkBucket: false, migrationsReady: true })
+  const result = evaluateLaunchReadiness({ accountDb: true, commerceDb: true, webhookSecret: true, siteUrl: false, sessionSecret: true, artworkBucket: false, migrationsReady: true, livePayment: true, publicReading: true })
   assert.equal(result.ready, true)
 })

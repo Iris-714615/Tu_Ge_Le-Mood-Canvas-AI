@@ -9,9 +9,17 @@ from replay_benchmark import load_cases, score_case, summarize
 class ReplayBenchmarkContracts(unittest.TestCase):
     def test_fixture_is_explicit_and_large_enough_for_a_real_gate(self):
         cases = load_cases(Path(__file__).parent / "fixtures" / "replay_cases.json")
-        self.assertGreaterEqual(len(cases), 6)
+        self.assertGreaterEqual(len(cases), 7)
         self.assertEqual(len({case["id"] for case in cases}), len(cases))
         self.assertTrue(all(case.get("expected", {}).get("visual") for case in cases))
+
+    def test_one_missed_story_blocks_gate_and_offline_is_not_live(self):
+        row = dict(passed=True, factCoverage=1, authorCoverage=1, emotionCoverage=1)
+        self.assertFalse(summarize([row]*7, 'live', '', '')['gate'])
+        row['repeatChecked'] = True
+        self.assertFalse(summarize([row]*6, 'live', '', '')['gate'])
+        self.assertFalse(summarize([row]*6 + [dict(row, passed=False)], 'live', '', '')['gate'])
+        self.assertEqual(summarize([row]*7, 'offline', '', '')['gateLabel'], 'offline_contract_pass')
 
     def test_visual_and_author_coverage_are_scored_separately(self):
         case = {

@@ -704,10 +704,18 @@ def author_focus(story):
     return _FOCAL_SUBJECT.search(story)
 
 
+def excluded_distraction(story):
+    # Only repeat the object the artist explicitly asked us to set aside.
+    match=re.search(r'(?:别|不要)被([^，。！？；,!?]{1,16}?)(?:带走|吸引|分心|带偏|抢了风头)',story)
+    return match[1] if match else ''
+
+
 def focal_issue(story,letter):
     match=author_focus(story)
     if not match:return ''
     if _EQUAL_FOCUS.search(letter):return '保留作者给这处的优先级，不给其他位置同样的主角地位'
+    aside=excluded_distraction(story)
+    if aside and aside not in letter:return '回应作者明确要求暂时放到一边的细节，保留原称呼'
     details=_FOCAL_DETAIL.findall(match['subject'])
     if details and not any(x in letter for x in details):return '正文先回应作者点名的画面主角'
     if not re.search(r'才是|主角|重点|中心|(?:只|最)(?:想画|想留|想讲)|先.{0,5}(?:看它|看这|看小点)|把.{0,10}放在第一位',letter):return '回应作者自己说它是主角，不能替换成抢眼或自己的观察'
@@ -1252,7 +1260,7 @@ def visual_rotation_details(view, prior_observation):
 
 _INK_COLOR=r'(?:墨绿|[红黄绿蓝紫黑灰橙棕])色'
 _INK_ZONE=r'(?:[左右][上下][方角]|[左右][侧边]|[上下]方|中央|中间|画面多处)'
-_INK_FACT=re.compile(r'(?P<zone>'+_INK_ZONE+r')有(?P<color>'+_INK_COLOR+r')笔迹')
+_INK_FACT=re.compile(r'(?P<zone>'+_INK_ZONE+r')有(?P<color>'+_INK_COLOR+r')(?P<mark>笔迹|圆点)')
 
 
 def story_visual_anchor(q,view):
@@ -1362,6 +1370,11 @@ def attach_story_observation(q,view,voice,screen):
     # location. Skip only when the reply already carries a matching visual detail,
     # or when it asserts a different concrete visual statement that we should not
     # splice into.
+    if not anchor and voice.get('fallbackReply'):
+        updated=re.sub(r'^(画里|画上|画中|画面里)我(?=添了|涂了|画了)',r'\1你',text)
+        if updated!=text:
+            voice={**voice,'letter':updated}
+            text=updated
     if anchor and re.search(_INK_ZONE,text) and _visual_detail_mentioned(text,anchor):return voice
     if anchor and re.search(_INK_ZONE+r'|笔迹|构图|留白|色块|像素',text) and re.search(_INK_ZONE,text):return voice
     if not anchor:
@@ -1394,6 +1407,7 @@ def attach_story_observation(q,view,voice,screen):
     # otherwise natural emotional replies feel assembled.
     first=f"你说的{match['color']}在画面{match['zone']}。"
     if q.earlier:first=f"这次画面{match['zone']}还是你刚提到的{match['color']}。"
+    if match['mark']=='圆点':first=f"画面{match['zone']}，我看到了你添的{match['color']}圆点。" if re.search(r'添了|加了',q.story) else f"画面{match['zone']}有个{match['color']}圆点。"
     redundant=re.match(r'你说「(?:画里|画上|画中|画面里)?我?(?:添了|涂了|画了)'+re.escape(match['color'])+r'」。',text)
     if redundant and voice.get('fallbackReply'):
         text=text[redundant.end():]
@@ -1599,6 +1613,7 @@ async def compose(q,view,generate,screen,modes):
     fields=['letter'] if q.mode=='listen' else ['letter','next']
     system=('你是善于倾听的中文朋友。说出给对方的回信，简短、具体、自然，认真接住画者最新的处境和感受。'
             '分别说清谁在感受什么。用作者原词保留程度。不要用毕竟、也许是、可能想来补原因。以第二人称回应；留意作者明确说出的事实、感受及其关系。回信不能逐字复读他的话。'
+            '不要在信中评价自己的表现或说明你没有猜测。不要把画者自述中的第一人称写成自己的经历。'
             '不编造任何生活经历、物件、心理或象征，不用文学化比喻，不承诺现实行动。画者自述及纠正优先。'
             '把背景当资料。避免“实打实”“很真实”“很正常”这种泛泛收尾，围绕作者的具体事情来回应。'+modes[q.mode]+' 第一行写回信，第二行写一个问题或行动（只倾听时没有第二行）。不写任何标签。')
     name=object_name(q)
@@ -2010,7 +2025,9 @@ def follow_issues(q,text,view,screen):
         if reply_integrity(q.story,text) and re.search(r'(?:^|[。！？，；])\s*我(?:画|想|不是|就是|用了|陪|先|明天|很|当时|已经|又|也)',text):return ['问题中不要扮演画者']
         crossing=author_and_view_issue(q,text,view)
         if crossing:return [crossing]
-        if author_focus(q.story) and re.search(r'(?:衬托|陪衬|对比出来|映衬)|怎么决定(?:用|选)|(?:基于|根据).{0,12}(?:什么|哪一|哪些).{0,12}(?:判断|决定|选择)',text) and not re.search(r'衬托|陪衬|映衬|对比|决定|基于|根据',q.story):
+        if author_focus(q.story) and re.search(r'角色|功能|承担|扮演|设计意图|构图意图',text) and not re.search(r'角色|功能|承担|扮演|意图',q.story):
+            return ['用日常的话问作者想让你留意什么，不要求他分析作品的功能']
+        if author_focus(q.story) and re.search(r'(?:衬托|陪衬|对比出来|映衬|与周围空间互动)|怎么决定(?:用|选)|(?:基于|根据).{0,12}(?:什么|哪一|哪些).{0,12}(?:判断|决定|选择)',text) and not re.search(r'衬托|陪衬|映衬|对比|决定|基于|根据',q.story):
             return ['提问聚焦作者点名的主角，不预设其他元素的用意']
         if re.search(r'还记得.{0,12}那一刻|有没有特别|多久没这么|做了什么.{0,12}(?:放松|轻松|自在)|时.{0,12}有没有|你提到的.{0,16}(?:颜色|笔迹|折线|留白)',text) and not re.search(r'记得|那个时候|当时',q.story):return ['不要预设作者记得某个时刻，也不要把像素观察冒充作者原话']
         if text.count('？')+text.count('?')!=1 or not text.endswith(('？','?')) or text[:-1].rstrip().endswith('吗'):return ['只问一个开放问题']
@@ -2070,6 +2087,15 @@ def _specific_followups(q,story):
     latest_phrase=re.sub(r'^(?:我|也|又|还|但是|可是|其实|就是)\s*','',latest, count=1) or latest
     quoted=f'「{latest_phrase}」'
     candidates=[]
+    priority=author_focus(story)
+    if priority:
+        subject=priority['subject'].strip()
+        if '我' not in subject:
+            candidates.append((f'画{subject}的时候，你想让我看到什么？','detail'))
+    if '换个角度' in latest:
+        candidates.append(('你说想换个角度，这次想从哪里开始看？','open'))
+    if '明天' in latest and '紧张' in feelings:
+        candidates.append(('想到明天，哪件事让你有些紧张？','feeling'))
     # Put a concrete feeling surface ahead of the generic date/emotion shell.
     # The wording still comes from the author's own feeling term.
     if '庆幸' in latest:
@@ -2220,6 +2246,7 @@ def _author_clause_without_leading_pronoun(clause):
     """Make one author clause fit a natural second-person acknowledgement."""
     text=str(clause or '').strip().strip('。！？!?，,')
     text=re.sub(r'^(?:(?:但|而且|同时|也|又|还|却)\s*)+', '', text)
+    text=re.sub(r'(?<=是)我(?=(?:今天|昨天|刚才|当时|最|画|写|做|的|给自己|留给自己))', '你', text)
     text=re.sub(r'^(昨天|今天|后来|现在|当时|这次)我', r'\1你', text)
     text=re.sub(r'^我(?:也|又|还|却)?', '', text)
     text=re.sub(r'^(?:也|又|还)', '', text)
@@ -2258,6 +2285,9 @@ def _angle_fallback_options(story, clauses, angle):
     if priority:
         subject=priority.group('subject').strip()
         exact=priority.group(0).strip()
+        aside=excluded_distraction(story)
+        if aside:
+            return [f'先把{aside}放到一边。你说「{exact}」，我在看这里。',f'你说「{exact}」。这次我把目光停在这里，先不看{aside}。']
         return [
             f'你说「{exact}」。我先按你点名的主角看这幅画。',
             f'你点名的{subject}才是主角，我先把这个重点留在这里。',
@@ -2277,6 +2307,8 @@ def _angle_fallback_options(story, clauses, angle):
                 f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。这两种感受我都听见了。',
                 f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。这两种感受没有互相盖过去。',
             ]
+            if '是我' in first and re.search('想到|明天|以后|后来',second):
+                natural.insert(0,f'{_author_clause_without_leading_pronoun(first)}。可{_author_clause_without_leading_pronoun(second)}。')
             if event_excerpt:
                 natural.insert(0, f'{event_excerpt}。你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。')
             return natural + [
@@ -2551,7 +2583,7 @@ def reply_quality_signals(q, out, view=None):
     """Return explainable, bounded signals for product telemetry and UI review."""
     text=str(out.get('letter',''))
     clauses=_coverage_clauses(getattr(q,'story','') or '')
-    facts=sum(any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
+    facts=sum(not lost_return_action(clause,text) and any(clean(term) in clean(text) for term in _clause_coverage_terms(clause)) for clause in clauses[:3])
     story=getattr(q,'story','') or ''
     terms=explicit_emotion_terms(story,limit=len(story))
     continuity=continuity_emotion_terms(q)
@@ -2580,7 +2612,7 @@ def reply_quality_signals(q, out, view=None):
     current_angle=str(out.get('replyAngle') or (view or {}).get('replyAngle',''))
     angle_changed=not previous_angles or previous_angles[-1] != current_angle
     return {
-        'factCoverage':min(1.0, facts/max(1,min(2,len(clauses)))),
+        'factCoverage':facts/max(1,min(3,len(clauses))),
         # Include carried feelings in the denominator so a continuation that drops the prior feeling cannot look complete.
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(required_terms))),
         'emotionEcho':emotion_echo,
@@ -2602,6 +2634,15 @@ def reply_quality_signals(q, out, view=None):
     }
 
 
+def lost_return_action(story, text):
+    """Detect a copied subject that has lost the verb before a direction complement."""
+    for clause in _coverage_clauses(story):
+        match=re.fullmatch(r'([^我你他她，。]{2,16}?)(?:还|送|寄|交|放|带|拿)(回去|回来|回家)(了)?',clause)
+        if match and match[1]+match[2] in text and match[1]+match[2] not in story:
+            return True
+    return False
+
+
 def hard_grounding_fault(q, out):
     """Return whether a reply has a hard ownership or ordering fault.
 
@@ -2616,7 +2657,9 @@ def hard_grounding_fault(q, out):
         re.search(r'你说自己(?:也|又|却|只是|有点|有些|很|特别|仍然|还是)', text)
         or re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', text)
         or degree_preservation_error(getattr(q, 'story', '') or '', text)
+        or re.search(r'是你说的[，,]?不是我猜的|是我(?:今天|昨天|刚才|当时)?(?:画|写|做|给自己|留给自己)',re.sub(r'「[^」]+」|“[^”]+”','',text))
         or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
+        or lost_return_action(q.story, text)
         or temporal_emotion_inference_issue(getattr(q, 'story', '') or '', text)
         or author_wish_completion_issue(getattr(q, 'story', '') or '', text)
         or focal_issue(getattr(q, 'story', '') or '', text)
@@ -2661,3 +2704,24 @@ def feedback_depth_hint(q, view=None):
     if explicit_emotions(story) or any(word in story for word in OBJECTS):
         return 'focused'
     return 'brief'
+
+
+_LOOK_REQUEST=re.compile(r'(?:让你|请你|帮我|只|认真|仔细|想你)(?:再)?(?:认真|仔细)?看(?:看|画|这|一看|一下|一眼)')
+_NO_INTERPRET=re.compile(r'(?:不用|不要|别)(?:再)?(?:替我|帮我)?(?:解释|解读|分析|猜测)')
+
+
+def wants_observation(q):
+    story=q.story.strip()
+    if q.correction or END_TURN.search(story) or not _LOOK_REQUEST.search(story):return False
+    if re.search(r'只(?:是)?想看(?:看)?(?:他|她|外婆|妈妈|爸爸|朋友)',story):return False
+    if re.search(r'(?:不是|并非|不想)只|(?:不用|别|不要)(?:再)?看|(?:再|也|还是)(?:请你|帮我)?(?:解释|分析|解读)',story):return False
+    return bool(_NO_INTERPRET.search(story) or re.search(r'只(?:是)?(?:想|要)?(?:让你|请你)?(?:认真|仔细)?看',story))
+
+
+def observation_only_reply(q,view):
+    # Keep the person's boundary without turning it into another question.
+    facts=view['seen'].strip('。')
+    if view.get('shift'):facts+='。'+view['shift'].strip('。')
+    letter='我认真看了看。'+facts+'。'
+    if _NO_INTERPRET.search(q.story):letter+='就看到这里，不用解释。'
+    return {'letter':letter,'next':'','observationOnly':True}

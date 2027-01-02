@@ -197,6 +197,7 @@ export class StripePaymentProvider implements PaymentProviderAdapter {
           'Idempotency-Key': `tugele-${input.orderId}`,
         },
         body: buildStripeCheckoutBody(input),
+        redirect: 'error',
         signal: controller.signal,
       })
       if (!response.ok) return unavailableStripeSession('provider_request_failed')
@@ -231,6 +232,7 @@ export class StripePaymentProvider implements PaymentProviderAdapter {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': `tugele-subscription-${subscriptionId}-${cancelAtPeriodEnd ? 'cancel' : 'resume'}` },
         body,
+        redirect: 'error',
         signal: controller.signal,
       })
       if (!response.ok) return { state: 'unavailable', subscriptionId, status: null, cancelAtPeriodEnd: null, errorCode: 'provider_request_failed' }

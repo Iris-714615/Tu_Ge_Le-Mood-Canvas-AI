@@ -65,14 +65,15 @@ import { consumeAccountCredits, ensureAccountTrial, releaseAccountCredits } from
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
-import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
+import { checkoutOrderNextAction, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
 import { reconciliationOperation } from './billing/billing-reconciliation'
 import { handleBillingWebhook } from './billing/settlement'
 import { normalizeSubscriptionStatus, readBillingSubscription, upsertBillingSubscription } from './billing/subscription-lifecycle'
 import { publicBillingHistory, publicSubscription, readBillingHistory, renderBillingHistoryCsv } from './billing/billing-history'
-import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type PaymentProviderName, type ProviderCheckoutInput } from './billing/payment-provider'
+import { createNormalizedCheckoutSession, resolvePaymentProvider, type ProviderCheckoutInput } from './billing/payment-provider'
 import { evaluatePaymentReadiness, membershipPaymentReadiness, publicPaymentReadiness } from './billing/payment-readiness'
-import { evaluateLaunchReadiness } from './billing/launch-readiness'
+import { recordCheckoutSession, reserveCheckout } from './billing/checkout-reservation'
+import { evaluateLaunchReadiness, settlementSchemaReady } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
 import { summarizeStoredQualityFeedback, type StoredQualityFeedbackRow } from './billing/quality-feedback-receiver'
@@ -358,11 +359,13 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const readiness = evaluateLaunchReadiness({
       accountDb: Boolean(env.ACCOUNT_DB),
       commerceDb: Boolean(env.COMMERCE_DB),
-      webhookSecret: Boolean(env.COMMERCE_WEBHOOK_SECRET || env.STRIPE_WEBHOOK_SECRET),
+      webhookSecret: billingReadiness.webhookConfigured,
+      livePayment: billingReadiness.ready && billingReadiness.environment === 'live',
+      publicReading: false, // The companion only accepts loopback origins on port 5173.
       siteUrl: Boolean(env.SITE_URL),
       sessionSecret: Boolean(env.SESSION_SECRET),
       artworkBucket: Boolean(env.ARTWORK_BUCKET),
-      migrationsReady: env.LAUNCH_MIGRATIONS_READY === 'true',
+      migrationsReady: env.LAUNCH_MIGRATIONS_READY === 'true' && await settlementSchemaReady(env.ACCOUNT_DB, env.COMMERCE_DB),
     })
     const blockers = readiness.checks.filter(check => !check.ready && check.severity === 'blocker').map(check => check.key)
     const warnings = readiness.checks.filter(check => !check.ready && check.severity === 'warning').map(check => check.key)
@@ -378,41 +381,13 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     try {
       const readiness = membershipPaymentReadiness(env as unknown as Record<string, unknown>)
       if (!readiness.ready || !env.ACCOUNT_DB) return json({ error: 'billing_not_configured' }, 503)
-      // Do not send customers to a hosted checkout if either settlement migration is absent.
-      await Promise.all([
-        env.COMMERCE_DB.prepare('SELECT o.provider_occurred_at, c.grant_key, c.payment_intent_id, c.refunded_at FROM app_checkout_orders o, app_billing_cycles c LIMIT 0').all(),
-        env.ACCOUNT_DB.prepare('SELECT l.remaining, a.consume_id FROM app_credit_lots l, app_credit_allocations a LIMIT 0').all(),
-      ])
-      const subscribed = await env.COMMERCE_DB.prepare(`SELECT 1 FROM app_billing_subscriptions
-        WHERE account_id = ? AND status IN ('active', 'trialing', 'canceling', 'past_due') LIMIT 1`).bind(user.id).first()
-      if (subscribed) return json({ error: 'subscription_already_exists' }, 409)
-      const existingRow = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at
-        FROM app_checkout_orders WHERE account_id = ? AND idempotency_key = ? LIMIT 1`).bind(user.id, checkout.idempotencyKey).first<CheckoutOrderRow>()
-      const existing = mapCheckoutOrderRow(existingRow)
-      if (existing && (existing.planId !== checkout.planId || existing.cadence !== checkout.cadence || existing.amountCents !== checkout.amountCents)) {
-        return json({ error: 'idempotency_conflict' }, 409, { 'X-Idempotency-Key': checkout.idempotencyKey })
-      }
-      const selectedProvider = existing?.provider && existing.provider !== 'pending' ? existing.provider : selectConfiguredProvider(env as unknown as Record<string, unknown>)
-      if (selectedProvider !== readiness.provider) return json({ error: 'checkout_provider_changed' }, 409)
-      const order = existing ?? createCheckoutOrderIntent({
-        accountId: user.id,
-        planId: checkout.planId,
-        cadence: checkout.cadence,
-        amountCents: checkout.amountCents,
-        idempotencyKey: checkout.idempotencyKey,
-        provider: selectedProvider,
-      })
-      if (!existing) {
-        await env.COMMERCE_DB.prepare(`INSERT INTO app_checkout_orders
-          (id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(order.id, order.accountId, order.planId, order.cadence, order.amountCents, order.currency, order.state, order.provider, order.providerRef, order.providerSessionId, order.checkoutUrl, order.checkoutUrlExpiresAt, order.providerErrorCode, order.sessionCreatedAt, order.idempotencyKey, order.createdAt, order.updatedAt).run()
-      }
-      const hasReusableSession = order.state === 'created' && order.providerSessionId && order.checkoutUrl && (!order.checkoutUrlExpiresAt || order.checkoutUrlExpiresAt > Date.now())
+      if (!await settlementSchemaReady(env.ACCOUNT_DB, env.COMMERCE_DB)) return json({ error: 'checkout_storage_unavailable' }, 503)
+      const selectedProvider = readiness.provider
+      const reservation = await reserveCheckout(env.COMMERCE_DB, checkout, selectedProvider)
+      if ('error' in reservation) return json({ error: reservation.error }, 409, { 'X-Idempotency-Key': checkout.idempotencyKey })
+      const { order, replayed } = reservation
       let resolvedOrder = order
-      let sessionState: 'created' | 'pending' | 'unavailable' = hasReusableSession ? 'created' : 'unavailable'
-      let providerErrorCode = order.providerErrorCode
-      if (!hasReusableSession && ['created', 'failed', 'canceled'].includes(order.state)) {
+      if (!order.providerSessionId) {
         const adapter = resolvePaymentProvider(selectedProvider, env as unknown as Record<string, unknown>)
         const origin = new URL(request.url).origin
         const sessionInput: ProviderCheckoutInput = {
@@ -426,24 +401,23 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
           cancelUrl: `${origin}/?billing=canceled&order=${encodeURIComponent(order.id)}`,
         }
         const session = await createNormalizedCheckoutSession(adapter, sessionInput)
-        sessionState = session.state
-        providerErrorCode = session.errorCode ?? null
-        const now = Date.now()
-        resolvedOrder = { ...order, provider: session.provider, providerSessionId: session.providerSessionId, checkoutUrl: session.checkoutUrl, checkoutUrlExpiresAt: session.expiresAt ?? null, providerErrorCode, sessionCreatedAt: session.state === 'created' ? now : order.sessionCreatedAt, updatedAt: now }
-        await env.COMMERCE_DB.prepare(`UPDATE app_checkout_orders SET provider = ?, provider_session_id = ?, checkout_url = ?, checkout_url_expires_at = ?, provider_error_code = ?, session_created_at = ?, updated_at = ? WHERE id = ? AND account_id = ?`)
-          .bind(resolvedOrder.provider, resolvedOrder.providerSessionId, resolvedOrder.checkoutUrl, resolvedOrder.checkoutUrlExpiresAt, resolvedOrder.providerErrorCode, resolvedOrder.sessionCreatedAt, resolvedOrder.updatedAt, order.id, user.id).run()
+        const saved = await recordCheckoutSession(env.COMMERCE_DB, order, session)
+        if (!saved) return json({ error: 'checkout_closed' }, 409)
+        resolvedOrder = saved
       }
+      const sessionState = resolvedOrder.providerSessionId && resolvedOrder.checkoutUrl ? 'created' : 'unavailable'
+      const providerErrorCode = resolvedOrder.providerErrorCode
       const billingReadiness = evaluatePaymentReadiness({
         ...(env as unknown as Record<string, unknown>),
-        selectedProvider: selectedProvider as PaymentProviderName,
+        selectedProvider,
         commerceConfigured: true,
         adapterAvailable: sessionState === 'created',
       })
       const responseCheckout = { ...resolvedOrder, nextAction: checkoutOrderNextAction(resolvedOrder), providerReady: sessionState === 'created', checkoutSessionState: sessionState, checkoutUrl: resolvedOrder.checkoutUrl, billingReadiness: publicPaymentReadiness(billingReadiness) }
-      if (sessionState !== 'created' && ['created', 'failed', 'canceled'].includes(resolvedOrder.state)) {
-        return json({ error: 'provider_unavailable', providerErrorCode, checkout: responseCheckout, replayed: Boolean(existing) }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
+      if (sessionState !== 'created') {
+        return json({ error: 'provider_unavailable', providerErrorCode, checkout: responseCheckout, replayed }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
       }
-      return json({ checkout: responseCheckout, replayed: Boolean(existing) }, existing ? 200 : 201, { 'X-Idempotency-Key': checkout.idempotencyKey })
+      return json({ checkout: responseCheckout, replayed }, replayed ? 200 : 201, { 'X-Idempotency-Key': checkout.idempotencyKey })
     } catch {
       return json({ error: 'checkout_storage_unavailable' }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
     }

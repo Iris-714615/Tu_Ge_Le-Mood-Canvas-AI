@@ -2621,3 +2621,10 @@ article .task > strong { text-wrap: balance; }
   .account-dialog .account-auth-form form { gap: 10px; }
   .account-dialog .account-auth-form::before { display: none; }
 }
+.reading-cost { margin: 10px 0; color: #285c4b; font-size: 13px; line-height: 1.6; text-align: center; }
+.comparison-receipt { display: grid; grid-template-columns: 64px minmax(0, 1fr) 44px; gap: 10px; align-items: start; background: #f2f6ee; border: 1px solid #d8e4d5; border-radius: 16px; padding: 12px; margin: 12px 0; overflow-wrap: anywhere; }
+.comparison-receipt img { width: 100%; aspect-ratio: 3/2; object-fit: contain; border-radius: 6px; background: white; }
+.comparison-receipt small { display: block; line-height: 1.55; color: #486457; }
+.comparison-receipt button { min-height: 44px; border-radius: 10px; padding: 6px; color: #215341; }
+.comparison-receipt button[aria-pressed] { display: block; text-align: left; margin: 6px 0; border: 1px solid #cddbcc; background: white; max-width: 100%; }
+.comparison-receipt button[aria-pressed=true] { background: #215341; color: white; }

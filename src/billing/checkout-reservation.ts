@@ -45,6 +45,6 @@ export async function recordCheckoutSession(db: D1DatabaseLike, order: CheckoutO
       session.state === 'created' ? now : null, now, order.id, order.accountId, order.provider).run()
   const current = mapCheckoutOrderRow(await db.prepare('SELECT * FROM app_checkout_orders WHERE id = ? AND account_id = ?')
     .bind(order.id, order.accountId).first<CheckoutOrderRow>())
-  if (!current || current.state !== 'created' || (current.checkoutUrlExpiresAt !== null && current.checkoutUrlExpiresAt <= now)) return null
+  if (current?.state !== 'created' || (current.checkoutUrlExpiresAt !== null && current.checkoutUrlExpiresAt <= now)) return null
   return current
 }

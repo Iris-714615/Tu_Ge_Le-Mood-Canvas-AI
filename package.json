@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.420.0",
+  "version": "2.427.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -48,7 +48,7 @@
     "quality:major-iterations": "node --test tests/major-iteration-ledger.mjs",
     "quality:replay": "python companion/replay_benchmark.py --mode offline --strict",
     "quality:replay:live": "python companion/replay_benchmark.py --mode live --strict --include-text",
-    "test:reading": "node --test tests/reading-memory.mjs tests/reply-quality.mjs tests/reading-studio-ui.mjs tests/launch-readiness.mjs",
+    "test:reading": "node --test tests/reading-v525.mjs tests/reading-memory.mjs tests/reply-quality.mjs tests/reading-studio-ui.mjs tests/launch-readiness.mjs",
     "test:billing": "node --test tests/billing-domain.mjs tests/billing-v*.mjs tests/payment-state.mjs tests/checkout.mjs tests/order-intent.mjs tests/checkout-recovery.mjs tests/credits-guidance.mjs tests/pending-checkout.mjs tests/subscription-catalog.mjs tests/idempotency.mjs tests/trial-conversion.mjs tests/trial-migration.mjs tests/account-devices.mjs tests/account-snapshot.mjs"
   },
   "dependencies": {

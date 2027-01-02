@@ -1011,18 +1011,18 @@ class V385FollowupSpecificityContracts(TestCase):
     def test_distinct_feelings_get_a_concrete_followup_surface(self):
         q=request(story='同事挺生气的，我反倒有一点庆幸今天说清楚了。',mode='ask')
         question=_choose_followup(q,q.story,{},lambda _:False)
-        self.assertEqual(question,'这份庆幸，最想从哪一个具体瞬间说起？')
+        self.assertEqual(question,'今天说清楚的事里，你最庆幸说出了什么？')
         q=request(story='头一回画这么简单，觉得挺痛快。',mode='ask')
         question=_choose_followup(q,q.story,{},lambda _:False)
-        self.assertEqual(question,'这份痛快，最想让我先听哪一部分？')
+        self.assertEqual(question,'画得挺痛快时，你是怎么下笔的？')
         q=request(story='头一回画这么简单，觉得挺痛快，又怕妈妈会嫌太空。',mode='ask')
         question=_choose_followup(q,q.story,{},lambda _:False)
-        self.assertEqual(question,'你既说挺痛快，也说怕妈妈会嫌太空，最想让我先听哪一部分？')
+        self.assertEqual(question,'你怕妈妈会嫌太空，你自己怎么看这幅画？')
 
     def test_independence_followup_names_the_stated_change(self):
         q=request(story='我终于搬出来独居，晚上不用再担心打扰室友了。',mode='ask')
         question=_choose_followup(q,q.story,{},lambda _:False)
-        self.assertEqual(question,'你说搬出来独居，也说不用再担心打扰室友了，最想先讲哪一处变化？')
+        self.assertEqual(question,'晚上不用再担心打扰室友，和以前有什么不同？')
 
     def test_visual_anchor_keeps_the_full_noun(self):
         latest,terms=_followup_anchor('我画的那个小点才是主角。')
@@ -1066,7 +1066,7 @@ class V385FollowupSpecificityContracts(TestCase):
         self.assertNotIn('说到「晚上不用再担心打扰室友了」',question)
         q=request(story='它一直在抽屉里，今天我把它画出来了。',mode='ask',corrections=['这个不是杯子，是外婆拿过的手铃。'])
         question=_choose_followup(q,q.story,{},lambda _:False)
-        self.assertEqual(question,'关于手铃，最想先说哪一个细节？')
+        self.assertEqual(question,'你画手铃时，先画的是哪儿？')
 
 
 class V419FallbackShellContracts(TestCase):
@@ -1289,7 +1289,8 @@ class V430MultiPersonNaturalnessContracts(TestCase):
         self.assertIsNotNone(value)
         self.assertIn('妈妈有点担心', value['letter'])
         self.assertIn('特别紧张', value['letter'])
-        self.assertIn('各自留在原来的位置', value['letter'])
+        self.assertNotIn('各自留在原来的位置', value['letter'])
+        self.assertIn('你特别紧张', value['letter'])
         self.assertNotIn('你说自己却', value['letter'])
 
 

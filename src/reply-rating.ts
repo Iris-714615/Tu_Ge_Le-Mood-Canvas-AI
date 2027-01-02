@@ -1,11 +1,11 @@
-export type RatingAxis = "vision" | "emotion" | "natural";
+export type RatingAxis = "vision" | "emotion" | "natural" | "followup" | "returnIntent";
 export type RatingValue = "yes" | "no";
 export type ReplyRatings = Partial<Record<RatingAxis, RatingValue>>;
 type Count = { yes: number; no: number };
 export type RatingStats = Record<RatingAxis, Count>;
 const key = "tugele-local-reply-ratings-v1";
-const axes: RatingAxis[] = ["vision", "emotion", "natural"];
-const empty = (): RatingStats => ({ vision: { yes: 0, no: 0 }, emotion: { yes: 0, no: 0 }, natural: { yes: 0, no: 0 } });
+const axes: RatingAxis[] = ["vision", "emotion", "natural", "followup", "returnIntent"];
+const empty = (): RatingStats => ({ vision: { yes: 0, no: 0 }, emotion: { yes: 0, no: 0 }, natural: { yes: 0, no: 0 }, followup: { yes: 0, no: 0 }, returnIntent: { yes: 0, no: 0 } });
 export function readRatingStats(): RatingStats {
   const raw = localStorage.getItem(key);
   const stats = empty();

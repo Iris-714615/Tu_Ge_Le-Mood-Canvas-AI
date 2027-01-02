@@ -219,6 +219,8 @@ def run(base_url: str, timeout: float) -> list[dict]:
                 problems.append("回信没有保留作者点名的主角和位置")
             if any(term in text for term in ("最抢眼", "最显眼", "一眼就停住")):
                 problems.append("用视觉显眼替换了作者指定主角")
+            if any(term in data.get("letter", "") for term in ("没动", "没有动", "保持原样", "你画的那块蓝")):
+                problems.append("指定主角时虚构了其他笔迹的绘制过程")
             if "你真把" in data.get("letter", "") or "主角位置给" in data.get("letter", "") or "主角位置让" in data.get("letter", ""):
                 problems.append("主角回信使用机械评价")
             if any(term in data.get("next", "") for term in ("意识到", "位置如此关键", "为什么这么重要")):

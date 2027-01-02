@@ -1,3 +1,4 @@
+import { acceptedReading, readingCharge, type ReadingSession } from "./billing/reading-session";
 import { FeelingPair } from "./FeelingPair";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -55,6 +56,7 @@ function shouldUseFullReply(text: string, retry: false | "visual" | "voice" | "d
 }
 
 type Reply = {
+  privateContext?: boolean;
   paused?: boolean;
   observationOnly?: boolean;
   quality?: ReturnType<typeof assessReplyQuality>;
@@ -102,7 +104,7 @@ type Reply = {
 function validResponse(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
-  if (typeof r.seen !== "string" || !r.seen.trim() || (!r.letter && r.clarify !== true)) return false;
+  if (typeof r.seen !== "string" || !r.seen.trim() || ((typeof r.letter !== "string" || !r.letter.trim()) && r.clarify !== true)) return false;
   const textFields = ["letter", "next", "shift", "composition", "authored", "pixelFacts", "candidate", "observationReceipt", "replyAngle", "replyAngleLabel", "confirmedCandidate"];
   if (textFields.some(key => r[key] != null && typeof r[key] !== "string")) return false;
   if (r.region != null && (!Array.isArray(r.region) || r.region.length !== 2 ||
@@ -180,6 +182,8 @@ export function Letter({
   autoRead = false,
   locale = "zh",
   onRequestAccount,
+  savedToBook = false,
+  readingOwner = "guest",
   onConsume,
   onRelease,
   onLeave,
@@ -193,6 +197,8 @@ export function Letter({
   autoRead?: boolean;
   locale?: ProductLocale;
   onRequestAccount?: () => void;
+  savedToBook?: boolean;
+  readingOwner?: string;
   onConsume?: (units?: number, idempotencyKey?: string) => Promise<boolean>;
   onRelease?: (units?: number, idempotencyKey?: string) => Promise<boolean>;
   onLeave?: () => void;
@@ -257,7 +263,6 @@ export function Letter({
     done: "Done",
     compareOld: "Compare with an older drawing",
     visualMark: "Mark a place in the drawing",
-    onlyComparePicture: "Only the older picture is used for comparison. Its private note is not read.",
     cancel: "Cancel",
     waitingDetailed: "I’m checking the details carefully. You can keep looking at the drawing.",
     waitingStory: "I’m reading your words and preparing a letter…",
@@ -281,7 +286,7 @@ export function Letter({
     changeAngle: "Try a different angle",
     changeWording: "Say it another way",
     keepInBook: "Keep this line",
-    savedInBook: "Saved in sketchbook",
+    savedInBook: "Selected for saving",
     evidenceBasis: "Evidence",
     modelGuess: "First AI read · can be corrected",
     authorNaming: "Using your name",
@@ -312,7 +317,7 @@ export function Letter({
     retryVisual: "Try another angle",
     retryVoice: "Say it another way",
     retryDetail: "Make it more specific",
-    correctionSaved: "Saved with this drawing",
+    correctionSaved: "Selected for saving",
     keepLine: "Keep this line",
 
   } : {
@@ -373,7 +378,6 @@ export function Letter({
     done: "完成",
     compareOld: "和旧画对照",
     visualMark: "标注画面位置",
-    onlyComparePicture: "只对照所选旧画的画面，不读取旧手记。",
     cancel: "取消",
     waitingDetailed: "还在认真核对细节，你可以先看画。",
     waitingStory: "正在读你的故事，准备回信…",
@@ -397,7 +401,7 @@ export function Letter({
     changeAngle: "换个角度",
     changeWording: "换种说法",
     keepInBook: "留下这句",
-    savedInBook: "已选入画册",
+    savedInBook: "已选中这封",
     evidenceBasis: "依据",
     modelGuess: "AI 初读 · 可纠正",
     authorNaming: "沿用你的命名",
@@ -460,14 +464,14 @@ export function Letter({
     try {
       recordRating(axis, value, ratings[axis]);
       setRatings((old) => ({ ...old, [axis]: value }));
-      setRatingNotice(value === "yes"
+      setRatingNotice(locale === "en" ? "Saved on this device only." : axis === "returnIntent" || axis === "followup" ? "已记录你的选择，仅保存在本机。" : value === "yes"
         ? "谢谢，这次评价只留在本机。"
         : axis === "vision"
           ? "已记录。可以纠正我，或让我再看一处。"
           : axis === "natural" && prev?.story
             ? "已记录。可以点「换种说法」，让我重新回应这段话。"
             : "已记录。如果我理解错了，你可以告诉我哪里不对。");
-    } catch { setRatingNotice("本机暂时无法保存评价。"); }
+    } catch { setRatingNotice(locale === "en" ? "Could not save feedback on this device." : "本机暂时无法保存评价。"); }
   }
   const pairDraft = useRef("");
   const pairBox = useRef<HTMLDetailsElement>(null);
@@ -486,7 +490,10 @@ export function Letter({
     quality = prev?.quality ?? "fresh",
     clarification = prev ? clarificationDecision({ visualGrounded: prev.qualitySignals?.visualGrounded, visualDetailCount: prev.qualitySignals?.visualDetailCount, candidate: prev.candidate, correctionCount: prev.correctionCount }, locale) : { ask: false, reason: "none", prompt: "" },
     selected = old.find((c) => String(c.id) === compare);
-  const meaningOptions = meaningChoices([card, ...old], story);
+  const [session, setSession] = useState<ReadingSession | null>(null);
+  const included = readingCharge(session, readingOwner, card.id, "message", false) === "included";
+  const inFlight = useRef(false);
+  const meaningOptions = meaningChoices(selected ? [selected] : [card, ...old], story);
   const suggestion = meaningOptions.find(item => item.match);
   const chosenMeaning = selectedMeaning(meaningOptions, meaningChoice, story, correct);
   const details = prev?.qualitySignals?.visualDetails || [];
@@ -536,6 +543,7 @@ export function Letter({
     responseStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [prev?.id]);
   function correctReply() {
+    setCompare("");
     setMeaningChoice(null);
     setCorrect(true);
     setFeedback("更正刚才的理解，以我这次说的为准");
@@ -558,6 +566,7 @@ export function Letter({
   function reset() {
     abort.current?.abort();
     pairDraft.current = "";
+    setSession(null);
     setThread([]);
     visualHistory.current = [];
     setCopyNotice("");
@@ -581,7 +590,7 @@ export function Letter({
   const readingAttemptKeys = useRef(new Map<string, string>());
   async function send(retry: false | "visual" | "voice" | "detail" = false) {
     const words = retry ? prev?.story || "" : story.trim();
-    if (busy) return;
+    if (busy || inFlight.current) return;
     if (blocked()) {
       setSupport(true);
       return;
@@ -590,19 +599,24 @@ export function Letter({
       input.current?.focus();
       return;
     }
-    const readingFingerprint = JSON.stringify([card.id, retry, words, correct, focus, chosenMeaning, mode, compare]);
+    const charge = readingCharge(session, readingOwner, card.id, words, Boolean(retry && prev && !prev.clarify));
+    const attachment = !retry && !correct ? selected : undefined;
+    const meaning = !retry && !correct ? chosenMeaning : null;
+    const readingFingerprint = JSON.stringify([readingOwner, card.id, retry, words, correct, focus, meaning, mode, attachment?.id]);
+    inFlight.current = true;
     const idempotencyKey = readingAttemptKeys.current.get(readingFingerprint) || crypto.randomUUID();
     setError("");
     const ctrl = new AbortController();
     abort.current = ctrl;
     let creditReserved = false;
     let creditSettled = false;
-    if (onConsume && (!retry || prev?.clarify)) {
+    if (onConsume && charge === "reserve") {
       readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
       setBusy(true);
       let reserved = false;
       try { reserved = await onConsume(1, idempotencyKey); } catch { /* Keep the key for a safe retry. */ }
       if (!reserved) {
+        inFlight.current = false;
         setBusy(false);
         setError(locale === 'en' ? 'Could not reserve a reading. Check your connection and remaining credits, then retry.' : '暂时没能预留读画次数。请检查网络和剩余次数后重试。');
         return;
@@ -618,8 +632,8 @@ export function Letter({
       if (ctrl.signal.aborted) return;
       const [image, first, previous] = await Promise.all([
         jpeg(card.last),
-        jpeg(card.first),
-        jpeg(selected?.last || ""),
+        jpeg(card.single ? "" : card.first),
+        jpeg(attachment?.last || ""),
       ]);
       const data = {
         image,
@@ -634,12 +648,12 @@ export function Letter({
         seedChange: card.seedChange || "",
         delta: card.single ? "" : card.change,
         correction: correct || (retry && !!prev?.corrected),
-        corrections: names,
+        corrections: names.slice(-8),
         explorationId: words && !correct ? (retry ? prev?.selectedExploration?.id || "" : explorePrompt?.id || "") : "",
         priorPsychology: [...new Set(thread.flatMap((t) => (t.psychology || []).map((c) => c.id)))].slice(-12),
-        personalMeaning: words && !correct ? (retry ? (meaningOptions.find((m) => JSON.stringify(m.value) === JSON.stringify(prev?.personalMeaning))?.value || null) : chosenMeaning || null) : null,
-        observationReceipt: retry === "visual" ? "" : prev?.observationReceipt || "",
-        priorObservation: retry === "visual" ? (visualHistory.current.join("。") || prev?.seen || "").slice(-190) : "",
+        personalMeaning: meaning,
+        observationReceipt: retry === "visual" || prev?.privateContext ? "" : prev?.observationReceipt || "",
+        priorObservation: retry === "visual" && !prev?.privateContext ? (visualHistory.current.join("。") || prev?.seen || "").slice(-190) : "",
         feedback:
           retry === "visual"
             ? "刚才太笼统，换一个可核实的画面细节，用不同的角度说。"
@@ -648,10 +662,10 @@ export function Letter({
               : retry === "detail"
                 ? "这次回信太少，请再具体一点：至少回应我说的两处具体信息或感受，保留人物、时间和程度，不要只换几个词。"
                 : feedback,
-        avoid: recent.current.slice(-5),
+        avoid: thread.filter(t => !t.privateContext).map(t => t.letter).filter(Boolean).slice(-5),
         earlier: thread.slice(-4).map((t) => ({
-          question: t.next || "",
-          reply: t.letter,
+          question: t.privateContext ? "" : t.next || "",
+          reply: t.privateContext ? "" : t.letter,
           corrected: t.corrected,
           angle: t.replyAngle || "",
           answer: t.story,
@@ -702,12 +716,14 @@ export function Letter({
         setError(locale === "en" ? "That repeated an earlier reply. I kept the original. Try marking a different detail." : "这次的回信和前面重复了，已保留原文。可以标出另一处想让我细看的地方。");
         return;
       }
-      creditSettled = !r.clarify;
+      creditSettled = !r.clarify && !r.paused;
+      if (creditSettled) setSession(acceptedReading(session, readingOwner, card.id, words, charge));
+      if (!retry || r.paused) { setCompare(""); setMeaningChoice(null); }
       if (creditSettled || !creditReserved) readingAttemptKeys.current.delete(readingFingerprint);
       if (correct && words)
         setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
       if (!retry) visualHistory.current = [];
-      if (r.visualNote && !r.noNewVisualEvidence) {
+      if (r.visualNote && !r.noNewVisualEvidence && !attachment && !meaning) {
         const signals: Reply["qualitySignals"] = r.qualitySignals;
         const cited = signals?.visualDetails?.filter(item => item.mentioned).map(item => item.text) || [];
         visualHistory.current = [...new Set([...visualHistory.current, ...(cited.length ? cited : [r.letter || r.seen])])].slice(-12);
@@ -725,6 +741,7 @@ export function Letter({
             ...r,
             quality,
             id,
+            privateContext: Boolean(attachment || meaning),
             requestFocus: data.focus,
             story: words,
             mode: r.effectiveMode || mode,
@@ -751,6 +768,7 @@ export function Letter({
         if (released) readingAttemptKeys.current.delete(readingFingerprint);
         else setError(locale === "en" ? "I couldn’t confirm the credit return. Check your balance before trying again." : "暂时没能确认次数是否退回，请核对余额后再试。");
       }
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -842,6 +860,7 @@ export function Letter({
           {prev.visualNote && !prev.story && <div className="opening-note" ref={responseStart}>
             <div className="feedback-heading"><span>01</span> {ui.sawInDrawing}</div>
             <p>{prev.letter}</p>
+            {included && <small>{locale === "en" ? "Your first message is included in this reading." : "接下来写一句你的故事，已包含在这次读画里。"}</small>}
           </div>}
           {prev.visualNote && <div className="read-actions">
             <button type="button" className="story-jump" disabled={busy} onClick={focusStory}>{ui.talkAboutFeeling} <ArrowRight /></button>
@@ -898,7 +917,7 @@ export function Letter({
                   setThread((old) => old.map((t,i)=>i===old.length-1 ? {...t, candidate:"", confirmedCandidate:name, observationReceipt:""} : t));
                 }}>{locale === "en" ? "Yes" : "是的"}</button>
                 <button type="button" disabled={busy} onClick={() => {
-                  setMeaningChoice(null);setCorrect(true);setFeedback("物件候选需要更正，以作者新命名为准");setStory((old) => old.trim() ? old : "这是");input.current?.focus();
+                  setCompare("");setMeaningChoice(null);setCorrect(true);setFeedback("物件候选需要更正，以作者新命名为准");setStory((old) => old.trim() ? old : "这是");input.current?.focus();
                 }}>{locale === "en" ? "No, I’ll name it" : "不是，我来命名"}</button>
               </div>
             </div>
@@ -1006,12 +1025,14 @@ export function Letter({
           {copyNotice && <small className="copy-notice" role="status">{copyNotice}</small>}
           {!prev.clarify && (
             <details className="reply-rating" key={thread.length + prev.letter}>
-              <summary>这封回信理解你了吗？ <small>可选评价</small></summary>
-              <p className="rating-note">只在本机记录选项次数，不保存画作、故事或回信文字。</p>
+              <summary>{locale === "en" ? "Did this reply understand you?" : "这封回信理解你了吗？"} <small>{locale === "en" ? "Optional" : "可选评价"}</small></summary>
+              <p className="rating-note">{locale === "en" ? "Only counts are saved on this device. No images, stories or replies." : "只在本机记录选项次数，不保存画作、故事或回信文字。"}</p>
               {([
-                ["vision", "画面看准了吗？", "看准了", "有误读"],
-                ...(prev.story ? [["emotion", "心情被接住了吗？", "被理解了", "没接住"]] : []),
-                ["natural", "这次回应够具体吗？", "具体自然", "有点模板化"],
+                locale === "en" ? ["vision", "Did it see the drawing correctly?", "Yes", "It missed something"] : ["vision", "画面看准了吗？", "看准了", "有误读"],
+                ...(prev.story ? [locale === "en" ? ["emotion", "Did you feel understood?", "Yes", "No"] : ["emotion", "心情被接住了吗？", "被理解了", "没接住"]] : []),
+                locale === "en" ? ["natural", "Did it feel personal?", "Specific", "Generic"] : ["natural", "这次回应够具体吗？", "具体自然", "有点模板化"],
+                ...(prev.mode === "ask" && prev.next ? [locale === "en" ? ["followup", "Did the question fit?", "Yes", "I’d skip it"] : ["followup", "这个问题接得自然吗？", "愿意接着聊", "想跳过"]] : []),
+                locale === "en" ? ["returnIntent", "Would you bring another drawing?", "Yes", "Not yet"] : ["returnIntent", "下次还愿意带画来吗？", "愿意", "暂时不会"],
               ] as [RatingAxis, string, string, string][]).map(([axis, question, yes, no]) => (
                 <div className="rating-row" key={axis}>
                   <span>{question}</span>
@@ -1025,33 +1046,31 @@ export function Letter({
           )}
           </>}
           {!!prev.letter && card.letter === prev.letter && (
-            <small>
-              点下方「
-              {book.some((t) => t.id === card.id) ? "更新画册" : "存入画册"}
-              」保存。回信不随图片导出。
-            </small>
+            <small>{savedToBook
+              ? (locale === "en" ? "This letter is saved in your local sketchbook." : "这封回信已存入本机画册。")
+              : (locale === "en" ? "Save or update your sketchbook below to keep this letter. Exported images omit letters." : "点下方「存入画册」或「更新画册」才会保存。回信不随图片导出。")}</small>
           )}
         </div>
       )}
       {card.letter && card.letter !== prev?.letter && (
         <div className="pinned">
-          <span>已选的回信</span>
+          <span>{locale === "en" ? "Selected letter" : "已选的回信"}</span>
           <p>{card.letter}</p>
-          <button type="button" onClick={() => edit("")}>{locale === "en" ? "Remove from sketchbook" : "取消选入"}</button>
+          <button type="button" onClick={() => edit("")}>{locale === "en" ? "Deselect letter" : "取消选入"}</button>
         </div>
       )}
       {(names.length > 0 || !!card.aiCorrections?.length) && (
         <details className="myNames">
-          <summary>本幅画已记下 {names.length} 条更正</summary>
+          <summary>{locale === "en" ? `Corrections for this drawing · ${names.length}` : `本幅画已记下 ${names.length} 条更正`}</summary>
           {names.map((n) => <p key={n}>{n}</p>)}
-          <p className="rating-note">只在你选择保留并存入画册后，才会随这幅画保存。下次续聊时用这些更正。</p>
+          <p className="rating-note">{locale === "en" ? "Choose which corrections to keep, then save your drawing to use them next time." : "只在你选择保留并存入画册后，才会随这幅画保存。下次续聊时用这些更正。"}</p>
           <div className="memory-actions">
             {!!names.length && (
               <button type="button" disabled={JSON.stringify(card.aiCorrections || []) === JSON.stringify(names)} onClick={() => editCorrections(names)}>
-                {JSON.stringify(card.aiCorrections || []) === JSON.stringify(names) ? "已选为随画保存" : "随画保留这些更正"}
+                {JSON.stringify(card.aiCorrections || []) === JSON.stringify(names) ? ui.correctionSaved : (locale === "en" ? "Keep these corrections" : "随画保留这些更正")}
               </button>
             )}
-            {!names.length && !!card.aiCorrections?.length && <button type="button" onClick={() => setNames(card.aiCorrections || [])}>使用已保留的更正</button>}
+            {!names.length && !!card.aiCorrections?.length && <button type="button" onClick={() => setNames(card.aiCorrections || [])}>{locale === "en" ? "Use saved corrections" : "使用已保留的更正"}</button>}
             {!!card.aiCorrections?.length && <button type="button" onClick={() => editCorrections([])}>{locale === "en" ? "Stop keeping these corrections" : "取消随画保留"}</button>}
           </div>
         </details>
@@ -1094,7 +1113,7 @@ export function Letter({
           </div>}
           <small>{ui.saveMeaningHint}</small>
         </details>
-        {!correct && !!meaningOptions.length && <div className="meaning-choice">
+        {!correct && !selected && !!meaningOptions.length && <div className="meaning-choice">
           {suggestion && !chosenMeaning && <div className="memory-match">
             <small>{locale === "en" ? `You saved a meaning for “${suggestion.value.subject}”. Nothing is attached.` : `你曾为「${suggestion.value.subject}」写过含义，当前没有附上。`}</small>
             <button type="button" onClick={() => setMeaningChoice(suggestion)}>{locale === "en" ? "Attach to this reply" : "仅这封回信使用"}</button>
@@ -1162,7 +1181,7 @@ export function Letter({
           value={story}
           onChange={(e) => {
             pairDraft.current = "";
-            if (!e.target.value.trim()) setMeaningChoice(null);
+            if (!e.target.value.trim()) { setMeaningChoice(null); setCompare(""); }
             setStory(e.target.value);
           }}
           placeholder={locale === "en" ? (correct ? "What did I miss?" : "Which detail matters to you?") :
@@ -1180,13 +1199,13 @@ export function Letter({
             <ScanLine />
             {focus ? (locale === "en" ? "Marked" : "已标出一处") : ui.markDetail}
           </button>
-          {old.length > 0 && (
+          {!correct && old.length > 0 && (
             <label>
               <BookOpen />
               <select
                 aria-label={ui.compareOld}
                 value={compare}
-                onChange={(e) => setCompare(e.target.value)}
+                onChange={(e) => { setMeaningChoice(null); setCompare(e.target.value); }}
               >
                 <option value="">{ui.compareOld}</option>
                 {old.map((c) => (
@@ -1231,8 +1250,23 @@ export function Letter({
             </div>
           </div>
         )}
-        {selected && <small>{ui.onlyComparePicture}</small>}
+        {selected && !correct && <div className="comparison-receipt">
+          <img src={selected.last} alt="" />
+          <div><strong>{selected.title || day(selected.id)}</strong>
+            <small>{locale === "en" ? "This reply only. No private notes or saved letters." : "仅本封对照这张旧画，不附上手记和旧回信。"}</small>
+            {meaningOptions.map(item => <button type="button" key={item.key} aria-pressed={item.key === meaningChoice?.key} onClick={() => setMeaningChoice(item.key === meaningChoice?.key ? null : item)}>
+              {item.key === meaningChoice?.key ? "✓ " : "+ "}{item.value.subject} · {item.value.meaning}
+            </button>)}
+            {meaningOptions.length > 0 && <small>{locale === "en" ? "Optionally select one meaning and add your words above." : "可选一句当时的含义，在上方写下今天的想法后才附上。"}</small>}
+          </div>
+          <button type="button" aria-label={locale === "en" ? "Remove comparison" : "取消对照"} onClick={() => { setCompare(""); setMeaningChoice(null); }}><X /></button>
+        </div>}
       </fieldset>
+      {!busy && !prev?.paused && <div className="reading-cost" role="status">
+        {retryError ? (locale === "en" ? "Rewriting this reply costs no extra credit." : "重写这封回信，不另扣次数。") : included
+          ? (story.trim() ? (locale === "en" ? "Your first message is included. No extra credit." : "这句包含在首次读画里，不另扣次数。") : (locale === "en" ? "Add your first message for free. Another image-only reading costs 1 credit." : "写下第一句话不另扣次数。只重新看画会用 1 次。"))
+          : (locale === "en" ? "Sending uses 1 reading credit." : "本次发送将使用 1 次读画额度。")}
+      </div>}
       {error && <output role="alert">{error}</output>}
       {!prev?.paused && (busy ? (
         <div className="waiting" role="status">
@@ -1258,7 +1292,7 @@ export function Letter({
         </button>
       ))}
       <small className="letter-privacy">{ui.privacy}</small>
-      {prev?.letter && onRequestAccount && (
+      {prev?.letter && onRequestAccount && savedToBook && card.letter === prev.letter && (
         <div className="save-invitation">
           <span>{copy.saveInvitation}</span>
           <button type="button" onClick={onRequestAccount}>{copy.saveInvitationButton}</button>

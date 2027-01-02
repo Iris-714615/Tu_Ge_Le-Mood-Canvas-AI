@@ -132,6 +132,34 @@ def location_conflict(text,basic):
     return False
 
 
+def radial_group(x,y):
+    """Identify an isolated filled disc with several separated radial strokes.
+
+    Use the dense centre, then check disc fill, empty moat, angular gaps,
+    principal stroke direction and coverage. Abstain on busy/ambiguous ink.
+    """
+    if not 1600<=len(x)<=120000:return ''
+    dx=x-np.median(x);dy=y-np.median(y)
+    r=np.hypot(dx,dy)
+    radius=np.sqrt(len(x)/np.pi)
+    if np.count_nonzero(r<.9*radius)<.975*np.pi*(.9*radius)**2:return ''
+    if np.count_nonzero((r>1.02*radius)&(r<1.07*radius))>len(x)*.001:return ''
+    outer=r>=1.07*radius
+    if outer.sum()<90 or outer.mean()>.18 or r.max()>3.1*radius:return ''
+    a=np.arctan2(dy[outer],dx[outer]);order=np.argsort(a);a=a[order]
+    gaps=np.diff(np.r_[a,a[0]+2*np.pi]);cuts=np.flatnonzero(gaps>.19)
+    if not 3<=len(cuts)<=12 or gaps.max()>=np.pi-.1:return ''
+    points=np.column_stack((dx[outer],dy[outer]))[order]
+    for start,end in zip(cuts,np.roll(cuts,-1)):
+        group=points[start+1:end+1] if start<end else np.vstack((points[start+1:],points[:end+1]))
+        if len(group)<24:return ''
+        eigen,axes=np.linalg.eigh(np.cov(group.T));center=group.mean(axis=0)
+        if eigen[1]<max(6,eigen[0]*6) or abs(center@axes[:,1])<.96*np.linalg.norm(center):return ''
+        projected=np.sort(group@axes[:,1])
+        if np.ptp(projected)<.18*radius or np.diff(projected).max()>2.5:return ''
+    return '实心圆，圆的四周有向外放射的短线'
+
+
 def visual_facts(q):
     """Low-level color locations, independent of semantic recognition."""
     img=rgb(q.image)
@@ -145,7 +173,7 @@ def visual_facts(q):
     for idx,num in sorted(enumerate(np.bincount(groups,minlength=len(NAMES))),key=lambda t:-t[1]):
         if num<32 or len(facts)>=3:continue
         X=xs[groups==idx];Y=ys[groups==idx]
-        shape=compact_mark(X,Y)
+        shape=radial_group(X,Y) or compact_mark(X,Y)
         if num<max(70,len(xs)*.045) and shape!='圆点':continue
         x,y=np.median(X)/720,np.median(Y)/480
         spread=((np.quantile(X,.97)-np.quantile(X,.03))/720,(np.quantile(Y,.97)-np.quantile(Y,.03))/480)

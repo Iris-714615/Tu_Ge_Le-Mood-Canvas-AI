@@ -16,7 +16,7 @@ class LaunchDiagnosticsContracts(unittest.TestCase):
     def test_launcher_uses_shared_health_version(self):
         server_source = Path(__file__).with_name("server.py").read_text(encoding="utf-8")
         self.assertIn("'version':HEALTH_VERSION", server_source)
-        self.assertEqual(HEALTH_VERSION, 52)
+        self.assertEqual(HEALTH_VERSION, 53)
 
 
 if __name__ == "__main__":

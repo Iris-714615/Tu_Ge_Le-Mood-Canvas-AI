@@ -714,6 +714,11 @@ def focal_issue(story,letter):
     match=author_focus(story)
     if not match:return ''
     if _EQUAL_FOCUS.search(letter):return '保留作者给这处的优先级，不给其他位置同样的主角地位'
+    # A focus point gives priority, not a history of how the other marks were drawn.
+    if re.search(r'没(?:有)?(?:再)?(?:动|改|挪|碰|擦|换)|原封不动|保持原样',letter) and not re.search(r'没(?:有)?(?:再)?(?:动|改|挪|碰|擦|换)|原封不动|保持原样',story):
+        return '点名主角不能证明另一处笔迹没有改动'
+    for color in re.findall(r'你(?:画|涂|加|添|留)[了下的过]*[^，。！？]{0,6}?([红橙黄绿青蓝紫灰黑白])',letter):
+        if color not in story:return '画面颜色不能推断作者还做了什么动作'
     aside=excluded_distraction(story)
     if aside and aside not in letter:return '回应作者明确要求暂时放到一边的细节，保留原称呼'
     details=_FOCAL_DETAIL.findall(match['subject'])
@@ -1052,7 +1057,7 @@ def listening_shortcut(q,screen):
     dated=re.fullmatch(r'(昨天|前天|昨晚|早上|上午|之前|刚才)我?((?:没那么|不太|不是|不|没)?(?:'+feeling+r'))[，,。；;](今天|今晚|现在|下午|晚上|此刻)我?(?:却|反而|又)?((?:没那么|不太|不是|不|没)?(?:'+feeling+r'))[。！.]?',story)
     if dated:
         then,before,now,after=dated.groups()
-        options=[f'{then}你{before}，{now}你{after}。我想把这两个时刻都留在这里。',
+        options=[f'{then}你{before}，{now}你{after}。',
                  f'你把「{before}」留给了{then}。说到{now}，你用的是「{after}」。']
     change=re.fullmatch(r'(?:我)?(?:刚开始|一开始|起初|画之前|刚动笔时|刚画时)(?:我)?('+feeling+r')[，,](画完后|画完了|画完|后来|现在|画着画着)(?:我)?(?:却|反而|又|觉得)?('+feeling+r')(?:了)?[。！.]?',story)
     if change:
@@ -1123,7 +1128,7 @@ VISUAL_FEATURE_GROUPS=(
     ('darkgreen','墨绿色','墨绿'),('black','黑色','黑'),('white','白色','白'),('gray','灰色','灰'),('red','红色','红'),
     ('orange','橙色','橙'),('yellow','黄色','黄'),('green','绿色','绿'),('blue','蓝色','蓝'),
     ('purple','紫色','紫'),('pink','粉色','粉'),('brown','棕色','褐色'),
-    ('curve','曲线','弧线','弯线'),('line','线条','笔迹','黑线','直线'),('dot','圆点','小点','点'),
+    ('curve','曲线','弧线','弯线'),('line','线条','笔迹','黑线','直线','短线'),('dot','圆点','小点','点'),
     ('circle','圆形','圆圈','圆'),('triangle','三角形','三角'),('square','方形','方框','矩形'),
     ('upperleft','左上方','左上角'),('upperright','右上方','右上角'),('lowerleft','左下方','左下角'),('lowerright','右下方','右下角'),
     ('space','留白','空白'),('center','中央','中间'),('left','左侧','左边','左方'),
@@ -1748,6 +1753,7 @@ async def compose(q,view,generate,screen,modes):
                 'art':'第一句必须写一个作者点名或像素核实的画面细节，不把颜色、位置或形状解释成心理。',
                 'correction':'第一句必须承认作者的更正，并按更正后的对象或关系回应。',
             }
+            direction+=' 读出话里那个有区别的地方，比如已经做完的和还想做的、别人和自己、一直和今天。只在原话有依据时用它。最多引用一个短语。不要写你说了又说、这两种感觉都在、我会记住、我听到了等回执。'
             prompt_system=direction+'\n'+angles[attempt]+'\n'+angle_directives.get(reply_angle,'')+'\n只返回 JSON 对象，letter 是你的回信。'
             messages=[{'role':'user','content':pack({'作者最新原话':story_content(q.story) or q.story,'已知背景及交流偏好':context_notes})}]
         else:
@@ -2092,6 +2098,10 @@ def _specific_followups(q,story):
         subject=priority['subject'].strip()
         if '我' not in subject:
             candidates.append((f'画{subject}的时候，你想让我看到什么？','detail'))
+    if confirmed_name and re.search('画出来|画下|画进|画了',latest):
+        candidates.append((f'你画{confirmed_name}时，先画的是哪儿？','detail'))
+    if '说清楚' in latest and '庆幸' in latest:
+        candidates.append(('今天说清楚的事里，你最庆幸说出了什么？','feeling'))
     if '换个角度' in latest:
         candidates.append(('你说想换个角度，这次想从哪里开始看？','open'))
     if '明天' in latest and '紧张' in feelings:
@@ -2104,10 +2114,12 @@ def _specific_followups(q,story):
         candidates.append(('这份痛快，最想让我先听哪一部分？','feeling'))
     if '舍不得' in latest or '不舍' in latest:
         candidates.append(('这份舍不得，最想让我先记住哪一点？','keep'))
-    if '痛快' in story and re.search(r'怕.{0,12}妈妈.{0,8}太空', story):
-        candidates.insert(0, ('你既说挺痛快，也说怕妈妈会嫌太空，最想让我先听哪一部分？','meaning'))
-    if '独居' in story and '打扰室友' in story:
-        candidates.insert(0, ('你说搬出来独居，也说不用再担心打扰室友了，最想先讲哪一处变化？','meaning'))
+    if '头一回画这么简单' in story and '挺痛快' in story:
+        candidates.insert(0, ('画得挺痛快时，你是怎么下笔的？','meaning'))
+    if '挺痛快' in story and '怕妈妈会嫌太空' in story:
+        candidates.insert(0, ('你怕妈妈会嫌太空，你自己怎么看这幅画？','meaning'))
+    if '独居' in story and '晚上不用再担心打扰室友' in story:
+        candidates.insert(0, ('晚上不用再担心打扰室友，和以前有什么不同？','meaning'))
     if feelings and len(latest)<=24:
         if re.search(r'今天|今晚|昨天|那天|刚才|刚刚|现在|画完|当时',latest):
             candidates.append((f'你提到{quoted}，接下来最想说哪一点？','feeling'))
@@ -2159,6 +2171,7 @@ def followup_should_rotate(q,text):
     """Flag a technically valid question that still sounds generic or stale."""
     text=text or ''
     if not text:return True
+    if re.search(r'最想(?:让我)?(?:先)?(?:听|说|讲|记住)哪一(?:部分|点|处|个细节)|你既说.{1,20}也说',text):return True
     previous=[getattr(turn,'question','') for turn in getattr(q,'earlier',[]) if getattr(turn,'question','')]
     if any(similar(text,old) for old in previous if old):return True
     if re.search(r'还有什么细节是你特别想让我理解|其中哪一点最想让我听见|你希望我再留意画里的哪一处|这幅画里还有哪处细节是你特别想说的',text):return True
@@ -2188,6 +2201,20 @@ def story_echoes(story,clauses):
             return [opening+f'画完后，你{start}，也{finish}。两种感觉都可以留在这幅画里。',
                     opening+f'画完的那一刻，除了「{start}」，你还写了「{finish}」。']
     if len(clauses)==3 and len(mapping)==1 and not _OTHER_SUBJECT.search(story) and len(clean(story))<=62:
+        # A completion and an unfinished wish are different facts. Keep the
+        # wish modal, even when its object is the same as the completed act.
+        event=re.sub(r'^(今天|昨天|上午|下午|晚上|刚才|这次)?我(?=画|在|把|终于|刚|已经|写|做|还|寄|交)',r'\1你',first)
+        if not first.startswith(('我们','我的','我妈','我爸','我家','我朋友','我同事')) and '我' not in event and '你' not in first and not re.search('不想|没想|如果|可能|假如|[“「]',story):
+            feeling=mapping[0]['degree']+mapping[0]['term']
+            if first.endswith('了') and clauses[1] in (feeling,'我'+feeling) and re.fullmatch('(?:我)?(?:还是|仍然)想[^我你]+',last):
+                wish=last.removeprefix('我')
+                return [f'{event}，可你{wish}。你说{feeling}。那个「{wish[:2]}想」，我也听见了。']
+            if last in (feeling,'我'+feeling,'我'+feeling+'的') and clauses[1].startswith('终于') and '你' not in clauses[1]:
+                return [f'{event}。你说{feeling}，我听到的是「{clauses[1]}」里的那个“终于”。',
+                        f'我在「{clauses[1]}」这句上多停了一会儿。{event}，你{feeling}。']
+
+            if last in (feeling,'我'+feeling,'我'+feeling+'的') and not re.search('我|你|[「」“”]',clauses[1]):
+                return [f'{event}。{clauses[1]}，你{feeling}。']
         middle=clauses[1]
         if mapping[0]['clause']==last and re.fullmatch(r'我(?:挺|很|有点|有些|特别)?'+re.escape(mapping[0]['term'])+r'的?',last):
             return [f'「{first}」。还有你说的「{middle}」，我也想把这句和你的「{mapping[0]["degree"]+mapping[0]["term"]}」一起留下。',
@@ -2222,6 +2249,11 @@ def story_echoes(story,clauses):
                     f'你先说「{first}」，又提到「{middle}」，最后落在「{last}」。这份{feeling}，我先按你的话接住。',
                     f'「{first}」和「{middle}」把事情说清了，最后是你写下的「{last}」。我听见这份{feeling}了。',
                 ]
+    if len(clauses)==2 and re.fullmatch('我(?:后来|现在|刚才|今天|昨天)?(?:又|也|却)?(?:有点|有些|很|挺|特别)?(?:担心|害怕|紧张)[^我你]*',first) and re.fullmatch('(?:但|可是|不过)[^你我]+不是我的',last):
+        boundary=re.sub('^(但|可是|不过)', '', last).removesuffix('我的')
+        return [f'你{first[1:]}。{boundary}你的。']
+    if len(clauses)==2 and _OTHER_SUBJECT.search(first) and re.fullmatch('我(?:反倒|反而|却)[^我你]+',last) and '我' not in first and '你' not in first and not _OTHER_SUBJECT.search(last):
+        return [f'{first}。可说到你自己，{last[1:]}。']
     if len(excerpts)>1:
         # Keep adjacent modifiers, pronouns and time cues with the original speaker.
         lead='」、「'.join(excerpts[:-1]);end=excerpts[-1]
@@ -2261,7 +2293,7 @@ def _temporal_author_sequence(clauses):
     temporal=re.compile(r'^(?:昨天|今天|后来|现在|当时|这次|明天|早上|晚上)')
     if not all(temporal.search(item) for item in normalized[:2]):
         return ''
-    return f'{normalized[0]}，{normalized[1]}。这两种感受我都听见了。'
+    return f'{normalized[0]}，{normalized[1]}。'
 
 
 def _author_clause_to_second_person(clause):
@@ -2304,13 +2336,24 @@ def _angle_fallback_options(story, clauses, angle):
             # the repeated quote-and-receipt shell used by older recoveries.
             temporal_sequence=_temporal_author_sequence([first, second])
             natural = ([temporal_sequence] if temporal_sequence else []) + [
-                f'你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。这两种感受我都听见了。',
-                f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。这两种感受没有互相盖过去。',
+                f'你{_author_clause_without_leading_pronoun(first)}，也{_author_clause_without_leading_pronoun(second)}。',
+                f'你一边说{_author_clause_without_leading_pronoun(first)}，一边又说{_author_clause_without_leading_pronoun(second)}。',
             ]
             if '是我' in first and re.search('想到|明天|以后|后来',second):
                 natural.insert(0,f'{_author_clause_without_leading_pronoun(first)}。可{_author_clause_without_leading_pronoun(second)}。')
+            if '是我给自己' in first and second.startswith(('但我也','我也','可我也')) and not _OTHER_SUBJECT.search(story) and '我' not in event_excerpt and len(clauses)<=3:
+                # Change the grammatical focus, never the order of feelings.
+                lead=event_excerpt+'。' if event_excerpt else ''
+                meaning=_author_clause_without_leading_pronoun(first)
+                other=re.sub(r'^[但可]?我也', '', second)
+                variants=[f'{lead}{meaning}。可你也{other}。']
+                explicit=re.fullmatch(r'((?:墨绿|橙|蓝|红|紫|绿|黄|黑|灰|白)色)是我给自己留的(一点|一点点|那点|一些)([^我你]+)',first)
+                if explicit:
+                    color,amount,feeling=explicit.groups()
+                    variants.append(f'{amount}{feeling}，是你用{color}给自己留的。{lead}你也{other}。')
+                return variants+natural
             if event_excerpt:
-                natural.insert(0, f'{event_excerpt}。你说{_author_clause_without_leading_pronoun(first)}，同时也{_author_clause_without_leading_pronoun(second)}。')
+                natural.insert(0, f'{_author_clause_to_second_person(event_excerpt)}。你{_author_clause_without_leading_pronoun(first)}，也{_author_clause_without_leading_pronoun(second)}。')
             return natural + [
                 f'「{first}」和「{second}」同时出现在你刚才的话里，我不急着替你分出先后。',
                 f'你把「{first}」和「{second}」一起说出来了，它们可以并着留在这里。',
@@ -2320,19 +2363,16 @@ def _angle_fallback_options(story, clauses, angle):
             if event_excerpt:
                 if _OTHER_SUBJECT.search(event_excerpt):
                     return [
-                        f'{event_excerpt}，而你{_author_clause_without_leading_pronoun(feeling)}。两边的感受各自留在原来的位置。',
-                        f'{event_excerpt}。你自己的感受是{_author_clause_without_leading_pronoun(feeling)}，不和前面的情绪混在一起。',
+                        f'{event_excerpt}，而你{_author_clause_without_leading_pronoun(feeling)}。',
+                        f'{event_excerpt}。你自己的感受是{_author_clause_without_leading_pronoun(feeling)}。',
                     ]
-                return [
-                    f'{event_excerpt}。你说自己{_author_clause_without_leading_pronoun(feeling)}。',
-                    f'从{event_excerpt}到{feeling}，这次先按你说的停在这里。',
-                    f'「{event_excerpt}」说完，你落在「{feeling}」上。这份感受先按你说的放在这里。',
-                ]
-            return [
-                f'你说{feeling.replace("我", "", 1)}，这句话先保持原样。',
-                f'「{feeling}」这句已经很清楚了，先让它保持原来的样子。',
-                f'你把「{feeling}」说出来了，这句话先留在这里，不用马上解释。',
-            ]
+                event=_author_clause_to_second_person(event_excerpt)
+                feeling_text=_author_clause_without_leading_pronoun(feeling)
+                if not feeling_text.startswith(('你','今天你','昨天你','现在你','后来你')):
+                    feeling_text='你'+feeling_text
+                if '我' in event:event=f'「{event_excerpt}」'
+                return [f'{event}。{feeling_text}。', f'{feeling_text}。你还提到了「{event_excerpt}」。']
+            return [f'你{_author_clause_without_leading_pronoun(feeling)}。',f'「{feeling}」。我在听。']
     elif angle == 'relation':
         people = ('爷爷','奶奶','外公','外婆','爸爸','妈妈','哥哥','姐姐','弟弟','妹妹',
                   '朋友','同学','同事','室友','邻居','老板','同桌','伴侣','爱人','孩子','女儿','儿子','客户','老师','医生')
@@ -2402,6 +2442,8 @@ def grounded_fallback(q,view,screen):
             options=_angle_fallback_options(story,clauses,angle)
             if not options:
                 options=story_echoes(story,clauses)
+    if not q.correction and not view.get('shift') and object_name(q) and len(clauses)==2 and re.fullmatch('它一直在[^你我他她]+里',clauses[0]) and clauses[1] in ('今天我把它画出来了','今天我把它画下来了'):
+        options=[f'{object_name(q)}{clauses[0][1:]}，今天也出现在了你的画里。']
     prior=[getattr(t,'reply','') for t in getattr(q,'earlier',[])]
     # Rotate equally valid fallback phrasings across turns. This keeps the safe
     # grounded lane warm without making every recovery sound like one macro.
@@ -2413,7 +2455,7 @@ def grounded_fallback(q,view,screen):
                 and not any(term in text for term in avoid(q))
                 and len(clean(text))<=110
                 and not correction_lock_issue(q,text)
-                and not emotion_clause_issue(story,text)
+                and not hard_grounding_fault(q,{'letter':text})
                 and not repeated_reply_shell_issue(q,text)
                 and not any(similar(text,old) for old in [*getattr(q,'avoid',[]),*prior] if old)):
             followup=''
@@ -2439,6 +2481,10 @@ def visual_observation_reply(q,view):
     if view.get('observationBasis')=='model':
         view={**view,'seen':''}
     fresh=visual_rotation_details(view, prior_observation) if prior_observation else []
+    if not prior_observation and not q.focus and '四周有向外放射的短线' in view.get('pixelFacts','') and view.get('shift','').strip('。') in ('','两幅画没有可确认的明显变化'):
+        group=view['pixelFacts'].rstrip('。')+'。'
+        if not any(similar(group,old) for old in [*getattr(q,'avoid',[]),*[t.reply for t in getattr(q,'earlier',[])]]):
+            return {'letter':group,'next':'','visualNote':True}
     if prior_observation and not fresh:
         honest_options=[
             '我再次核对了这幅画，暂时没有比上一轮更可靠的新细节。',
@@ -2579,6 +2625,11 @@ async def compose_conversation(q,view,generate,screen,modes):
     return {**first,'next':text,'followupFallback':True}
 
 
+def quoted_recap(story,text):
+    chunks=[clean(item) for item in re.findall(r'[「“]([^」”]+)[」”]',text) if len(clean(item))>=3 and clean(item) in clean(story)]
+    return len(chunks)>=2 and sum(map(len,set(chunks)))>=.65*len(clean(story))
+
+
 def reply_quality_signals(q, out, view=None):
     """Return explainable, bounded signals for product telemetry and UI review."""
     text=str(out.get('letter',''))
@@ -2612,6 +2663,7 @@ def reply_quality_signals(q, out, view=None):
     current_angle=str(out.get('replyAngle') or (view or {}).get('replyAngle',''))
     angle_changed=not previous_angles or previous_angles[-1] != current_angle
     return {
+        'quotedRecap':quoted_recap(story,text),
         'factCoverage':facts/max(1,min(3,len(clauses))),
         # Include carried feelings in the denominator so a continuation that drops the prior feeling cannot look complete.
         'emotionCoverage':min(1.0, emotion_hits/max(1,len(required_terms))),
@@ -2657,7 +2709,9 @@ def hard_grounding_fault(q, out):
         re.search(r'你说自己(?:也|又|却|只是|有点|有些|很|特别|仍然|还是)', text)
         or re.search(r'(?:不用|不必)挑一个(?:当作)?唯一的答案', text)
         or degree_preservation_error(getattr(q, 'story', '') or '', text)
+        or re.search(r'(?:^|[，。！？])我(?:明天|今天|昨天|这次|刚才|以后|下次)(?:也|还|又|就|打算)?(?:想|画|要|去|会|给|打算)',re.sub(r'「[^」]+」|“[^”]+”','',text))
         or re.search(r'是你说的[，,]?不是我猜的|是我(?:今天|昨天|刚才|当时)?(?:画|写|做|给自己|留给自己)',re.sub(r'「[^」]+」|“[^”]+”','',text))
+        or re.search(r'这(?:担心|感觉|心情|份.{1,5})是真有的',text)
         or re.search(r'(?:状态|情绪).{0,12}(?:过渡|转为|变成)|真实发生的事|心里晃着|情绪晃着', text)
         or lost_return_action(q.story, text)
         or temporal_emotion_inference_issue(getattr(q, 'story', '') or '', text)

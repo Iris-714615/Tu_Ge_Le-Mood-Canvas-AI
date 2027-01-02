@@ -105,8 +105,13 @@ def continuity_acknowledgment(q,view,voice,screen):
     if re.search(r'[\n\r“”「」！？?!]',subject+meaning):return voice
     # Deliberately narrow; do not rewrite complex or multi-person stories.
     current=re.fullmatch(re.escape(subject)+r'让(?:我)(很|有点|特别|觉得|感到)?(安心|平静|轻松|开心|高兴|难过|失落|紧张|担心|害怕|温暖|自在|舒服|烦躁|委屈)[。！.]?',q.story.strip())
-    if not current:return voice
-    feeling=(current.group(1) or '')+current.group(2)
-    text=f'你之前为「{subject}」写下的含义是「{meaning}」。这一次，你说它让你{feeling}。'
+    if current:
+        feeling=(current.group(1) or '')+current.group(2)
+        text=f'你之前为「{subject}」写下的含义是「{meaning}」。这一次，你说它让你{feeling}。'
+    else:
+        association=re.fullmatch(r'(?:今天|现在|这次|这回)(?:我画的|的)?'+re.escape(subject)+r'(?:代表|指的是|是)([^，。！？；,!?你我他她「」“”]{1,26})[。！.]?',q.story.strip())
+        if not association or re.search('不|没|可能|也许|好像|应该|大概|似乎',q.story):return voice
+        today=association.group(1)
+        text=(f'上次你给「{subject}」写下的是「{meaning}」。这次，{subject}是「{today}」。' if today!=meaning else f'上次画里的{subject}是「{meaning}」。这一次，你给它的含义也一样。')
     if screen({'letter':text}) or any(similar(text,x) for x in [*q.avoid,*[t.reply for t in q.earlier]]):return voice
     return {**voice,'letter':text,'confirmation':True,'contextualAcknowledgment':True}

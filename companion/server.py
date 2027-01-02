@@ -304,6 +304,9 @@ async def read(req:Request):
    if basis=='model' and '圆点' in basic and ('圆点' not in view['seen'] or any(color not in view['seen'] for color in re.findall(r'有(墨绿|.)色',basic))):
     view['seen']=basic+'。'
     basis='pixels'
+   if '向外放射的短线' in basic and not q.focus:
+    view['seen']=basic+'。'
+    basis='pixels'
    if view['shift']==view['seen']:view['shift']=''
    if object_name(q):
     # Acknowledging the name never licenses guesses about the item's geometry.
@@ -367,14 +370,14 @@ async def read(req:Request):
     voice=continuity_acknowledgment(q,view,voice,screen)
     if voice and q.story and not q.correction and not voice.get('correctionAcknowledgment'):
      signals=reply_quality_signals(q,voice,view)
-     weak=needs_grounded_recovery(q,voice,view)
+     weak=needs_grounded_recovery(q,voice,view) or signals['quotedRecap']
      if weak:
       hard_fault=hard_grounding_fault(q,voice)
       recovered=grounded_fallback(q,{**view,'replyAngle':reply_angle},screen)
       if recovered:
        candidate=reply_quality_signals(q,recovered,view)
        candidate_hard_fault=hard_grounding_fault(q,recovered)
-       if not candidate_hard_fault and (hard_fault or (candidate['emotionCoverage']>=signals['emotionCoverage'] and (voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']))):
+       if not candidate_hard_fault and (hard_fault or (candidate['emotionCoverage']>=signals['emotionCoverage'] and ((signals['quotedRecap'] and not candidate['quotedRecap'] and candidate['factCoverage']>=signals['factCoverage']) or voice.get('confirmation') or candidate['emotionCoverage']>signals['emotionCoverage'] or candidate['factCoverage']>signals['factCoverage']))):
         if voice.get('next'):
          recovered['next']=voice['next']
          recovered['followupFallback']=bool(voice.get('followupFallback'))

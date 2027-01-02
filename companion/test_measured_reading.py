@@ -6,6 +6,15 @@ from grounding import wants_observation,observation_only_reply,hard_grounding_fa
 from evidence import visual_facts,compact_mark,location_conflict
 
 class MeasuredReading(unittest.TestCase):
+    def test_marked_focus_is_not_a_record_of_other_actions(self):
+        from grounding import focal_issue
+        story='右边这个小点才是主角。'
+        for extra in ('确实没动它。','你画的那块蓝在左侧。','你没有再改过那一处。'):
+            self.assertTrue(focal_issue(story,story+extra))
+            self.assertTrue(hard_grounding_fault(NS(story=story),{'letter':story+extra}))
+        self.assertFalse(focal_issue(story,story+'左边有蓝色笔迹。'))
+        self.assertFalse(focal_issue(story+'蓝色我没动。',story+'你没动蓝色。'))
+
     def test_low_chroma_violet_and_dot(self):
         facts,_=visual_facts(NS(image=make_image('orange-point'),focus=None))
         self.assertEqual(facts,'左侧有紫色笔迹，右侧有橙色圆点')
@@ -70,3 +79,62 @@ class MeasuredReading(unittest.TestCase):
         case={'id':'a','expected':{'visual':[['蓝色'],['右侧']]}}
         self.assertFalse(score_case(case,{'seen':'留白','letter':'你说右侧有蓝色'})['passed'])
         self.assertFalse(score_case(case,{'seen':'右侧蓝色','letter':''})['passed'])
+
+    def test_radial_strokes_require_enclosure_and_orientation(self):
+        from evidence import radial_group
+        from PIL import Image,ImageDraw
+        facts,_=visual_facts(NS(image=make_image('purple-sun'),focus=None))
+        self.assertIn('四周有向外放射的短线',facts)
+        self.assertNotIn('太阳',facts)
+        def sample(count=6,parallel=False,square=False,ring=False):
+            im=Image.new('L',(400,300));d=ImageDraw.Draw(im)
+            shape=d.rectangle if square else d.ellipse
+            shape((90,80,190,180),fill=None if ring else 255,outline=255,width=6)
+            for a in np.arange(count)*np.pi/3+.28:
+                unit=np.array([np.cos(a),np.sin(a)])
+                start=np.array([140,130])+unit*68
+                end=start+(np.array([24,0]) if parallel else unit*24)
+                d.line([tuple(start),tuple(end)],fill=255,width=5)
+            y,x=np.nonzero(np.asarray(im));return radial_group(x,y)
+        self.assertTrue(sample())
+        for options in ({'count':1},{'count':3},{'parallel':True},{'square':True},{'ring':True}):
+            self.assertFalse(sample(**options),options)
+
+    def test_wish_and_completion_without_multiple_quotes(self):
+        from grounding import story_echoes,quoted_recap
+        for story in ['画册昨天寄回去了，有点失落，仍然想再翻一遍','旧书已经送人了，我有点难过，还是想再读一读']:
+            clauses=story.split('，');text=story_echoes(story,clauses)[0]
+            self.assertIn(clauses[-1],text)
+            self.assertIn(clauses[0],text)
+            self.assertFalse(quoted_recap(story,text))
+            self.assertTrue(quoted_recap(story,'。'.join('「'+c+'」' for c in clauses)))
+
+    def test_followup_wish_does_not_become_assistant_intent(self):
+        from grounding import grounded_fallback
+        from test_grounding import request
+        q=request(story='我明天还想再画一次，今天有点舍不得。')
+        self.assertTrue(hard_grounding_fault(q,{'letter':'我明天还想再画一次。今天有点舍不得。'}))
+        out=grounded_fallback(q,{'replyAngle':'feeling'},lambda _:False)
+        self.assertIn('你明天还想再画一次',out['letter'])
+        self.assertIn('有点舍不得',out['letter'])
+
+    def test_repeat_can_change_focus_without_reversing_feelings(self):
+        from grounding import grounded_fallback,similar
+        from test_grounding import request
+        story='今天终于忙完了，蓝色是我给自己留的一点轻松，但我也有一点舍不得这一天结束。'
+        q=request(story=story);view={'replyAngle':'feeling'}
+        first=grounded_fallback(q,view,lambda _:False)['letter']
+        q.earlier=[NS(reply=first,answer=story,corrected=False,question='')]
+        second=grounded_fallback(q,view,lambda _:False)['letter']
+        self.assertLess(second.index('轻松'),second.index('舍不得'))
+        self.assertFalse(similar(first,second))
+
+    def test_consent_for_changed_personal_meaning(self):
+        from psychology import continuity_acknowledgment
+        from test_grounding import request
+        view={'personalMeaning':{'subject':'蓝色','meaning':'河面'},'meaningRelated':True}
+        def response(story):return continuity_acknowledgment(request(story=story),view,{'letter':'','confirmation':True},lambda _:False)['letter']
+        text=response('今天我画的蓝色是窗帘。')
+        self.assertIn('河面',text);self.assertIn('窗帘',text)
+        for story in ('今天蓝色不是窗帘。','今天蓝色可能是窗帘。','今天蓝色是窗帘，我有点失落。'):
+            self.assertFalse(response(story))

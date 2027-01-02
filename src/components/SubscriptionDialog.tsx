@@ -137,6 +137,7 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
+  const trialEnded = entitlement?.planId === 'free' && entitlement.activeUntil != null && entitlement.activeUntil <= Date.now()
   const remaining = entitlement?.activeUntil != null && entitlement.activeUntil <= Date.now() ? 0 : entitlement?.credits ?? (accountUser ? 0 : TRIAL_CREDITS)
   function formatBillingDate(value: number | null | undefined) {
     if (!value) return locale === 'en' ? 'Date pending' : '日期待确认'
@@ -413,7 +414,7 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
           <div className="subscription-balance-card">
             <span>{copy.creditBalance}</span>
             <strong className="tabular-nums">{remaining}</strong>
-            <small>{creditsGuidance(remaining, locale, Boolean(accountUser))}</small>
+            <small>{trialEnded ? (locale === 'en' ? 'Your 7-day trial ended. Your local drawings are still available.' : '7 天体验已结束，本机画册仍可使用。') : creditsGuidance(remaining, locale, Boolean(accountUser))}</small>
           </div>
           <div className="subscription-current-card">
             <span>{copy.currentPlan}</span>
@@ -490,6 +491,7 @@ function OpenSubscriptionDialog({ locale, open, accountUser, onClose, onRequestA
           })}
         </div>
 
+        <p className="reading-cost">{locale === 'en' ? 'One credit includes the first look and your first message in the same conversation. Each further message costs one credit. Rewrites are included.' : '同一对话中，初读画面和第一条补充合计 1 次。之后每条新消息用 1 次，重写原回信不另扣。'}</p>
         {!subscribed && billingReadiness && billingReadiness.status !== 'ready' && <aside className={`subscription-billing-readiness subscription-billing-${billingReadiness.status}`} role="status">
           <span className="subscription-billing-readiness-dot" aria-hidden="true" />
           <div><strong>{locale === 'en' ? (billingReadiness.status === 'adapter_pending' ? 'Secure checkout is being connected' : billingReadiness.status === 'demo_locked' ? 'Demo mode is active' : 'Membership checkout is preparing') : (billingReadiness.status === 'adapter_pending' ? '安全支付正在接入' : billingReadiness.status === 'demo_locked' ? '当前为演示模式' : '会员支付正在准备')}</strong><small>{locale === 'en' ? (billingReadiness.status === 'adapter_pending' ? 'You can save your choice now. No payment will be taken.' : 'You can still start the free reading. Paid membership will become available after the payment setup is complete.') : (billingReadiness.status === 'adapter_pending' ? '可先保存套餐偏好，此时不会扣款。' : '你仍然可以先开始免费读画，支付配置完成后再开通会员。')}</small></div>

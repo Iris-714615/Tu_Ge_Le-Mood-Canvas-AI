@@ -1,6 +1,13 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.427.0", title: "V525 回信追问与再次使用意愿评价", titleEn: "V525 Optional feedback on questions and returning" },
+  { version: "2.426.0", title: "V524 单幅画与回信一起找回", titleEn: "V524 Restore drawings with their letters" },
+  { version: "2.425.0", title: "V523 受限读画预览与超时退回", titleEn: "V523 Private reading preview and credit recovery" },
+  { version: "2.424.0", title: "V522 一封回信的旧画对照", titleEn: "V522 Compare an earlier drawing for one reply" },
+  { version: "2.423.0", title: "V521 初读与第一句故事合计一次", titleEn: "V521 One credit for the drawing and first message" },
+  { version: "2.422.0", title: "V520 区分人物、情绪顺序与意愿", titleEn: "V520 Keep feelings and intentions with the right person" },
+  { version: "2.421.0", title: "V519 核对放射短线与指定主角", titleEn: "V519 Check radial marks and the chosen focal point" },
   { version: "2.420.0", title: "V518 读画体验与上线准备检查", titleEn: "V518 Reading experience and launch checks" },
   { version: "2.419.0", title: "V517 跨设备结账与到账核对", titleEn: "V517 Cross-device checkout and credit checks" },
   { version: "2.418.0", title: "V516 双语首页与互动示例", titleEn: "V516 Bilingual onboarding and an interactive example" },

@@ -312,6 +312,7 @@ export function Sketchbook() {
     };
   }, [languageOpen]);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [identityChecked, setIdentityChecked] = useState(false);
   const [entitlement, setEntitlement] = useState<ProductEntitlement | null>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
   const [migrationBusy, setMigrationBusy] = useState(false);
@@ -345,6 +346,8 @@ export function Sketchbook() {
       .catch(() => {});
     return () => { active = false; };
   }, [accountUser]);
+  const balancePending = !identityChecked || Boolean(accountUser && entitlement?.ownerId !== accountUser.id);
+  const trialEnded = entitlement?.planId === 'free' && entitlement.activeUntil != null && entitlement.activeUntil <= Date.now();
   const availableReadings = entitlement?.activeUntil != null && entitlement.activeUntil <= Date.now() ? 0 : entitlement?.credits ?? TRIAL_CREDITS;
   const issuedReadings = Math.max(availableReadings, entitlement?.grantedCredits ?? TRIAL_CREDITS);
   async function releaseReadingCredit(units = 1, idempotencyKey = '') {
@@ -404,7 +407,8 @@ export function Sketchbook() {
         setAccountUser(user);
         if (readPendingCheckout()) setSubscriptionOpen(true);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (active) setIdentityChecked(true); });
     return () => { active = false; };
   }, []);
   const [single, setSingle] = useState(false);
@@ -673,30 +677,42 @@ export function Sketchbook() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: remote sync is guarded once per signed-in account and intentionally runs when the album opens
   useEffect(() => {
     if (!album || !accountUser || remoteSyncAttempted.current.has(accountUser.id)) return;
-    remoteSyncAttempted.current.add(accountUser.id);
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setArchiveNotice(uiCopy.cloudRestoreNotice);
     void (async () => {
       try {
-        const response = await fetch('/api/account/artworks', { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) return;
-        const body = await response.json().catch(() => ({})) as { artworks?: Array<Record<string, unknown>> };
-        const remote = Array.isArray(body.artworks) ? body.artworks.slice(0, 50) : [];
-        const cards: Card[] = [];
-        for (const item of remote) {
+        const response = await fetch('/api/account/artworks', { credentials: 'same-origin', cache: 'no-store', signal });
+        if (!response.ok) throw new Error('restore_unavailable');
+        const body = await response.json() as { artworks?: Array<Record<string, unknown>> };
+        if (!Array.isArray(body.artworks)) throw new Error('restore_invalid');
+        const known = new Set((await loadBook()).map(item => item.id));
+        let incomplete = false;
+        let restored = 0;
+        for (const item of body.artworks.slice(0, 200)) {
+          if (signal.aborted) return;
           const sourceId = Number(item.sourceId);
-          if (!Number.isSafeInteger(sourceId) || sourceId <= 0 || typeof item.firstUrl !== 'string' || typeof item.lastUrl !== 'string') continue;
-          const [first, last] = await Promise.all([fetch(item.firstUrl, { credentials: 'same-origin' }), fetch(item.lastUrl, { credentials: 'same-origin' })]);
-          if (!first.ok || !last.ok) continue;
-          const [firstBlob, lastBlob] = await Promise.all([first.blob(), last.blob()]);
+          if (known.has(sourceId)) continue;
+          if (!Number.isSafeInteger(sourceId) || sourceId <= 0 || typeof item.firstUrl !== 'string' || typeof item.lastUrl !== 'string') {
+            incomplete = true;
+            continue;
+          }
+          const single = item.single === true;
+          const options = { credentials: 'same-origin', signal } as const;
+          const [first, last] = await Promise.all([single ? null : fetch(item.firstUrl, options), fetch(item.lastUrl, options)]);
+          if ((first && !first.ok) || !last.ok) {
+            incomplete = true;
+            continue;
+          }
+          const [firstBlob, lastBlob] = await Promise.all([first?.blob(), last.blob()]);
           const toDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('image_read_failed'));
             reader.onerror = () => reject(reader.error || new Error('image_read_failed'));
             reader.readAsDataURL(blob);
           });
-          cards.push({
-            id: sourceId, first: await toDataUrl(firstBlob), last: await toDataUrl(lastBlob),
+          const restoredCard: Card = {
+            id: sourceId, single, first: firstBlob ? await toDataUrl(firstBlob) : "", last: await toDataUrl(lastBlob),
             title: typeof item.title === 'string' ? item.title : '未命名作品',
             change: typeof item.change === 'string' ? item.change : '', desc: typeof item.desc === 'string' ? item.desc : '',
             wish: typeof item.wish === 'string' ? item.wish : undefined, action: typeof item.action === 'string' ? item.action : undefined,
@@ -706,20 +722,24 @@ export function Sketchbook() {
             letter: typeof item.letter === 'string' ? item.letter : undefined,
             aiCorrections: Array.isArray(item.aiCorrections) ? item.aiCorrections.filter(value => typeof value === 'string') as string[] : undefined,
             personalMeanings: Array.isArray(item.personalMeanings) ? item.personalMeanings as Card['personalMeanings'] : undefined,
-          });
+          };
+          // Bound peak memory and keep completed work when the album closes mid-download.
+          if (signal.aborted) return;
+          restored += await mergeCards([restoredCard]);
         }
-        if (!active || !cards.length) return;
-        const added = await mergeCards(cards);
-        if (added) {
-          await refresh();
-          setArchiveNotice(uiCopy.cloudRestoreSuccess);
-        }
+        if (signal.aborted) return;
+        if (restored) await refresh();
+        if (signal.aborted) return;
+        if (!incomplete) remoteSyncAttempted.current.add(accountUser.id);
+        setArchiveNotice(incomplete ? uiCopy.cloudRestoreFailed : restored ? uiCopy.cloudRestoreSuccess : '');
       } catch {
-        // Keep the local sketchbook usable when the cloud is unavailable.
+        if (signal.aborted) return;
+        await refresh();
+        if (!signal.aborted) setArchiveNotice(uiCopy.cloudRestoreFailed);
       }
     })();
-    return () => { active = false; };
-  }, [album, accountUser, uiCopy.cloudRestoreNotice, uiCopy.cloudRestoreSuccess]);
+    return () => controller.abort();
+  }, [album, accountUser, uiCopy.cloudRestoreNotice, uiCopy.cloudRestoreSuccess, uiCopy.cloudRestoreFailed]);
   useEffect(() => {
     if (!accountUser || !book.length) return;
     if (migrationPrompted.current.has(accountUser.id)) return;
@@ -1447,10 +1467,10 @@ export function Sketchbook() {
           <button type="button" className="membership-entry" onClick={() => { setAccountOpen(false); setSubscriptionOpen(true); }} aria-label={uiCopy.membership}>
             <span className="membership-entry-mark" aria-hidden="true"><Sparkles /></span>
             <span className="membership-entry-copy">
-              <small>{accountUser && !entitlement ? uiCopy.membership : entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
-              <strong className="tabular-nums">{accountUser && !entitlement ? "—" : availableReadings}<em hidden={Boolean(accountUser && !entitlement)}>{entitlement && entitlement.planId !== 'free' ? (locale === 'en' ? ' left' : ' 次') : ` / ${TRIAL_CREDITS}`}</em></strong>
+              <small>{balancePending ? uiCopy.membership : trialEnded ? (locale === "en" ? "Trial ended" : "体验已结束") : entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
+              <strong className="tabular-nums">{balancePending ? "—" : availableReadings}<em hidden={balancePending}>{entitlement && entitlement.planId !== 'free' ? (locale === 'en' ? ' left' : ' 次') : ` / ${TRIAL_CREDITS}`}</em></strong>
             </span>
-            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${accountUser && !entitlement ? 0 : Math.min(100, (availableReadings / Math.max(1, issuedReadings)) * 100)}%` }} /></span>
+            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${balancePending ? 0 : Math.min(100, (availableReadings / Math.max(1, issuedReadings)) * 100)}%` }} /></span>
             <span className="membership-entry-action">{locale === 'en' ? 'Plans' : '方案'}<ArrowRight aria-hidden="true" /></span>
           </button>
           <div className="language-switcher-shell" ref={languages}>
@@ -1569,9 +1589,11 @@ export function Sketchbook() {
                   editMeanings={(values) => K((old) => old ? { ...old, personalMeanings: values } : old)}
                   autoRead
                   locale={locale}
-                  onRequestAccount={() => setAccountOpen(true)}
+                  onRequestAccount={accountUser ? undefined : () => setAccountOpen(true)}
+                  savedToBook={saved}
+                  readingOwner={accountUser?.id ?? "guest"}
                   onConsume={consumeReadingCredit}
-                   onRelease={releaseReadingCredit}
+                  onRelease={releaseReadingCredit}
                   shareContext={shareContext}
                   onLeave={() => setReading(false)}
                 />
@@ -1585,6 +1607,7 @@ export function Sketchbook() {
                       <li>{locale === "en" ? "See the drawing" : "看见画面"}</li><li>{locale === "en" ? "Keep your words" : "记住原话"}</li><li>{locale === "en" ? "Do not decide for you" : "不替你猜"}</li>
                     </ul>
                     <label><input type="checkbox" checked={shareContext} onChange={e => setShareContext(e.target.checked)} /> {locale === "en" ? "Include title, feeling and wish" : "同时附上标题、心情和愿望"}</label>
+                    <p className="reading-cost">{locale === "en" ? "1 credit covers the first look and your first message in this conversation. Each new follow-up costs 1 more." : "1 次包含初读画面和本次对话的第一条补充。之后每次新提问用 1 次。"}</p>
                     <button type="button" onClick={() => { setReading(true); window.scrollTo(0, 0); }}>{locale === "en" ? "Start the first reading" : "开始第一次读画"} <ArrowRight /></button>
                   </div>}
                 </>
@@ -2017,7 +2040,7 @@ export function Sketchbook() {
       )}
       <AccountDialog locale={locale} open={accountOpen} onClose={() => setAccountOpen(false)} onOpenMembership={() => { setAccountOpen(false); setSubscriptionOpen(true); }} onSignedIn={user => {
         setAccountUser(user);
-        if (!user) { setMigrationOpen(false); setMigrationCards([]); }
+        if (!user) { setMigrationOpen(false); setMigrationCards([]); setReading(false); }
         else if (readPendingCheckout()) {
           setAccountOpen(false);
           window.setTimeout(() => setSubscriptionOpen(true), 120);

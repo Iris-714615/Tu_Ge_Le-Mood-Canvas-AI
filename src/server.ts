@@ -1,3 +1,4 @@
+import { readingPreview, type ReadingEnv } from './billing/reading-preview'
 import handler from '@tanstack/react-start/server-entry'
 import { localeRedirect, pageLocales, publicHref } from './locale-paths'
 import { starter } from './starter-meta'
@@ -91,7 +92,7 @@ setServerRequestOriginProvider(() => {
   return current ? new URL(current.url).origin : undefined
 })
 
-interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
+interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv, ReadingEnv {
   ASSETS: { fetch(request: Request): Promise<Response> }
   CF_VERSION_METADATA?: { id: string; tag: string; timestamp: string }
   DEMO_ACCESS_CODE?: string
@@ -549,6 +550,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       return json({ error: 'entitlement_storage_unavailable' }, 503)
     }
   }
+  if (path === '/api/account/reading-preview') return readingPreview(request, env)
   if (path === '/api/account/credits/consume' && request.method === 'POST') {
     if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable' }, 503)
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
@@ -556,7 +558,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const body = await readJson(request)
     const units = Number(body?.units)
     const idempotencyKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
-    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.startsWith('billing-') || idempotencyKey.endsWith(':release') || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
+    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.startsWith('reading:') || idempotencyKey.startsWith('billing-') || idempotencyKey.endsWith(':release') || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
     try {
       const result = await consumeAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
       if (result.insufficient) return json({ error: 'insufficient_credits', entitlement: result.entitlement }, 402)
@@ -572,7 +574,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const body = await readJson(request)
     const units = Number(body?.units)
     const idempotencyKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
-    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
+    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.startsWith('reading:') || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
     try {
       const result = await releaseAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
       return json({ entitlement: result.entitlement, released: result.released, replayed: result.replayed }, 200, { 'X-Idempotency-Key': `${idempotencyKey}:release` })

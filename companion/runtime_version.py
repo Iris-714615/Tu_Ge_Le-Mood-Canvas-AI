@@ -1,3 +1,3 @@
 """Shared local companion health contract version."""
 
-HEALTH_VERSION = 52
+HEALTH_VERSION = 53

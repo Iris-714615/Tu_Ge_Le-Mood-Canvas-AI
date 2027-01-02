@@ -399,6 +399,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/billing/webhook' && request.method === 'POST') {
     if (!env.COMMERCE_DB || !env.COMMERCE_WEBHOOK_SECRET) return json({ error: 'billing_webhook_not_configured' }, 503)
     const rawBody = await request.text()
+    if (rawBody.length > 256_000) return json({ error: 'webhook_payload_too_large' }, 413)
     const signature = request.headers.get('X-Commerce-Signature') ?? request.headers.get('X-Webhook-Signature')
     if (!await verifyWebhookSignature(rawBody, signature, env.COMMERCE_WEBHOOK_SECRET)) return json({ error: 'invalid_webhook_signature' }, 401)
     let parsedBody: unknown
@@ -443,7 +444,8 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         return json({ error: 'entitlement_grant_pending', orderId: order.id }, 503)
       }
     }
-    if (event.eventType === 'payment_refunded' && transition.applied) {
+    const shouldRevoke = event.eventType === 'payment_refunded' && (transition.applied ? transition.record.state === 'refunded' : order.state === 'refunded' && transition.reason === 'invalid_transition')
+    if (shouldRevoke) {
       if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_refund' }, 503)
       try {
         await revokeAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, now: event.occurredAt })

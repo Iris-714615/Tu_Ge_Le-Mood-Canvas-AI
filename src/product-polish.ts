@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.407.0", title: "V505 Stripe Checkout 适配器、请求超时与供应商响应安全失败", titleEn: "V505 configurable Stripe Checkout adapter and safe provider failures" },
   { version: "2.406.0", title: "V504 支付 readiness 统一、结算能力可观测与安全状态提示", titleEn: "V504 unified payment readiness and safe checkout status" },
   { version: "2.405.0", title: "V503 结算会话契约、支付地址安全校验与可恢复失败状态", titleEn: "V503 checkout session safety and recovery" },
   { version: "2.404.0", title: "V502 支付 webhook 安全校验、额度幂等发放与退款回收" },

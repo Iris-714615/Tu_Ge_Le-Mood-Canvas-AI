@@ -19,6 +19,10 @@ export type ProviderCheckoutFailureCode =
   | 'provider_adapter_unavailable'
   | 'provider_session_invalid'
   | 'checkout_url_invalid'
+  | 'provider_request_invalid'
+  | 'provider_request_failed'
+  | 'provider_response_invalid'
+  | 'provider_timeout'
 
 export type ProviderCheckoutSession = {
   provider: PaymentProviderName
@@ -43,8 +47,8 @@ export class PendingPaymentProvider implements PaymentProviderAdapter {
 }
 
 /**
- * The built-in gateway SDKs are intentionally not guessed here. This adapter is
- * the explicit boundary until a configured gateway implementation is installed.
+ * Keeps configured but not yet implemented gateways explicit. The checkout
+ * route can report a safe setup state instead of pretending a gateway exists.
  */
 export class UnavailablePaymentProvider implements PaymentProviderAdapter {
   readonly name: Exclude<PaymentProviderName, 'pending'>
@@ -60,6 +64,140 @@ export class UnavailablePaymentProvider implements PaymentProviderAdapter {
       checkoutUrl: null,
       state: 'unavailable',
       errorCode: 'provider_adapter_unavailable',
+    }
+  }
+}
+
+type FetchLike = typeof fetch
+
+type StripePaymentProviderOptions = {
+  fetchImpl?: FetchLike
+  apiBaseUrl?: string
+  timeoutMs?: number
+}
+
+type StripeCheckoutResponse = {
+  id?: unknown
+  url?: unknown
+  expires_at?: unknown
+}
+
+const STRIPE_API_BASE_URL = 'https://api.stripe.com/v1'
+const STRIPE_SESSION_ID_RE = /^cs_[A-Za-z0-9_]+$/
+const MAX_STRIPE_RESPONSE_BYTES = 256_000
+const DEFAULT_STRIPE_TIMEOUT_MS = 8_000
+
+function unavailableStripeSession(errorCode: ProviderCheckoutFailureCode): ProviderCheckoutSession {
+  return {
+    provider: 'stripe',
+    providerSessionId: null,
+    checkoutUrl: null,
+    state: 'unavailable',
+    errorCode,
+  }
+}
+
+function validCheckoutInput(input: ProviderCheckoutInput): boolean {
+  return Boolean(
+    input.orderId &&
+      input.accountId &&
+      input.planId &&
+      (input.cadence === 'monthly' || input.cadence === 'annual') &&
+      Number.isInteger(input.amountCents) &&
+      input.amountCents > 0 &&
+      input.amountCents <= 10_000_000 &&
+      input.currency === 'CNY' &&
+      isSafeCheckoutUrl(input.successUrl) &&
+      isSafeCheckoutUrl(input.cancelUrl),
+  )
+}
+
+function stripeProductName(input: ProviderCheckoutInput): string {
+  return `Tu Ge Le ${input.planId} ${input.cadence}`
+}
+
+function buildStripeCheckoutBody(input: ProviderCheckoutInput): URLSearchParams {
+  const params = new URLSearchParams()
+  params.set('mode', 'subscription')
+  params.set('success_url', input.successUrl)
+  params.set('cancel_url', input.cancelUrl)
+  params.set('client_reference_id', input.orderId)
+  params.set('line_items[0][quantity]', '1')
+  params.set('line_items[0][price_data][currency]', input.currency.toLowerCase())
+  params.set('line_items[0][price_data][unit_amount]', String(input.amountCents))
+  params.set('line_items[0][price_data][product_data][name]', stripeProductName(input))
+  params.set('line_items[0][price_data][recurring][interval]', input.cadence === 'annual' ? 'year' : 'month')
+  params.set('metadata[order_id]', input.orderId)
+  params.set('metadata[account_id]', input.accountId)
+  params.set('metadata[plan_id]', input.planId)
+  params.set('metadata[cadence]', input.cadence)
+  params.set('subscription_data[metadata][order_id]', input.orderId)
+  params.set('subscription_data[metadata][account_id]', input.accountId)
+  params.set('subscription_data[metadata][plan_id]', input.planId)
+  params.set('subscription_data[metadata][cadence]', input.cadence)
+  return params
+}
+
+function safeApiBaseUrl(value: string | undefined): string {
+  if (!value) return STRIPE_API_BASE_URL
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.pathname !== '/v1' || url.search) return STRIPE_API_BASE_URL
+    return url.origin + url.pathname
+  } catch {
+    return STRIPE_API_BASE_URL
+  }
+}
+
+export class StripePaymentProvider implements PaymentProviderAdapter {
+  readonly name = 'stripe' as const
+  private readonly secretKey: string
+  private readonly fetchImpl: FetchLike
+  private readonly apiBaseUrl: string
+  private readonly timeoutMs: number
+
+  constructor(secretKey: string, options: StripePaymentProviderOptions = {}) {
+    this.secretKey = secretKey
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.apiBaseUrl = safeApiBaseUrl(options.apiBaseUrl)
+    this.timeoutMs = Number.isFinite(options.timeoutMs) && Number(options.timeoutMs) > 0 ? Math.min(Number(options.timeoutMs), 30_000) : DEFAULT_STRIPE_TIMEOUT_MS
+  }
+
+  async createCheckoutSession(input: ProviderCheckoutInput): Promise<ProviderCheckoutSession> {
+    if (!this.secretKey || !validCheckoutInput(input)) return unavailableStripeSession('provider_request_invalid')
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+    try {
+      const response = await this.fetchImpl(`${this.apiBaseUrl}/checkout/sessions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.secretKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Idempotency-Key': `tugele-${input.orderId}`,
+        },
+        body: buildStripeCheckoutBody(input),
+        signal: controller.signal,
+      })
+      if (!response.ok) return unavailableStripeSession('provider_request_failed')
+      const text = await response.text()
+      if (text.length > MAX_STRIPE_RESPONSE_BYTES) return unavailableStripeSession('provider_response_invalid')
+      let payload: StripeCheckoutResponse
+      try {
+        payload = JSON.parse(text) as StripeCheckoutResponse
+      } catch {
+        return unavailableStripeSession('provider_response_invalid')
+      }
+      if (typeof payload.id !== 'string' || !STRIPE_SESSION_ID_RE.test(payload.id) || !isSafeCheckoutUrl(payload.url)) {
+        return unavailableStripeSession('provider_response_invalid')
+      }
+      const expiresAt = typeof payload.expires_at === 'number' && Number.isFinite(payload.expires_at) ? Math.round(payload.expires_at * 1000) : null
+      return { provider: 'stripe', providerSessionId: payload.id, checkoutUrl: payload.url, state: 'created', expiresAt }
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : ''
+      return unavailableStripeSession(errorName === 'AbortError' ? 'provider_timeout' : 'provider_request_failed')
+    } finally {
+      clearTimeout(timeout)
     }
   }
 }
@@ -97,8 +235,11 @@ export function selectConfiguredProvider(env: PaymentProviderEnvironment): Payme
   return 'pending'
 }
 
-export function resolvePaymentProvider(name: string | undefined): PaymentProviderAdapter {
+export function resolvePaymentProvider(name: string | undefined, env: PaymentProviderEnvironment = {}): PaymentProviderAdapter {
   if (!name || name === 'pending') return new PendingPaymentProvider()
+  if (name === 'stripe' && providerConfigurationReady(env, 'stripe')) {
+    return new StripePaymentProvider(String(env.STRIPE_SECRET_KEY), { apiBaseUrl: typeof env.STRIPE_API_BASE_URL === 'string' ? env.STRIPE_API_BASE_URL : undefined })
+  }
   if (isPaymentProviderName(name)) return new UnavailablePaymentProvider(name)
   return new PendingPaymentProvider()
 }
@@ -130,3 +271,4 @@ export function normalizeProviderCheckoutSession(session: ProviderCheckoutSessio
 export async function createNormalizedCheckoutSession(adapter: PaymentProviderAdapter, input: ProviderCheckoutInput): Promise<ProviderCheckoutSession> {
   return normalizeProviderCheckoutSession(await adapter.createCheckoutSession(input))
 }
+

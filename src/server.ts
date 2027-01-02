@@ -397,7 +397,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       let sessionState: 'created' | 'pending' | 'unavailable' = hasReusableSession ? 'created' : 'unavailable'
       let providerErrorCode = order.providerErrorCode
       if (!hasReusableSession && ['created', 'failed', 'canceled'].includes(order.state)) {
-        const adapter = resolvePaymentProvider(selectedProvider)
+        const adapter = resolvePaymentProvider(selectedProvider, env as unknown as Record<string, unknown>)
         const origin = new URL(request.url).origin
         const sessionInput: ProviderCheckoutInput = {
           orderId: order.id,
@@ -1137,4 +1137,3 @@ export default {
     ? { scheduled: (controller: unknown, env: Env, ctx?: unknown) => pipeline.scheduled!(controller, env, ctx) }
     : {}),
 }
-

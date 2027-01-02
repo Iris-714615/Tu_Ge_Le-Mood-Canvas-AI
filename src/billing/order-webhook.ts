@@ -2,8 +2,11 @@ import type { CheckoutOrderIntent } from './order-intent'
 import type { PaymentEventKind } from './payment-state'
 import { parseWebhookEnvelope, type WebhookEnvelope } from './webhook'
 
+export type BillingWebhookEventKind = PaymentEventKind | 'subscription_invoice_paid' | 'subscription_invoice_failed' | 'subscription_updated' | 'subscription_deleted'
+
 export type CheckoutWebhookEvent = WebhookEnvelope & {
-  eventType: PaymentEventKind
+  eventType: BillingWebhookEventKind
+  provider: string
   orderId: string
   providerRef: string | null
   accountId: string | null
@@ -11,9 +14,18 @@ export type CheckoutWebhookEvent = WebhookEnvelope & {
   currency: string | null
   planId: string | null
   cadence: 'monthly' | 'annual' | null
+  subscriptionId: string | null
+  invoiceId: string | null
+  providerCustomerId: string | null
+  periodStart: number | null
+  periodEnd: number | null
+  cancelAtPeriodEnd: boolean | null
+  canceledAt: number | null
+  subscriptionStatus: string | null
+  defaultPaymentMethodStatus: string | null
 }
 
-const eventKinds: Record<string, PaymentEventKind> = {
+const eventKinds: Record<string, BillingWebhookEventKind> = {
   checkout_created: 'checkout_created',
   'checkout.created': 'checkout_created',
   payment_pending: 'payment_pending',
@@ -26,6 +38,16 @@ const eventKinds: Record<string, PaymentEventKind> = {
   'payment.refunded': 'payment_refunded',
   checkout_canceled: 'checkout_canceled',
   'checkout.canceled': 'checkout_canceled',
+  subscription_invoice_paid: 'subscription_invoice_paid',
+  'subscription.invoice_paid': 'subscription_invoice_paid',
+  invoice_paid: 'subscription_invoice_paid',
+  subscription_invoice_failed: 'subscription_invoice_failed',
+  'subscription.invoice_failed': 'subscription_invoice_failed',
+  invoice_payment_failed: 'subscription_invoice_failed',
+  subscription_updated: 'subscription_updated',
+  'subscription.updated': 'subscription_updated',
+  subscription_deleted: 'subscription_deleted',
+  'subscription.deleted': 'subscription_deleted',
 }
 
 function optionalString(payload: Record<string, unknown>, keys: string[], maxLength: number): string | null {
@@ -43,9 +65,23 @@ function optionalAmount(payload: Record<string, unknown>): number | null {
   if (value === undefined || value === null || value === '') return null
   const amount = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(amount) || amount <= 0) return null
-  // Generic provider payloads often send major currency units as `amount`.
   const cents = Math.round(amount * 100)
   return Math.abs(amount * 100 - cents) < 0.001 && Number.isSafeInteger(cents) ? cents : null
+}
+
+function optionalEpoch(payload: Record<string, unknown>, keys: string[]): number | null {
+  const value = keys.map(key => payload[key]).find(item => item !== undefined && item !== null)
+  const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
+  if (!Number.isSafeInteger(number) || number <= 0) return null
+  return number < 10_000_000_000 ? number * 1000 : number
+}
+
+function optionalBoolean(payload: Record<string, unknown>, keys: string[]): boolean | null {
+  const value = keys.map(key => payload[key]).find(item => item !== undefined && item !== null)
+  if (value === true || value === false) return value
+  if (value === 1 || value === '1' || value === 'true') return true
+  if (value === 0 || value === '0' || value === 'false') return false
+  return null
 }
 
 export function parseCheckoutWebhook(value: unknown): CheckoutWebhookEvent | null {
@@ -54,6 +90,7 @@ export function parseCheckoutWebhook(value: unknown): CheckoutWebhookEvent | nul
   const eventType = eventKinds[envelope.eventType]
   if (!eventType) return null
   const orderId = optionalString(envelope.payload, ['orderId', 'order_id', 'paymentId', 'payment_id'], 200)
+    ?? optionalString(envelope.payload, ['subscriptionId', 'subscription_id', 'invoiceId', 'invoice_id'], 240)
   if (!orderId) return null
   const providerRef = optionalString(envelope.payload, ['providerRef', 'provider_ref', 'transactionId', 'transaction_id'], 240)
   const accountId = optionalString(envelope.payload, ['accountId', 'account_id', 'userId', 'user_id'], 200)
@@ -64,7 +101,27 @@ export function parseCheckoutWebhook(value: unknown): CheckoutWebhookEvent | nul
   const amountCents = optionalAmount(envelope.payload)
   if ((envelope.payload.amountCents !== undefined || envelope.payload.amount_cents !== undefined || envelope.payload.amount !== undefined) && amountCents === null) return null
   if (cadenceValue && cadence === null) return null
-  return { ...envelope, eventType, orderId, providerRef, accountId, amountCents, currency, planId, cadence }
+  return {
+    ...envelope,
+    eventType,
+    provider: typeof (envelope as unknown as { provider?: unknown }).provider === 'string' ? String((envelope as unknown as { provider?: unknown }).provider) : 'commerce',
+    orderId,
+    providerRef,
+    accountId,
+    amountCents,
+    currency,
+    planId,
+    cadence,
+    subscriptionId: optionalString(envelope.payload, ['subscriptionId', 'subscription_id'], 240),
+    invoiceId: optionalString(envelope.payload, ['invoiceId', 'invoice_id'], 240),
+    providerCustomerId: optionalString(envelope.payload, ['providerCustomerId', 'provider_customer_id', 'customerId', 'customer_id'], 240),
+    periodStart: optionalEpoch(envelope.payload, ['periodStart', 'period_start', 'currentPeriodStart', 'current_period_start']),
+    periodEnd: optionalEpoch(envelope.payload, ['periodEnd', 'period_end', 'currentPeriodEnd', 'current_period_end']),
+    cancelAtPeriodEnd: optionalBoolean(envelope.payload, ['cancelAtPeriodEnd', 'cancel_at_period_end']),
+    canceledAt: optionalEpoch(envelope.payload, ['canceledAt', 'canceled_at']),
+    subscriptionStatus: optionalString(envelope.payload, ['subscriptionStatus', 'subscription_status', 'status'], 40),
+    defaultPaymentMethodStatus: optionalString(envelope.payload, ['defaultPaymentMethodStatus', 'default_payment_method_status'], 80),
+  }
 }
 
 export type WebhookOrderValidation = { ok: true } | { ok: false; reason: string }

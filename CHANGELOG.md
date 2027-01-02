@@ -1,3 +1,12 @@
+## V507 / v2.409.0
+
+- 新增订阅生命周期账本，分别记录 Stripe Subscription 状态与每个 Invoice 账期，使用供应商订阅 ID 和 Invoice ID 唯一约束防止重复入账。
+- 接入 `invoice.paid` 与 `invoice.payment_failed`，首次 Checkout 只发放首期额度，后续成功账期按独立幂等键发放，扣款失败只进入 `past_due` 状态，不提前增加额度。
+- 接入 `customer.subscription.updated` 与 `customer.subscription.deleted`，保存当前周期、取消到期策略、取消时间、支付方式摘要和最后 Invoice。
+- `cancel_at_period_end` 会把会员标记为“周期结束后停止”，权益保留到当前周期结束。订阅删除时只撤销仍在余额中的可用额度，不修改已消费额度。
+- 会员概览和会员弹窗会显示当前订阅状态与当前周期结束日期，中英文文案保持一致。
+- 增加 V507 专项测试，覆盖账期字段归一化、订阅取消状态、删除事件身份和迁移唯一约束。
+
 ## V506 / v2.408.0
 
 - 接入 Stripe `Stripe-Signature` 回调验证，支持时间戳容差、多个 `v1` 签名、HMAC-SHA256 和常量时间比较。

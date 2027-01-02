@@ -93,6 +93,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready' | 'restored'>('idle')
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null)
   const [latestOrder, setLatestOrder] = useState<{ id: string; planId: string; cadence: BillingCadence; amountCents: number; state: CheckoutOrderState; providerReady: boolean; checkoutUrl?: string | null; checkoutSessionState?: 'created' | 'pending' | 'unavailable'; nextAction: string } | null>(null)
+  const [billingSubscription, setBillingSubscription] = useState<{ status: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean } | null>(null)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
@@ -118,6 +119,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       setBillingConfigured(Boolean(entitlementBody?.billingConfigured))
       setBillingReadiness(overviewBody?.billingReadiness ?? entitlementBody?.billingReadiness ?? null)
       setLatestOrder(overviewBody?.latestOrder ?? null)
+      setBillingSubscription(overviewBody?.billingSubscription ?? null)
       if (entitlementBody?.entitlement) {
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
         setEntitlement(entitlementBody.entitlement as ProductEntitlement)
@@ -297,6 +299,11 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
             <small>{accountUser ? accountUser.email : copy.guestMode}</small>
           </div>
         </div>
+
+        {billingSubscription && <aside className={`subscription-cycle-card subscription-cycle-${billingSubscription.status}`} role="status">
+          <div><span>{locale === 'en' ? 'Subscription status' : '订阅状态'}</span><strong>{locale === 'en' ? ({ active: 'Active', canceling: 'Ends at period end', past_due: 'Payment needs attention', canceled: 'Canceled', expired: 'Expired', trialing: 'Trial' } as Record<string, string>)[billingSubscription.status] ?? billingSubscription.status : ({ active: '生效中', canceling: '周期结束后停止', past_due: '扣款需要处理', canceled: '已取消', expired: '已到期', trialing: '试用中' } as Record<string, string>)[billingSubscription.status] ?? billingSubscription.status}</strong></div>
+          <small>{billingSubscription.currentPeriodEnd ? (locale === 'en' ? `Current period ends ${new Date(billingSubscription.currentPeriodEnd).toLocaleDateString('en-US')}` : `当前周期至 ${new Date(billingSubscription.currentPeriodEnd).toLocaleDateString('zh-CN')}`) : (locale === 'en' ? 'Cycle information will appear after payment confirmation.' : '支付确认后会显示账期信息。')}</small>
+        </aside>}
 
         {!entitlement && (
           <div className="subscription-trial-banner">

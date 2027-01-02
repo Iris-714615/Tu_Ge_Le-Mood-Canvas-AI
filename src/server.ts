@@ -68,6 +68,7 @@ import { buildCheckoutRequest } from './billing/checkout'
 import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
 import { applyPaymentEvent } from './billing/payment-state'
 import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
+import { applySubscriptionWebhook, isSubscriptionEvent, normalizeSubscriptionStatus, readBillingSubscription, upsertBillingSubscription } from './billing/subscription-lifecycle'
 import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
 import { normalizeStripeCheckoutWebhook, verifyStripeWebhookSignature } from './billing/stripe-webhook'
 import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
@@ -456,6 +457,24 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (!validateWebhookTiming(event.occurredAt)) return json({ error: 'webhook_timestamp_in_future' }, 400)
     const seen = await env.COMMERCE_DB.prepare('SELECT event_id FROM app_billing_events WHERE event_id = ? LIMIT 1').bind(event.eventId).first<{ event_id?: string }>()
     if (seen) return json({ accepted: true, replayed: true, eventId: event.eventId })
+    if (isSubscriptionEvent(event.eventType)) {
+      if (!event.subscriptionId) return json({ error: 'subscription_id_required' }, 400)
+      try {
+        const result = await applySubscriptionWebhook({ commerceDb: env.COMMERCE_DB, accountDb: env.ACCOUNT_DB, event })
+        const receivedAt = Date.now()
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
+        let payloadHash = ''
+        for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
+        await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
+          VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, result.subscription?.id ?? event.subscriptionId, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
+        return json({ accepted: true, replayed: result.replayed, eventId: event.eventId, subscriptionId: event.subscriptionId, state: result.subscription?.status ?? null, cycleGranted: result.cycleGranted, revoked: result.revoked, reason: result.reason ?? null })
+      } catch (error) {
+        const code = error instanceof Error ? error.message : ''
+        if (code === 'account_unavailable_for_cycle_grant' || code === 'account_unavailable_for_subscription_revoke') return json({ error: code }, 503)
+        if (code === 'subscription_identity_missing' || code === 'subscription_id_required' || code === 'invoice_id_required') return json({ error: code }, 400)
+        return json({ error: 'subscription_webhook_pending' }, 503)
+      }
+    }
     const row = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at
       FROM app_checkout_orders WHERE id = ? OR (? IS NOT NULL AND provider_ref = ?) LIMIT 1`).bind(event.orderId, event.providerRef, event.providerRef).first<CheckoutOrderRow>()
     const order = mapCheckoutOrderRow(row)
@@ -497,6 +516,24 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_grant' }, 503)
       try {
         await grantAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, planId: order.planId, cadence: order.cadence, now: event.occurredAt })
+        if (event.subscriptionId) {
+          await upsertBillingSubscription(env.COMMERCE_DB, {
+            provider: event.provider,
+            providerSubscriptionId: event.subscriptionId,
+            providerCustomerId: event.providerCustomerId,
+            accountId: order.accountId,
+            orderId: order.id,
+            planId: order.planId,
+            cadence: order.cadence,
+            status: normalizeSubscriptionStatus(event.subscriptionStatus ?? 'active', event.cancelAtPeriodEnd ?? false, event.periodEnd, event.occurredAt),
+            currentPeriodStart: event.periodStart,
+            currentPeriodEnd: event.periodEnd,
+            cancelAtPeriodEnd: event.cancelAtPeriodEnd ?? false,
+            canceledAt: event.canceledAt,
+            defaultPaymentMethodStatus: event.defaultPaymentMethodStatus,
+            now: event.occurredAt,
+          })
+        }
       } catch {
         return json({ error: 'entitlement_grant_pending', orderId: order.id }, 503)
       }
@@ -532,6 +569,10 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       }
     }
     const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
+    let billingSubscription = null
+    if (user && env.COMMERCE_DB) {
+      try { billingSubscription = await readBillingSubscription(env.COMMERCE_DB, user.id) } catch { billingSubscription = null }
+    }
     return json({
       configured: Boolean(env.ACCOUNT_DB),
       billingConfigured: Boolean(env.COMMERCE_DB),
@@ -539,6 +580,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       user,
       entitlement,
       latestOrder,
+      billingSubscription,
       snapshot: createAccountSnapshot({
         signedIn: Boolean(user),
         planId: entitlement?.planId,

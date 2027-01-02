@@ -1,7 +1,7 @@
 {
   "name": "tugele-2cb588255c0f",
   "private": true,
-  "version": "2.408.0",
+  "version": "2.409.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -48,7 +48,7 @@
     "quality:major-iterations": "node --test tests/major-iteration-ledger.mjs",
     "quality:replay": "python companion/replay_benchmark.py --mode offline --strict",
     "quality:replay:live": "python companion/replay_benchmark.py --mode live --strict --include-text",
-    "test:billing": "node tests/billing-v502.mjs && node tests/payment-state.mjs && node tests/billing-v503.mjs && node tests/billing-v504.mjs && node tests/billing-v505.mjs && node tests/billing-v506.mjs"
+    "test:billing": "node tests/billing-v502.mjs && node tests/payment-state.mjs && node tests/billing-v503.mjs && node tests/billing-v504.mjs && node tests/billing-v505.mjs && node tests/billing-v506.mjs && node tests/billing-v507.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

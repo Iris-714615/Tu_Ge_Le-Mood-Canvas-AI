@@ -14,9 +14,7 @@ export type StripeCheckoutWebhookEnvelope = WebhookEnvelope & { provider: 'strip
 function constantTimeEqual(left: string, right: string): boolean {
   const max = Math.max(left.length, right.length)
   let difference = left.length ^ right.length
-  for (let index = 0; index < max; index++) {
-    difference |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0)
-  }
+  for (let index = 0; index < max; index++) difference |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0)
   return difference === 0
 }
 
@@ -41,13 +39,7 @@ function parseSignatureHeader(header: string | null): { timestamp: number | null
   return { timestamp, signatures }
 }
 
-export async function verifyStripeWebhookSignature(
-  body: string,
-  header: string | null,
-  secret: string | undefined,
-  now = Date.now(),
-  toleranceMs = DEFAULT_TOLERANCE_MS,
-): Promise<StripeSignatureVerification> {
+export async function verifyStripeWebhookSignature(body: string, header: string | null, secret: string | undefined, now = Date.now(), toleranceMs = DEFAULT_TOLERANCE_MS): Promise<StripeSignatureVerification> {
   if (!secret || !header) return { ok: false, reason: 'missing_header' }
   const parsed = parseSignatureHeader(header)
   if (parsed.timestamp === null) return { ok: false, reason: 'missing_timestamp' }
@@ -83,12 +75,42 @@ function integerValue(value: unknown): number | null {
   return Number.isSafeInteger(number) && number > 0 ? number : null
 }
 
+function epochMs(value: unknown): number | null {
+  const number = integerValue(value)
+  return number === null ? null : number < 10_000_000_000 ? number * 1000 : number
+}
+
 const stripeEventKinds: Record<string, string> = {
   'checkout.session.completed': 'payment_succeeded',
   'checkout.session.async_payment_succeeded': 'payment_succeeded',
   'checkout.session.async_payment_failed': 'payment_failed',
   'checkout.session.expired': 'checkout_canceled',
   'charge.refunded': 'payment_refunded',
+  'invoice.paid': 'subscription_invoice_paid',
+  'invoice.payment_failed': 'subscription_invoice_failed',
+  'customer.subscription.updated': 'subscription_updated',
+  'customer.subscription.deleted': 'subscription_deleted',
+}
+
+function mergedMetadata(object: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const candidate of [record(object.metadata), record(record(object.subscription_details)?.metadata), record(record(record(object.parent)?.subscription_details)?.metadata)]) {
+    if (candidate) Object.assign(result, candidate)
+  }
+  const lines = record(object.lines)
+  const data = Array.isArray(lines?.data) ? lines.data : []
+  const firstLine = record(data[0])
+  const lineMetadata = record(firstLine?.metadata)
+  if (lineMetadata) Object.assign(result, lineMetadata)
+  return result
+}
+
+function firstLinePeriod(object: Record<string, unknown>, key: 'start' | 'end'): number | null {
+  const lines = record(object.lines)
+  const data = Array.isArray(lines?.data) ? lines.data : []
+  const firstLine = record(data[0])
+  const period = record(firstLine?.period)
+  return epochMs(period?.[key])
 }
 
 export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWebhookEnvelope | null {
@@ -102,11 +124,16 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
   if (!eventId || !eventType || !created || !object) return null
   const mappedType = stripeEventKinds[eventType]
   if (!mappedType) return null
-  const metadata = record(object.metadata) ?? {}
+  const metadata = mergedMetadata(object)
   const isCheckoutSession = object.object === 'checkout.session'
   const isRefundedCharge = object.object === 'charge' && eventType === 'charge.refunded'
-  if (!isCheckoutSession && !isRefundedCharge) return null
-  const orderId = stringValue(object.client_reference_id, 200) ?? metadataValue(metadata, ['order_id', 'orderId'], 200)
+  const isInvoice = object.object === 'invoice' && (eventType === 'invoice.paid' || eventType === 'invoice.payment_failed')
+  const isSubscription = object.object === 'subscription' && (eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted')
+  if (!isCheckoutSession && !isRefundedCharge && !isInvoice && !isSubscription) return null
+  const subscriptionRef = record(object.subscription)
+  const subscriptionId = stringValue(object.subscription, 240) ?? stringValue(subscriptionRef?.id, 240) ?? (isSubscription ? stringValue(object.id, 240) : null)
+  const invoiceId = isInvoice ? stringValue(object.id, 240) : null
+  const orderId = stringValue(object.client_reference_id, 200) ?? metadataValue(metadata, ['order_id', 'orderId'], 200) ?? subscriptionId ?? invoiceId ?? stringValue(object.id, 240)
   if (!orderId) return null
   const providerRef = stringValue(object.payment_intent, 240) ?? stringValue(object.id, 240)
   const accountId = metadataValue(metadata, ['account_id', 'accountId', 'user_id', 'userId'], 200)
@@ -115,24 +142,37 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
   const originalChargeAmount = isRefundedCharge ? integerValue(object.amount) : null
   const refundedChargeAmount = isRefundedCharge ? integerValue(object.amount_refunded) : null
   const isPartialRefund = Boolean(isRefundedCharge && object.refunded !== true && originalChargeAmount !== null && refundedChargeAmount !== null && refundedChargeAmount < originalChargeAmount)
-  const amountTotal = integerValue(object.amount_total) ?? originalChargeAmount
+  const amountTotal = integerValue(object.amount_total) ?? integerValue(object.amount_paid) ?? integerValue(object.amount_due) ?? originalChargeAmount
   const currency = stringValue(object.currency, 12)?.toUpperCase() ?? null
+  const periodStart = epochMs(object.period_start) ?? epochMs(object.current_period_start) ?? firstLinePeriod(object, 'start')
+  const periodEnd = epochMs(object.period_end) ?? epochMs(object.current_period_end) ?? firstLinePeriod(object, 'end')
   const payload: Record<string, unknown> = { orderId, providerRef }
   if (accountId) payload.accountId = accountId
   if (planId) payload.planId = planId
   if (cadence) payload.cadence = cadence
   if (amountTotal !== null) payload.amountCents = amountTotal
   if (currency) payload.currency = currency
+  if (subscriptionId) payload.subscriptionId = subscriptionId
+  if (invoiceId) payload.invoiceId = invoiceId
+  const customerRef = record(object.customer)
+  const customerId = stringValue(object.customer, 240) ?? stringValue(customerRef?.id, 240)
+  if (customerId) payload.providerCustomerId = customerId
+  if (periodStart !== null) payload.periodStart = periodStart
+  if (periodEnd !== null) payload.periodEnd = periodEnd
+  if (typeof object.cancel_at_period_end === 'boolean') payload.cancelAtPeriodEnd = object.cancel_at_period_end
+  if (object.canceled_at !== undefined && epochMs(object.canceled_at) !== null) payload.canceledAt = epochMs(object.canceled_at)
+  const status = stringValue(object.status, 40)
+  if (status) payload.subscriptionStatus = status
+  const paymentMethod = record(object.default_payment_method)
+  if (paymentMethod) payload.defaultPaymentMethodStatus = stringValue(paymentMethod.type, 80) ?? 'attached'
   if (isPartialRefund) {
     payload.partialRefund = true
     payload.refundAmountCents = refundedChargeAmount
   }
-  const normalizedEventType = isCheckoutSession && eventType === 'checkout.session.completed' && object.payment_status === 'unpaid' ? 'payment_pending' : mappedType
-  return {
-    eventId,
-    eventType: normalizedEventType,
-    occurredAt: created * 1000,
-    payload,
-    provider: 'stripe',
+  if (mappedType.startsWith('subscription_')) {
+    const credits = planId ? (planId === 'gentle' ? 30 : planId === 'deep' ? 80 : planId === 'creator' ? 240 : 0) : 0
+    if (credits > 0) payload.credits = credits
   }
+  const normalizedEventType = isCheckoutSession && eventType === 'checkout.session.completed' && object.payment_status === 'unpaid' ? 'payment_pending' : mappedType
+  return { eventId, eventType: normalizedEventType, occurredAt: created * 1000, payload, provider: 'stripe' }
 }

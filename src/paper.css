@@ -1865,6 +1865,13 @@ header {
 .subscription-balance-card strong { font-size: 36px; line-height: 1; color: var(--tugele-forest); }
 .subscription-current-card strong { font-size: 21px; letter-spacing: -.03em; }
 .subscription-balance-card small, .subscription-current-card small { color: var(--tugele-muted); font-size: 11px; letter-spacing: 0; }
+.subscription-cycle-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 16px; padding: 13px 16px; border: 1px solid #d6e1d4; border-radius: 16px; background: linear-gradient(135deg, #f4f8f1, #fffdf8); }
+.subscription-cycle-card div { display: grid; gap: 4px; }
+.subscription-cycle-card span { color: var(--tugele-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.subscription-cycle-card strong { color: var(--tugele-forest); font-size: 14px; }
+.subscription-cycle-card small { color: var(--tugele-muted); font-size: 11px; line-height: 1.45; }
+.subscription-cycle-canceling { border-color: #e6c988; background: linear-gradient(135deg, #fff7df, #fffdf7); }
+.subscription-cycle-past_due { border-color: #e7b5a5; background: linear-gradient(135deg, #fff1eb, #fffdf8); }
 .subscription-trial-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 17px; border: 1px solid #e6c988; border-radius: 17px; background: linear-gradient(90deg, #fff7df, #fffdf7); }
 .subscription-trial-banner div { display: grid; gap: 4px; }
 .subscription-trial-banner strong { color: #6f5128; font-size: 13px; }

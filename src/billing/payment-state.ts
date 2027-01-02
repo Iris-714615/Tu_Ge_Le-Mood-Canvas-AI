@@ -31,7 +31,7 @@ const targetByEvent: Record<PaymentEventKind, PaymentState> = {
 }
 
 const transitions: Record<PaymentState, ReadonlySet<PaymentState>> = {
-  created: new Set(['created', 'pending', 'failed', 'canceled']),
+  created: new Set(['created', 'pending', 'paid', 'failed', 'canceled']),
   pending: new Set(['pending', 'paid', 'failed', 'canceled']),
   paid: new Set(['paid', 'refunded']),
   failed: new Set(['failed']),

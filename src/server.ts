@@ -66,6 +66,10 @@ import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempo
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
 import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
+import { applyPaymentEvent } from './billing/payment-state'
+import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
+import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
+import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
@@ -391,6 +395,65 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     } catch {
       return json({ error: 'checkout_storage_unavailable' }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
     }
+  }
+  if (path === '/api/billing/webhook' && request.method === 'POST') {
+    if (!env.COMMERCE_DB || !env.COMMERCE_WEBHOOK_SECRET) return json({ error: 'billing_webhook_not_configured' }, 503)
+    const rawBody = await request.text()
+    const signature = request.headers.get('X-Commerce-Signature') ?? request.headers.get('X-Webhook-Signature')
+    if (!await verifyWebhookSignature(rawBody, signature, env.COMMERCE_WEBHOOK_SECRET)) return json({ error: 'invalid_webhook_signature' }, 401)
+    let parsedBody: unknown
+    try { parsedBody = JSON.parse(rawBody) } catch { return json({ error: 'invalid_webhook_json' }, 400) }
+    const event = parseCheckoutWebhook(parsedBody)
+    if (!event) return json({ error: 'invalid_webhook_event' }, 400)
+    if (!validateWebhookTiming(event.occurredAt)) return json({ error: 'webhook_timestamp_in_future' }, 400)
+    const seen = await env.COMMERCE_DB.prepare('SELECT event_id FROM app_billing_events WHERE event_id = ? LIMIT 1').bind(event.eventId).first<{ event_id?: string }>()
+    if (seen) return json({ accepted: true, replayed: true, eventId: event.eventId })
+    const row = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, idempotency_key, created_at, updated_at
+      FROM app_checkout_orders WHERE id = ? OR (? IS NOT NULL AND provider_ref = ?) LIMIT 1`).bind(event.orderId, event.providerRef, event.providerRef).first<CheckoutOrderRow>()
+    const order = mapCheckoutOrderRow(row)
+    if (!order) return json({ error: 'order_not_found' }, 404)
+    const validation = validateCheckoutWebhookOrder(event, order)
+    if (!validation.ok) return json({ error: 'webhook_order_mismatch', reason: validation.reason }, 409)
+    const payment = {
+      id: order.id,
+      accountId: order.accountId,
+      state: order.state,
+      amountCents: order.amountCents,
+      currency: order.currency,
+      provider: order.provider,
+      providerRef: order.providerRef,
+      occurredAt: order.updatedAt,
+      updatedAt: order.updatedAt,
+    }
+    const transition = applyPaymentEvent(payment, { id: event.eventId, paymentId: order.id, kind: event.eventType, occurredAt: event.occurredAt, providerRef: event.providerRef }, Date.now())
+    const receivedAt = Date.now()
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
+    let payloadHash = ''
+    for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
+    if (transition.applied) {
+      await env.COMMERCE_DB.prepare(`UPDATE app_checkout_orders SET state = ?, provider_ref = ?, updated_at = ? WHERE id = ?`)
+        .bind(transition.record.state, transition.record.providerRef, transition.record.updatedAt, order.id).run()
+    }
+    const shouldGrant = event.eventType === 'payment_succeeded' && (transition.applied ? transition.record.state === 'paid' : order.state === 'paid' && transition.reason === 'invalid_transition')
+    if (shouldGrant) {
+      if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_grant' }, 503)
+      try {
+        await grantAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, planId: order.planId, cadence: order.cadence, now: event.occurredAt })
+      } catch {
+        return json({ error: 'entitlement_grant_pending', orderId: order.id }, 503)
+      }
+    }
+    if (event.eventType === 'payment_refunded' && transition.applied) {
+      if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_refund' }, 503)
+      try {
+        await revokeAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, now: event.occurredAt })
+      } catch {
+        return json({ error: 'entitlement_revoke_pending', orderId: order.id }, 503)
+      }
+    }
+    await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
+      VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, order.id, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
+    return json({ accepted: true, replayed: false, eventId: event.eventId, orderId: order.id, state: transition.record.state, applied: transition.applied, reason: transition.reason ?? null })
   }
   if (path === '/api/account/overview' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

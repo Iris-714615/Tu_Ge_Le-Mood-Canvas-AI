@@ -54,7 +54,8 @@ export function evaluatePaymentReadiness(input: PaymentReadinessInput): PaymentR
   const demoLocked = isDemoLocked(input)
   const providerConfigured = provider !== 'pending' && providerConfigurationReady(input, provider)
   const adapterAvailable = input.adapterAvailable ?? false
-  const webhookConfigured = commerceConfigured && Boolean(input.COMMERCE_WEBHOOK_SECRET)
+  const webhookSecret = input.COMMERCE_WEBHOOK_SECRET ?? (provider === 'stripe' ? input.STRIPE_WEBHOOK_SECRET : undefined)
+  const webhookConfigured = commerceConfigured && Boolean(webhookSecret)
   const checkoutCapable = !demoLocked && commerceConfigured && providerConfigured && adapterAvailable
   const webhookCapable = !demoLocked && commerceConfigured && providerConfigured && webhookConfigured
 
@@ -92,7 +93,7 @@ export function evaluatePaymentReadiness(input: PaymentReadinessInput): PaymentR
     status = 'setup_required'
     blocker = 'webhook_not_configured'
     publicMessageCode = 'payment_setup_required'
-    adminDiagnosticCode = 'commerce_webhook_secret_missing'
+    adminDiagnosticCode = provider === 'stripe' ? 'stripe_webhook_secret_missing' : 'commerce_webhook_secret_missing'
   }
 
   const ready = checkoutCapable && webhookCapable && status === 'ready'

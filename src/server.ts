@@ -69,6 +69,7 @@ import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow
 import { applyPaymentEvent } from './billing/payment-state'
 import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
 import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
+import { normalizeStripeCheckoutWebhook, verifyStripeWebhookSignature } from './billing/stripe-webhook'
 import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
 import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type PaymentProviderName, type ProviderCheckoutInput } from './billing/payment-provider'
 import { evaluatePaymentReadiness, publicPaymentReadiness } from './billing/payment-readiness'
@@ -110,6 +111,7 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
   COMMERCE_DB?: D1DatabaseLike
   ARTWORK_BUCKET?: Bucket
   COMMERCE_WEBHOOK_SECRET?: string
+  STRIPE_WEBHOOK_SECRET?: string
   LAUNCH_MIGRATIONS_READY?: string
   PAYMENT_PROVIDER?: string
 }
@@ -353,7 +355,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const readiness = evaluateLaunchReadiness({
       accountDb: Boolean(env.ACCOUNT_DB),
       commerceDb: Boolean(env.COMMERCE_DB),
-      webhookSecret: Boolean(env.COMMERCE_WEBHOOK_SECRET),
+      webhookSecret: Boolean(env.COMMERCE_WEBHOOK_SECRET || env.STRIPE_WEBHOOK_SECRET),
       siteUrl: Boolean(env.SITE_URL),
       sessionSecret: Boolean(env.SESSION_SECRET),
       artworkBucket: Boolean(env.ARTWORK_BUCKET),
@@ -433,14 +435,23 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     }
   }
   if (path === '/api/billing/webhook' && request.method === 'POST') {
-    if (!env.COMMERCE_DB || !env.COMMERCE_WEBHOOK_SECRET) return json({ error: 'billing_webhook_not_configured' }, 503)
+    const stripeSignature = request.headers.get('Stripe-Signature')
+    const commerceSignature = request.headers.get('X-Commerce-Signature') ?? request.headers.get('X-Webhook-Signature')
+    const webhookSecret = stripeSignature ? env.STRIPE_WEBHOOK_SECRET : env.COMMERCE_WEBHOOK_SECRET
+    if (!env.COMMERCE_DB || !webhookSecret) return json({ error: 'billing_webhook_not_configured' }, 503)
     const rawBody = await request.text()
     if (rawBody.length > 256_000) return json({ error: 'webhook_payload_too_large' }, 413)
-    const signature = request.headers.get('X-Commerce-Signature') ?? request.headers.get('X-Webhook-Signature')
-    if (!await verifyWebhookSignature(rawBody, signature, env.COMMERCE_WEBHOOK_SECRET)) return json({ error: 'invalid_webhook_signature' }, 401)
+    if (stripeSignature) {
+      const verification = await verifyStripeWebhookSignature(rawBody, stripeSignature, env.STRIPE_WEBHOOK_SECRET)
+      if (!verification.ok) return json({ error: 'invalid_stripe_webhook_signature' }, 401)
+    } else if (!await verifyWebhookSignature(rawBody, commerceSignature, env.COMMERCE_WEBHOOK_SECRET)) {
+      return json({ error: 'invalid_webhook_signature' }, 401)
+    }
     let parsedBody: unknown
     try { parsedBody = JSON.parse(rawBody) } catch { return json({ error: 'invalid_webhook_json' }, 400) }
-    const event = parseCheckoutWebhook(parsedBody)
+    const stripeEnvelope = stripeSignature ? normalizeStripeCheckoutWebhook(parsedBody) : null
+    if (stripeSignature && !stripeEnvelope) return json({ error: 'invalid_stripe_webhook_event' }, 400)
+    const event = parseCheckoutWebhook(stripeEnvelope ?? parsedBody)
     if (!event) return json({ error: 'invalid_webhook_event' }, 400)
     if (!validateWebhookTiming(event.occurredAt)) return json({ error: 'webhook_timestamp_in_future' }, 400)
     const seen = await env.COMMERCE_DB.prepare('SELECT event_id FROM app_billing_events WHERE event_id = ? LIMIT 1').bind(event.eventId).first<{ event_id?: string }>()
@@ -449,8 +460,18 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       FROM app_checkout_orders WHERE id = ? OR (? IS NOT NULL AND provider_ref = ?) LIMIT 1`).bind(event.orderId, event.providerRef, event.providerRef).first<CheckoutOrderRow>()
     const order = mapCheckoutOrderRow(row)
     if (!order) return json({ error: 'order_not_found' }, 404)
+    if (stripeSignature && order.provider !== 'stripe') return json({ error: 'webhook_provider_mismatch' }, 409)
     const validation = validateCheckoutWebhookOrder(event, order)
     if (!validation.ok) return json({ error: 'webhook_order_mismatch', reason: validation.reason }, 409)
+    if (stripeEnvelope?.payload.partialRefund === true) {
+      const receivedAt = Date.now()
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
+      let payloadHash = ''
+      for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
+      await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
+        VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, order.id, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
+      return json({ accepted: true, replayed: false, eventId: event.eventId, orderId: order.id, state: order.state, applied: false, reason: 'partial_refund_recorded' })
+    }
     const payment = {
       id: order.id,
       accountId: order.accountId,

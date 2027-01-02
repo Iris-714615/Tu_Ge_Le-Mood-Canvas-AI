@@ -44,7 +44,7 @@ test('payment readiness becomes ready only when checkout and webhook capabilitie
 test('payment readiness reports missing public-safe setup states', () => {
   assert.equal(readiness.evaluatePaymentReadiness({}).status, 'storage_missing')
   assert.equal(readiness.evaluatePaymentReadiness({ COMMERCE_DB: {} }).blocker, 'provider_not_selected')
-  assert.equal(readiness.evaluatePaymentReadiness({ ...configuredStripe, COMMERCE_WEBHOOK_SECRET: undefined, adapterAvailable: true }).blocker, 'webhook_not_configured')
+  assert.equal(readiness.evaluatePaymentReadiness({ ...configuredStripe, COMMERCE_WEBHOOK_SECRET: undefined, STRIPE_WEBHOOK_SECRET: undefined, adapterAvailable: true }).blocker, 'provider_not_configured')
   assert.equal(readiness.evaluatePaymentReadiness({ ...configuredStripe, OFFICIAL_DEMO: 'true', adapterAvailable: true }).status, 'demo_locked')
 })
 

@@ -1,3 +1,13 @@
+## V506 / v2.408.0
+
+- 接入 Stripe `Stripe-Signature` 回调验证，支持时间戳容差、多个 `v1` 签名、HMAC-SHA256 和常量时间比较。
+- 将 `checkout.session.completed`、异步成功、异步失败和过期事件归一化为现有支付状态机事件，读取订单、账号、套餐、周期、金额、币种和支付引用。
+- Stripe 回调继续复用订单金额与身份校验、重复事件幂等和额度发放/撤权流程，不重复发放额度，也不把伪造回调当成支付成功。
+- Checkout Session 同时把订单元数据写入 PaymentIntent，支持后续 `charge.refunded` 全额退款回调对账。
+- 未完成支付的 Checkout Session 保持 pending，全额退款才进入撤权流程，部分退款会记录但不会误触发整单撤权。
+- 支付 readiness 与上线健康检查现在能识别 Stripe 专用 webhook secret，通用供应商回调仍保持兼容。
+- 增加 V506 专项测试，覆盖签名成功、多签名、过期、伪造、事件归一化、失败/过期事件和 Stripe readiness。
+
 ## V505 / v2.407.0
 
 - 接入可配置的 Stripe Checkout 适配器，服务端按套餐目录生成订阅价格、计费周期和订单元数据。

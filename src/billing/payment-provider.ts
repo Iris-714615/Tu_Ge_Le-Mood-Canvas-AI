@@ -135,6 +135,10 @@ function buildStripeCheckoutBody(input: ProviderCheckoutInput): URLSearchParams 
   params.set('subscription_data[metadata][account_id]', input.accountId)
   params.set('subscription_data[metadata][plan_id]', input.planId)
   params.set('subscription_data[metadata][cadence]', input.cadence)
+  params.set('payment_intent_data[metadata][order_id]', input.orderId)
+  params.set('payment_intent_data[metadata][account_id]', input.accountId)
+  params.set('payment_intent_data[metadata][plan_id]', input.planId)
+  params.set('payment_intent_data[metadata][cadence]', input.cadence)
   return params
 }
 

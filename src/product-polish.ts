@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.412.0", title: "V510 账单明细安全导出与用户自助核对", titleEn: "V510 safe billing export and self-service verification" },
   { version: "2.411.0", title: "V509 账单与权益中心、异常恢复提示和账期可追踪", titleEn: "V509 billing center, recovery signals and subscription traceability" },
   { version: "2.410.0", title: "V508 订阅自助管理与周期结束取消", titleEn: "V508 self-service subscription management" },
   { version: "2.409.0", title: "V507 订阅生命周期账本与账期幂等发放", titleEn: "V507 subscription lifecycle ledger and cycle grants" },

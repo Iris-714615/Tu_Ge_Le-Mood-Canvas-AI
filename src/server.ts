@@ -70,7 +70,7 @@ import { applyPaymentEvent } from './billing/payment-state'
 import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
 import { applySubscriptionWebhook, isSubscriptionEvent, normalizeSubscriptionStatus, readBillingSubscription, upsertBillingSubscription } from './billing/subscription-lifecycle'
 import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
-import { readBillingHistory } from './billing/billing-history'
+import { readBillingHistory, renderBillingHistoryCsv } from './billing/billing-history'
 import { normalizeStripeCheckoutWebhook, verifyStripeWebhookSignature } from './billing/stripe-webhook'
 import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
 import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type PaymentProviderName, type ProviderCheckoutInput } from './billing/payment-provider'
@@ -584,6 +584,20 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     } catch {
       return json({ error: 'subscription_state_sync_pending' }, 503)
     }
+  }
+  if (path === '/api/account/billing-history/export' && request.method === 'GET') {
+    const user = await resolveAccountUser(request, env.ACCOUNT_DB)
+    if (!user || !env.COMMERCE_DB) return json({ error: 'sign_in_required' }, 401)
+    const locale = new URL(request.url).searchParams.get('locale') === 'en' ? 'en' : 'zh'
+    const history = await readBillingHistory(env.COMMERCE_DB, user.id, 30)
+    return new Response(renderBillingHistoryCsv(history, locale), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="tugele-billing-history.csv"',
+        'Cache-Control': 'private, no-store',
+      },
+    })
   }
   if (path === '/api/account/billing-history' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)

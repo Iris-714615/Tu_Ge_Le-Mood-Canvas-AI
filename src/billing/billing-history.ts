@@ -162,3 +162,31 @@ export async function readBillingHistory(db: D1DatabaseLike, accountId: string, 
   }))
   return buildBillingHistory({ subscription, orders, cycles, now })
 }
+
+
+function csvCell(value: unknown) {
+  const text = value == null ? '' : String(value)
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+export function renderBillingHistoryCsv(history: BillingHistory, locale: 'zh' | 'en' = 'zh') {
+  const header = locale === 'en'
+    ? ['Type', 'Plan', 'Cadence', 'Status', 'Amount', 'Credits', 'Date']
+    : ['类型', '方案', '周期', '状态', '金额', '额度', '日期']
+  const typeLabel = (kind: BillingHistoryEntry['kind']) => locale === 'en' ? (kind === 'order' ? 'Membership order' : 'Subscription cycle') : (kind === 'order' ? '会员订单' : '订阅账期')
+  const cadenceLabel = (cadence: BillingHistoryOrder['cadence']) => locale === 'en' ? (cadence === 'annual' ? 'Annual' : 'Monthly') : (cadence === 'annual' ? '按年' : '按月')
+  const stateLabel = (state: BillingHistoryEntry['state']) => locale === 'en'
+    ? ({ created: 'Checkout started', pending: 'Processing', paid: 'Paid', failed: 'Payment failed', canceled: 'Canceled', refunded: 'Refunded' } as Record<string, string>)[state]
+    : ({ created: '已创建订单', pending: '处理中', paid: '已支付', failed: '支付失败', canceled: '已取消', refunded: '已退款' } as Record<string, string>)[state]
+  const amount = (cents: number | null | undefined, currency: string | null | undefined) => cents == null ? '' : `${currency ?? 'CNY'} ${(cents / 100).toFixed(2)}`
+  const rows = history.entries.map(entry => [
+    typeLabel(entry.kind),
+    entry.planId,
+    cadenceLabel(entry.cadence),
+    stateLabel(entry.state),
+    entry.kind === 'cycle' && entry.state === 'paid' ? '' : amount(entry.amountCents, entry.currency),
+    entry.kind === 'cycle' ? entry.credits : '',
+    new Date(entry.kind === 'cycle' ? entry.occurredAt : entry.updatedAt).toISOString(),
+  ])
+  return [header, ...rows].map(row => row.map(csvCell).join(',')).join('\n') + '\n'
+}

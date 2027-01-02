@@ -2484,3 +2484,8 @@ header {
 .subscription-history-retry:hover { background: #fff2cf; border-color: #b89750; }
 .subscription-history-retry svg { width: 13px; }
 @media (max-width: 520px) { .subscription-history-heading { align-items: flex-start; flex-direction: column; gap: 5px; } .subscription-history-row { align-items: flex-start; } .subscription-history-row-meta { text-align: right; } }
+.subscription-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 12px; }
+.subscription-history-actions .subscription-history-retry { margin-top: 0; }
+.subscription-history-export { display: inline-flex; align-items: center; gap: 5px; padding: 8px 11px; border: 1px solid #cbdcc8; border-radius: 10px; background: #f8fbf5; color: var(--tugele-forest); font-size: 11px; font-weight: 800; text-decoration: none; }
+.subscription-history-export:hover { background: #edf6e9; border-color: var(--tugele-forest-soft); }
+.subscription-history-actions small { color: var(--tugele-muted); font-size: 10px; line-height: 1.45; }

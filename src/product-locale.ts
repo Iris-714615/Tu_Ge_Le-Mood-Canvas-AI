@@ -99,6 +99,8 @@ export const productCopy = {
     billingHistoryEmpty: '还没有账单记录。免费体验可以直接开始。',
     billingRetryCta: '重新处理最近一笔',
     billingRetryHint: '已回到最近方案，请确认后继续结算。',
+    billingExport: '下载账单明细',
+    billingExportHint: '导出的文件只包含你的订单和账期状态。',
   },
   en: {
     language: 'Language',
@@ -196,6 +198,8 @@ export const productCopy = {
     billingHistoryEmpty: 'No billing records yet. You can start with the free reading.',
     billingRetryCta: 'Retry the latest payment',
     billingRetryHint: 'The latest plan is selected again. Review it and continue to checkout.',
+    billingExport: 'Download billing details',
+    billingExportHint: 'The export contains only your orders and cycle states.',
   },
 } as const
 

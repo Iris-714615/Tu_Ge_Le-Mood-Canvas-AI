@@ -388,7 +388,11 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
               <div className="subscription-history-row-meta"><strong>{entry.kind === 'cycle' && entry.state === 'paid' ? `+${entry.credits ?? 0} ${copy.creditsPerMonth}` : formatBillingAmount(entry.amountCents, entry.currency ?? 'CNY')}</strong><span className={`subscription-history-state subscription-history-state-${entry.state}`}>{billingStateLabel(entry.state)}</span><small>{formatBillingDate(entry.kind === 'cycle' ? entry.occurredAt : entry.updatedAt)}</small></div>
             </div>)}
           </div> : <p className="subscription-history-empty">{copy.billingHistoryEmpty}</p>}
-          {billingHistory.anomalies.some(item => item.code === 'payment_failed' || item.code === 'past_due' || item.code === 'checkout_stale') && latestOrder && <button type="button" className="subscription-history-retry" onClick={() => { setSelectedPlan((latestOrder.planId as ProductPlanId) || 'deep'); setCadence(latestOrder.cadence); setNotice(copy.billingRetryHint) }}>{copy.billingRetryCta}<ChevronRight aria-hidden="true" /></button>}
+          <div className="subscription-history-actions">
+            {billingHistory.anomalies.some(item => item.code === 'payment_failed' || item.code === 'past_due' || item.code === 'checkout_stale') && latestOrder && <button type="button" className="subscription-history-retry" onClick={() => { setSelectedPlan((latestOrder.planId as ProductPlanId) || 'deep'); setCadence(latestOrder.cadence); setNotice(copy.billingRetryHint) }}>{copy.billingRetryCta}<ChevronRight aria-hidden="true" /></button>}
+            <a className="subscription-history-export" href={`/api/account/billing-history/export?locale=${locale}`} download>{copy.billingExport}</a>
+            <small>{copy.billingExportHint}</small>
+          </div>
         </section>}
         {!entitlement && (
           <div className="subscription-trial-banner">

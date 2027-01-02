@@ -30,6 +30,33 @@ type SubscriptionDialogProps = {
 
 type BillingCadence = 'monthly' | 'annual'
 
+type BillingHistoryEntry = {
+  kind: 'order' | 'cycle'
+  id: string
+  planId: string
+  cadence: BillingCadence
+  amountCents?: number | null
+  currency?: string | null
+  state: 'created' | 'pending' | 'paid' | 'failed' | 'canceled' | 'refunded'
+  credits?: number
+  creditsGranted?: boolean
+  occurredAt?: number
+  updatedAt: number
+}
+
+type BillingHistoryAnomaly = {
+  code: 'payment_failed' | 'past_due' | 'grant_pending' | 'checkout_stale'
+  severity: 'warning' | 'error'
+  sourceId: string
+  occurredAt: number
+}
+
+type BillingHistoryResponse = {
+  entries: BillingHistoryEntry[]
+  anomalies: BillingHistoryAnomaly[]
+  lastUpdatedAt: number | null
+}
+
 const STORAGE_PREFIX = 'tugele-entitlement-v2:'
 const LEGACY_STORAGE_PREFIX = 'tugele-entitlement-v1:'
 
@@ -94,9 +121,30 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null)
   const [latestOrder, setLatestOrder] = useState<{ id: string; planId: string; cadence: BillingCadence; amountCents: number; state: CheckoutOrderState; providerReady: boolean; checkoutUrl?: string | null; checkoutSessionState?: 'created' | 'pending' | 'unavailable'; nextAction: string } | null>(null)
   const [billingSubscription, setBillingSubscription] = useState<{ status: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean } | null>(null)
+  const [billingHistory, setBillingHistory] = useState<BillingHistoryResponse | null>(null)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
+  function formatBillingDate(value: number | null | undefined) {
+    if (!value) return locale === 'en' ? 'Date pending' : '日期待确认'
+    return new Date(value).toLocaleDateString(locale === 'en' ? 'en-US' : 'zh-CN', { year: 'numeric', month: 'short', day: 'numeric' })
+  }
+  function formatBillingAmount(cents: number | null | undefined, currency = 'CNY') {
+    if (cents == null) return locale === 'en' ? 'Amount pending' : '金额待确认'
+    return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'zh-CN', { style: 'currency', currency, minimumFractionDigits: 2 }).format(cents / 100)
+  }
+  function billingStateLabel(state: BillingHistoryEntry['state']) {
+    const labels = locale === 'en'
+      ? { created: 'Checkout started', pending: 'Processing', paid: 'Paid', failed: 'Payment failed', canceled: 'Canceled', refunded: 'Refunded' }
+      : { created: '已创建订单', pending: '处理中', paid: '已支付', failed: '支付失败', canceled: '已取消', refunded: '已退款' }
+    return labels[state]
+  }
+  function billingAnomalyMessage(code: BillingHistoryAnomaly['code']) {
+    const messages = locale === 'en'
+      ? { payment_failed: 'A payment needs attention. You can retry the selected plan.', past_due: 'Your subscription is past due. Membership access may stop after the current period.', grant_pending: 'Payment is confirmed and credits are still being reconciled.', checkout_stale: 'A checkout was left unfinished. Your plan choice is still available.' }
+      : { payment_failed: '有一笔支付需要处理。你可以重新尝试当前方案。', past_due: '订阅扣款逾期，当前周期结束后会员权益可能停止。', grant_pending: '支付已确认，额度正在对账发放。', checkout_stale: '有一笔结算还没有完成，你之前选择的方案仍然保留。' }
+    return messages[code]
+  }
 
   useEffect(() => {
     if (!open) return
@@ -115,11 +163,13 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
       fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
       fetch('/api/account/membership-interest', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
       fetch('/api/account/overview', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
-    ]).then(([entitlementBody, interestBody, overviewBody]) => {
+      accountUser ? fetch('/api/account/billing-history?limit=12', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null) : Promise.resolve(null),
+     ]).then(([entitlementBody, interestBody, overviewBody, billingHistoryBody]) => {
       setBillingConfigured(Boolean(entitlementBody?.billingConfigured))
       setBillingReadiness(overviewBody?.billingReadiness ?? entitlementBody?.billingReadiness ?? null)
       setLatestOrder(overviewBody?.latestOrder ?? null)
       setBillingSubscription(overviewBody?.billingSubscription ?? null)
+      setBillingHistory(billingHistoryBody?.history ?? null)
       if (entitlementBody?.entitlement) {
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
         setEntitlement(entitlementBody.entitlement as ProductEntitlement)
@@ -129,7 +179,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         setCadence(interestBody.interest.cadence === 'annual' ? 'annual' : 'monthly')
         setInterestSaved(true)
       }
-    }).catch(() => { setBillingConfigured(false); setBillingReadiness(null) })
+    }).catch(() => { setBillingConfigured(false); setBillingReadiness(null); setBillingHistory(null) })
   }, [open, ownerId, accountUser])
 
   function commit(next: ProductEntitlement) {
@@ -327,6 +377,19 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
           {billingSubscription.status !== 'canceled' && billingSubscription.status !== 'expired' && <button type="button" className="subscription-cycle-action" onClick={() => void updateSubscription(billingSubscription.cancelAtPeriodEnd ? 'resume' : 'cancel')} disabled={busy}>{billingSubscription.cancelAtPeriodEnd ? (locale === 'en' ? 'Keep renewing' : '恢复续订') : (locale === 'en' ? 'Cancel at period end' : '周期结束后取消')}</button>}
         </aside>}
 
+        {accountUser && billingHistory && <section className="subscription-billing-history" aria-label={copy.billingHistoryTitle}>
+          <div className="subscription-history-heading"><div><span>{copy.billingHistoryKicker}</span><h3>{copy.billingHistoryTitle}</h3></div><small>{billingHistory.lastUpdatedAt ? `${copy.billingHistoryUpdated} ${formatBillingDate(billingHistory.lastUpdatedAt)}` : copy.billingHistoryEmpty}</small></div>
+          {billingHistory.anomalies.length > 0 && <div className="subscription-history-alerts" role="status">
+            {billingHistory.anomalies.slice(0, 2).map(anomaly => <div className={`subscription-history-alert subscription-history-alert-${anomaly.severity}`} key={`${anomaly.code}-${anomaly.sourceId}`}><span className="subscription-history-alert-dot" aria-hidden="true" /><span>{billingAnomalyMessage(anomaly.code)}</span></div>)}
+          </div>}
+          {billingHistory.entries.length > 0 ? <div className="subscription-history-list">
+            {billingHistory.entries.slice(0, 6).map(entry => <div className="subscription-history-row" key={`${entry.kind}-${entry.id}`}>
+              <div className="subscription-history-row-main"><strong>{entry.kind === 'cycle' ? copy.billingHistoryCycle : copy.billingHistoryOrder}</strong><small>{locale === 'en' ? planById(entry.planId).nameEn : planById(entry.planId).name} · {entry.cadence === 'annual' ? copy.annual : copy.monthly}</small></div>
+              <div className="subscription-history-row-meta"><strong>{entry.kind === 'cycle' && entry.state === 'paid' ? `+${entry.credits ?? 0} ${copy.creditsPerMonth}` : formatBillingAmount(entry.amountCents, entry.currency ?? 'CNY')}</strong><span className={`subscription-history-state subscription-history-state-${entry.state}`}>{billingStateLabel(entry.state)}</span><small>{formatBillingDate(entry.kind === 'cycle' ? entry.occurredAt : entry.updatedAt)}</small></div>
+            </div>)}
+          </div> : <p className="subscription-history-empty">{copy.billingHistoryEmpty}</p>}
+          {billingHistory.anomalies.some(item => item.code === 'payment_failed' || item.code === 'past_due' || item.code === 'checkout_stale') && latestOrder && <button type="button" className="subscription-history-retry" onClick={() => { setSelectedPlan((latestOrder.planId as ProductPlanId) || 'deep'); setCadence(latestOrder.cadence); setNotice(copy.billingRetryHint) }}>{copy.billingRetryCta}<ChevronRight aria-hidden="true" /></button>}
+        </section>}
         {!entitlement && (
           <div className="subscription-trial-banner">
             <div><strong>{copy.trialBannerTitle}</strong><span>{copy.trialBannerText.replace('{credits}', String(TRIAL_CREDITS))}</span></div>

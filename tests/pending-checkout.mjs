@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   clearPendingCheckout,
   createPendingCheckout,
+  ensurePendingCheckoutRequestId,
   markPendingCheckoutReady,
   readPendingCheckout,
   savePendingCheckout,
@@ -26,6 +27,14 @@ test('pending checkout survives sign-in handoff and restores the selected cadenc
   const ready = markPendingCheckoutReady(storage, 300)
   assert.equal(ready?.state, 'ready_to_resume')
   assert.equal(readPendingCheckout(storage, 300)?.cadence, 'annual')
+  assert.equal(typeof ready?.requestId, 'string')
+})
+
+test('legacy checkout intents receive a stable request id before checkout', () => {
+  const legacy = { version: 1, planId: 'gentle', cadence: 'monthly', state: 'awaiting_account', createdAt: 1, updatedAt: 1 }
+  const upgraded = ensurePendingCheckoutRequestId(legacy)
+  assert.equal(typeof upgraded.requestId, 'string')
+  assert.equal(ensurePendingCheckoutRequestId(upgraded).requestId, upgraded.requestId)
 })
 
 test('invalid, free and expired checkout intents are removed safely', () => {

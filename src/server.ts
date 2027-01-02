@@ -65,6 +65,7 @@ import { consumeAccountCredits, ensureAccountTrial, releaseAccountCredits } from
 import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempotency'
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
+import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
@@ -359,7 +360,37 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const checkout = buildCheckoutRequest({ accountId: user.id, planId: typeof body?.planId === 'string' ? body.planId : '', cadence: typeof body?.cadence === 'string' ? body.cadence : '', idempotencyKey: request.headers.get('Idempotency-Key') ?? body?.idempotencyKey })
     if (!checkout) return json({ error: 'invalid_checkout_request' }, 400)
     if (!env.COMMERCE_DB) return json({ error: 'billing_not_configured', checkout }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
-    return json({ error: 'payment_provider_pending', checkout }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
+    try {
+      const existingRow = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, idempotency_key, created_at, updated_at
+        FROM app_checkout_orders WHERE account_id = ? AND idempotency_key = ? LIMIT 1`).bind(user.id, checkout.idempotencyKey).first<CheckoutOrderRow>()
+      const existing = mapCheckoutOrderRow(existingRow)
+      if (existing && (existing.planId !== checkout.planId || existing.cadence !== checkout.cadence || existing.amountCents !== checkout.amountCents)) {
+        return json({ error: 'idempotency_conflict' }, 409, { 'X-Idempotency-Key': checkout.idempotencyKey })
+      }
+      const order = existing ?? createCheckoutOrderIntent({
+        accountId: user.id,
+        planId: checkout.planId,
+        cadence: checkout.cadence,
+        amountCents: checkout.amountCents,
+        idempotencyKey: checkout.idempotencyKey,
+      })
+      if (!existing) {
+        await env.COMMERCE_DB.prepare(`INSERT INTO app_checkout_orders
+          (id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, idempotency_key, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(order.id, order.accountId, order.planId, order.cadence, order.amountCents, order.currency, order.state, order.provider, order.providerRef, order.idempotencyKey, order.createdAt, order.updatedAt).run()
+      }
+      return json({
+        checkout: {
+          ...order,
+          nextAction: checkoutOrderNextAction(order),
+          providerReady: order.provider !== 'pending',
+        },
+        replayed: Boolean(existing),
+      }, existing ? 200 : 201, { 'X-Idempotency-Key': checkout.idempotencyKey })
+    } catch {
+      return json({ error: 'checkout_storage_unavailable' }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
+    }
   }
   if (path === '/api/account/overview' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
@@ -367,10 +398,23 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (user && env.ACCOUNT_DB) {
       try { entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id) } catch { entitlement = null }
     }
+    let latestOrder = null
+    if (user && env.COMMERCE_DB) {
+      try {
+        const row = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, idempotency_key, created_at, updated_at
+          FROM app_checkout_orders WHERE account_id = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id).first<CheckoutOrderRow>()
+        const order = mapCheckoutOrderRow(row)
+        latestOrder = order ? { ...order, nextAction: checkoutOrderNextAction(order), providerReady: order.provider !== 'pending' } : null
+      } catch {
+        latestOrder = null
+      }
+    }
     return json({
       configured: Boolean(env.ACCOUNT_DB),
+      billingConfigured: Boolean(env.COMMERCE_DB),
       user,
       entitlement,
+      latestOrder,
       snapshot: createAccountSnapshot({
         signedIn: Boolean(user),
         planId: entitlement?.planId,

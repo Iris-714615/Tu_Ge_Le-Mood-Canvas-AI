@@ -1104,3 +1104,10 @@ V62（v2.0.0）之后的连续版本按提交顺序列出。本轮从 V2.128.0 �
 ## 复查
 
 使用 Node.js 24 和项目依赖。运行 `pnpm run test:sketchbook` 检查分卷和绘画流程。默认使用 Playwright Chromium，已安装 Edge 的 Windows 环境可先设置 `$env:BROWSER_CHANNEL="msedge"`。测试在独立浏览器环境中进行，拦截请求并模拟本机服务不可用、异常回信和成功重试，不需要模型文件。真实模型输出质量需另行评估。
+## V501 / v2.403.0
+
+- Added a persisted checkout order-intent model with account-scoped idempotency.
+- Added a stable order ID and explicit states for created, pending, paid, failed, canceled, and refunded.
+- Account overview now exposes the latest checkout order and its next action.
+- Subscription surfaces now show the current order state and preserve the boundary that payment is unavailable until a provider is connected.
+- Added migration `0008_checkout_orders.sql` and pure order-state tests.

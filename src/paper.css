@@ -2396,3 +2396,41 @@ header {
 .subscription-recovery-banner small { color: #806f4e; font-size: 11px; line-height: 1.45; }
 .subscription-recovery-state { color: #8c6a2b; font-size: 10px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 @media (max-width: 520px) { .subscription-recovery-banner { grid-template-columns: 9px minmax(0, 1fr); } .subscription-recovery-state { grid-column: 2; } }
+/* V501 order state surface */
+.subscription-order-status {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  margin: 1rem 0 1.25rem;
+  padding: .8rem .9rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 1.1rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--paper) 92%, white), color-mix(in srgb, var(--accent-soft) 36%, var(--paper)));
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--ink) 8%, transparent), inset 0 1px 0 color-mix(in srgb, white 72%, transparent);
+}
+.subscription-order-status-icon {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: .8rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+}
+.subscription-order-status > div:nth-child(2) { display: grid; gap: .18rem; min-width: 0; }
+.subscription-order-status strong { font-size: .88rem; letter-spacing: .01em; }
+.subscription-order-status span { color: color-mix(in srgb, var(--ink) 66%, transparent); font-size: .75rem; line-height: 1.45; }
+.subscription-order-state { padding: .3rem .45rem; border: 1px solid currentColor; border-radius: 999px; color: var(--ink); font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+.subscription-order-paid { border-color: color-mix(in srgb, #238a57 38%, transparent); background: linear-gradient(135deg, color-mix(in srgb, #e9f9ee 85%, var(--paper)), var(--paper)); }
+.subscription-order-paid .subscription-order-status-icon { background: #238a57; }
+.subscription-order-failed { border-color: color-mix(in srgb, #b43b3b 38%, transparent); background: linear-gradient(135deg, color-mix(in srgb, #fff0ee 86%, var(--paper)), var(--paper)); }
+.subscription-order-failed .subscription-order-status-icon { background: #b43b3b; }
+.subscription-order-canceled { border-color: color-mix(in srgb, #9b6c28 38%, transparent); background: linear-gradient(135deg, color-mix(in srgb, #fff8e8 88%, var(--paper)), var(--paper)); }
+.subscription-order-canceled .subscription-order-status-icon { background: #9b6c28; }
+@media (max-width: 620px) {
+  .subscription-order-status { grid-template-columns: 2rem minmax(0, 1fr); }
+  .subscription-order-status-icon { width: 2rem; height: 2rem; }
+  .subscription-order-state { grid-column: 2; justify-self: start; }
+}

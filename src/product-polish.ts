@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.403.0", title: "V501 可追踪订单意向与状态恢复" },
   { version: "2.402.0", title: "V500 可恢复结算意向与登录后自动续接" },
   { version: "2.400.0", title: "V498 立体商业化表面：额度、语言与身份入口统一分层" },
   { version: "2.399.0", title: "Premium account surfaces with usage-first pricing, language menu and split identity flow" },

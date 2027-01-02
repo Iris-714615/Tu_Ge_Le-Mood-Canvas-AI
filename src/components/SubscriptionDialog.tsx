@@ -16,7 +16,8 @@ import { productCopy, type ProductLocale } from '../product-locale'
 import type { AccountUser } from './AccountDialog'
 import { creditsGuidance } from '../billing/credits-guidance'
 import { trialConversionMessage } from '../billing/trial-conversion'
-import { clearPendingCheckout, createPendingCheckout, markPendingCheckoutReady, readPendingCheckout, savePendingCheckout, type PendingCheckout } from '../billing/pending-checkout'
+import { clearPendingCheckout, createPendingCheckout, ensurePendingCheckoutRequestId, readPendingCheckout, savePendingCheckout, type PendingCheckout } from '../billing/pending-checkout'
+import type { CheckoutOrderState } from '../billing/order-intent'
 
 type SubscriptionDialogProps = {
   locale: ProductLocale
@@ -90,6 +91,7 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
   const [busy, setBusy] = useState(false)
   const [checkoutState, setCheckoutState] = useState<'idle' | 'pending' | 'ready' | 'restored'>('idle')
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null)
+  const [latestOrder, setLatestOrder] = useState<{ id: string; planId: string; cadence: BillingCadence; amountCents: number; state: CheckoutOrderState; providerReady: boolean; nextAction: string } | null>(null)
   const activePlan = useMemo(() => planById(entitlement?.planId), [entitlement?.planId])
   const chosenPlan = useMemo(() => planById(selectedPlan), [selectedPlan])
   const conversion = trialConversionMessage(entitlement, locale)
@@ -110,8 +112,10 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     Promise.all([
       fetch('/api/account/entitlements', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
       fetch('/api/account/membership-interest', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
-    ]).then(([entitlementBody, interestBody]) => {
+      fetch('/api/account/overview', { credentials: 'same-origin', cache: 'no-store' }).then(response => response.ok ? response.json() : null),
+    ]).then(([entitlementBody, interestBody, overviewBody]) => {
       setBillingConfigured(Boolean(entitlementBody?.billingConfigured))
+      setLatestOrder(overviewBody?.latestOrder ?? null)
       if (entitlementBody?.entitlement) {
         saveProductEntitlement(entitlementBody.entitlement as ProductEntitlement)
         setEntitlement(entitlementBody.entitlement as ProductEntitlement)
@@ -190,17 +194,22 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     setBusy(true)
     setCheckoutState('idle')
     try {
-      const pending = readPendingCheckout()
-      if (pending) setPendingCheckout(markPendingCheckoutReady() ?? pending)
-      const requestId = crypto.randomUUID()
+      const pending = readPendingCheckout() ?? createPendingCheckout(selectedPlan, cadence)
+      const stablePending = pending ? ensurePendingCheckoutRequestId(pending) : null
+      if (stablePending) {
+        savePendingCheckout({ ...stablePending, state: 'ready_to_resume' })
+        setPendingCheckout({ ...stablePending, state: 'ready_to_resume' })
+      }
+      const requestId = stablePending?.requestId ?? crypto.randomUUID()
       const response = await fetch('/api/billing/checkout', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
         body: JSON.stringify({ planId: selectedPlan, cadence, idempotencyKey: requestId }),
       })
-      const body = await response.json().catch(() => ({})) as { checkout?: { amountCents?: number; currency?: string }; error?: string }
+      const body = await response.json().catch(() => ({})) as { checkout?: { id: string; amountCents?: number; currency?: string; state?: CheckoutOrderState; providerReady?: boolean; nextAction?: string; planId?: string; cadence?: BillingCadence }; error?: string; replayed?: boolean }
       if (response.ok && body.checkout) {
+        setLatestOrder({ id: body.checkout.id, planId: body.checkout.planId ?? selectedPlan, cadence: body.checkout.cadence ?? cadence, amountCents: body.checkout.amountCents ?? 0, state: body.checkout.state ?? 'created', providerReady: Boolean(body.checkout.providerReady), nextAction: body.checkout.nextAction ?? 'connect_payment' })
         clearPendingCheckout()
         setPendingCheckout(null)
         setCheckoutState('ready')
@@ -288,6 +297,11 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
         )}
 
         {notice && <p className="subscription-notice" role="status">{notice}</p>}
+        {latestOrder && <aside className={`subscription-order-status subscription-order-${latestOrder.state}`} role="status">
+          <div className="subscription-order-status-icon" aria-hidden="true">{latestOrder.state === 'paid' ? '✓' : latestOrder.state === 'failed' ? '!' : latestOrder.state === 'canceled' ? '×' : '•'}</div>
+          <div><strong>{locale === 'en' ? 'Order ' : '订单 '}{latestOrder.id.slice(-8)}</strong><span>{latestOrder.state === 'created' ? (locale === 'en' ? 'Saved. Payment channel is being connected.' : '已保存，支付通道正在接入。') : latestOrder.state === 'pending' ? (locale === 'en' ? 'Waiting for payment confirmation.' : '等待支付确认。') : latestOrder.state === 'paid' ? (locale === 'en' ? 'Paid. Membership credits can be granted.' : '已支付，可发放会员额度。') : latestOrder.state === 'failed' ? (locale === 'en' ? 'Payment failed. You can retry.' : '支付失败，可以重试。') : latestOrder.state === 'canceled' ? (locale === 'en' ? 'Canceled. You can start again.' : '已取消，可以重新发起。') : (locale === 'en' ? 'Refunded. Contact support if needed.' : '已退款，如需帮助请联系客服。')}</span></div>
+          <span className="subscription-order-state">{latestOrder.state.toUpperCase()}</span>
+        </aside>}
         {pendingCheckout && <aside className="subscription-recovery-banner" role="status"><span className="subscription-recovery-dot" aria-hidden="true" /><div><strong>{copy.checkoutRestoreTitle}</strong><small>{accountUser ? copy.checkoutAccountReady : copy.checkoutRestoreText}</small></div><span className="subscription-recovery-state">{copy.checkoutIntentStatus}</span></aside>}
         {conversion && <aside className="subscription-conversion-hint" role="note"><strong>{conversion.title}</strong><span>{conversion.body}</span></aside>}
 
@@ -330,5 +344,3 @@ export function SubscriptionDialog({ locale, open, accountUser, onClose, onReque
     </dialog>
   )
 }
-
-

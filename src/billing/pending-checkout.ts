@@ -8,6 +8,7 @@ export type PendingCheckout = {
   state: 'awaiting_account' | 'ready_to_resume'
   createdAt: number
   updatedAt: number
+  requestId?: string
 }
 
 export const PENDING_CHECKOUT_STORAGE_KEY = 'tugele-pending-checkout-v1'
@@ -23,6 +24,7 @@ export function createPendingCheckout(planId: string, cadence: string, now = Dat
     state: 'awaiting_account',
     createdAt: now,
     updatedAt: now,
+    requestId: crypto.randomUUID(),
   }
 }
 
@@ -53,10 +55,15 @@ export function readPendingCheckout(storage?: Storage | null, now = Date.now()):
   }
 }
 
+export function ensurePendingCheckoutRequestId(value: PendingCheckout, now = Date.now()): PendingCheckout {
+  if (value.requestId) return value
+  return { ...value, requestId: crypto.randomUUID(), updatedAt: now }
+}
+
 export function markPendingCheckoutReady(storage?: Storage | null, now = Date.now()): PendingCheckout | null {
   const current = readPendingCheckout(storage, now)
   if (!current) return null
-  const next: PendingCheckout = { ...current, state: 'ready_to_resume', updatedAt: now }
+  const next: PendingCheckout = { ...ensurePendingCheckoutRequestId(current, now), state: 'ready_to_resume', updatedAt: now }
   savePendingCheckout(next, storage)
   return next
 }

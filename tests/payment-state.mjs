@@ -8,6 +8,13 @@ const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundled.outputFiles
 const { applyPaymentEvent } = await import(moduleUrl)
 const base = { id: 'p1', accountId: 'u1', state: 'pending', amountCents: 900, currency: 'USD', provider: 'mock', providerRef: null, occurredAt: 10, updatedAt: 10 }
 
+
+test('a provider may report success before a pending callback', () => {
+  const result = applyPaymentEvent({ ...base, state: 'created' }, { id: 'e0', paymentId: 'p1', kind: 'payment_succeeded', occurredAt: 11, providerRef: 'pay-0' }, 12)
+  assert.equal(result.applied, true)
+  assert.equal(result.record.state, 'paid')
+})
+
 test('payment success advances a pending checkout', () => {
   const result = applyPaymentEvent(base, { id: 'e1', paymentId: 'p1', kind: 'payment_succeeded', occurredAt: 20, providerRef: 'pay-1' }, 30)
   assert.equal(result.applied, true)

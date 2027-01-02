@@ -1,6 +1,7 @@
 export type QualityNote = { version: string; title: string; titleEn?: string };
 
 export const qualityLog: QualityNote[] = [
+  { version: "2.413.0", title: "V511 首期额度去重、退款核对与到账状态", titleEn: "V511 single first-cycle grant, refund checks and credit status" },
   { version: "2.412.0", title: "V510 账单明细安全导出与用户自助核对", titleEn: "V510 safe billing export and self-service verification" },
   { version: "2.411.0", title: "V509 账单与权益中心、异常恢复提示和账期可追踪", titleEn: "V509 billing center, recovery signals and subscription traceability" },
   { version: "2.410.0", title: "V508 订阅自助管理与周期结束取消", titleEn: "V508 self-service subscription management" },

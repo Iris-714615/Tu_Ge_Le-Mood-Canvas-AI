@@ -46,6 +46,8 @@ type SubscriptionRow = {
 }
 
 type SubscriptionInput = {
+  checkoutOnly?: boolean
+  invoiceFailure?: boolean
   provider: string
   providerSubscriptionId: string
   providerCustomerId?: string | null
@@ -76,7 +78,8 @@ type CycleInput = {
   periodEnd?: number | null
   amountCents?: number | null
   currency?: string | null
-  credits: number
+  grantKey: string | null
+  paymentIntent: string | null
   eventId: string
   occurredAt: number
   now?: number
@@ -111,15 +114,17 @@ export function isSubscriptionEvent(eventType: string): eventType is Subscriptio
 
 export function normalizeSubscriptionStatus(value: unknown, cancelAtPeriodEnd = false, currentPeriodEnd: number | null = null, now = Date.now()): SubscriptionStatus {
   if (value === 'canceled' || value === 'expired') return value
+  if (value === 'past_due' || value === 'unpaid' || value === 'incomplete' || value === 'paused') return 'past_due'
+  if (value === 'incomplete_expired') return 'expired'
   if (cancelAtPeriodEnd && currentPeriodEnd != null && currentPeriodEnd > now) return 'canceling'
   if (cancelAtPeriodEnd) return 'expired'
-  if (value === 'trialing' || value === 'active' || value === 'past_due' || value === 'canceling') return value
-  return 'active'
+  if (value === 'trialing' || value === 'active' || value === 'canceling') return value
+  return 'past_due'
 }
 
 export async function readBillingSubscription(db: D1DatabaseLike, accountId: string): Promise<BillingSubscription | null> {
   const row = await db.prepare(`SELECT id, provider, provider_subscription_id, provider_customer_id, account_id, order_id, plan_id, cadence, status, current_period_start, current_period_end, cancel_at_period_end, canceled_at, default_payment_method_status, last_invoice_id, created_at, updated_at
-    FROM app_billing_subscriptions WHERE account_id = ? ORDER BY updated_at DESC LIMIT 1`).bind(accountId).first<SubscriptionRow>()
+    FROM app_billing_subscriptions WHERE account_id = ? ORDER BY status IN ('canceled','expired'), updated_at DESC, id LIMIT 1`).bind(accountId).first<SubscriptionRow>()
   return mapSubscription(row)
 }
 
@@ -134,10 +139,11 @@ export async function upsertBillingSubscription(db: D1DatabaseLike, input: Subsc
   const id = `sub_${input.provider}_${input.providerSubscriptionId}`.slice(0, 200)
   await db.prepare(`INSERT INTO app_billing_subscriptions
     (id, provider, provider_subscription_id, provider_customer_id, account_id, order_id, plan_id, cadence, status, current_period_start, current_period_end, cancel_at_period_end, canceled_at, default_payment_method_status, last_invoice_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE ? <> 'past_due' OR NOT EXISTS (SELECT 1 FROM app_billing_cycles c
+      WHERE c.provider = ? AND c.provider_invoice_id = ? AND c.state = 'paid')
     ON CONFLICT(provider, provider_subscription_id) DO UPDATE SET
       provider_customer_id = COALESCE(excluded.provider_customer_id, app_billing_subscriptions.provider_customer_id),
-      account_id = excluded.account_id,
       order_id = COALESCE(excluded.order_id, app_billing_subscriptions.order_id),
       plan_id = excluded.plan_id,
       cadence = excluded.cadence,
@@ -148,7 +154,11 @@ export async function upsertBillingSubscription(db: D1DatabaseLike, input: Subsc
       canceled_at = COALESCE(excluded.canceled_at, app_billing_subscriptions.canceled_at),
       default_payment_method_status = COALESCE(excluded.default_payment_method_status, app_billing_subscriptions.default_payment_method_status),
       last_invoice_id = COALESCE(excluded.last_invoice_id, app_billing_subscriptions.last_invoice_id),
-      updated_at = excluded.updated_at`).bind(
+      updated_at = excluded.updated_at
+    WHERE ? = 0 AND account_id = excluded.account_id AND plan_id = excluded.plan_id AND cadence = excluded.cadence
+      AND (order_id IS NULL OR excluded.order_id IS NULL OR order_id = excluded.order_id)
+      AND (provider_customer_id IS NULL OR excluded.provider_customer_id IS NULL OR provider_customer_id = excluded.provider_customer_id)
+      AND (excluded.status = 'canceled' OR (status NOT IN ('canceled', 'expired') AND updated_at <= excluded.updated_at))`).bind(
     id,
     input.provider,
     input.providerSubscriptionId,
@@ -166,34 +176,42 @@ export async function upsertBillingSubscription(db: D1DatabaseLike, input: Subsc
     input.lastInvoiceId ?? null,
     now,
     now,
+    input.invoiceFailure ? 'past_due' : '', input.provider, input.lastInvoiceId ?? null,
+    Number(Boolean(input.checkoutOnly)),
   ).run()
   const found = await findBillingSubscription(db, input.provider, input.providerSubscriptionId)
   if (!found) throw new Error('subscription_upsert_failed')
+  if (found.accountId !== input.accountId || found.planId !== input.planId || found.cadence !== input.cadence ||
+    (input.orderId && found.orderId !== input.orderId) || (input.providerCustomerId && found.providerCustomerId && found.providerCustomerId !== input.providerCustomerId)) throw new Error('subscription_identity_conflict')
   return found
 }
 
 async function readCycle(db: D1DatabaseLike, provider: string, invoiceId: string) {
-  return db.prepare(`SELECT id, provider_invoice_id, provider_subscription_id, credits, credits_granted, state FROM app_billing_cycles WHERE provider = ? AND provider_invoice_id = ? LIMIT 1`).bind(provider, invoiceId).first<{ id: string; provider_invoice_id: string; provider_subscription_id: string; credits: number; credits_granted: number; state: 'paid' | 'failed' | 'pending' }>()
+  return db.prepare(`SELECT id, account_id, grant_key, refunded_at, provider_invoice_id, provider_subscription_id, credits, credits_granted, state FROM app_billing_cycles WHERE provider = ? AND provider_invoice_id = ? LIMIT 1`).bind(provider, invoiceId).first<{ id: string; account_id: string; grant_key: string | null; refunded_at: number | null; provider_invoice_id: string; provider_subscription_id: string; credits: number; credits_granted: number; state: 'paid' | 'failed' | 'pending' }>()
 }
 
 async function upsertCycle(db: D1DatabaseLike, input: CycleInput) {
   const now = input.now ?? Date.now()
   await db.prepare(`INSERT INTO app_billing_cycles
-    (id, provider, provider_invoice_id, provider_subscription_id, account_id, order_id, plan_id, cadence, state, period_start, period_end, amount_cents, currency, credits, credits_granted, event_id, occurred_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    (id, provider, provider_invoice_id, provider_subscription_id, account_id, order_id, plan_id, cadence, state, period_start, period_end, amount_cents, currency, credits, credits_granted, event_id, occurred_at, created_at, updated_at, grant_key, payment_intent_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(provider, provider_invoice_id) DO UPDATE SET
       state = excluded.state,
       period_start = COALESCE(excluded.period_start, app_billing_cycles.period_start),
       period_end = COALESCE(excluded.period_end, app_billing_cycles.period_end),
       amount_cents = COALESCE(excluded.amount_cents, app_billing_cycles.amount_cents),
       currency = COALESCE(excluded.currency, app_billing_cycles.currency),
-      credits = excluded.credits,
+      grant_key = COALESCE(grant_key, excluded.grant_key),
+      payment_intent_id = COALESCE(payment_intent_id, excluded.payment_intent_id),
       event_id = excluded.event_id,
       occurred_at = excluded.occurred_at,
-      updated_at = excluded.updated_at`).bind(
+      updated_at = excluded.updated_at
+    WHERE account_id = excluded.account_id AND provider_subscription_id = excluded.provider_subscription_id
+      AND refunded_at IS NULL AND state <> 'paid'
+      AND (excluded.state = 'paid' OR occurred_at <= excluded.occurred_at)`).bind(
     `cycle_${input.provider}_${input.providerInvoiceId}`.slice(0, 200), input.provider, input.providerInvoiceId, input.providerSubscriptionId, input.accountId,
     input.orderId ?? null, input.planId, input.cadence, input.state, input.periodStart ?? null, input.periodEnd ?? null,
-    input.amountCents ?? null, input.currency ?? null, input.credits, input.eventId, input.occurredAt, now, now,
+    input.amountCents ?? null, input.currency ?? null, input.eventId, input.occurredAt, now, now, input.grantKey, input.paymentIntent,
   ).run()
   return readCycle(db, input.provider, input.providerInvoiceId)
 }
@@ -205,50 +223,71 @@ export async function applySubscriptionWebhook(input: {
   now?: number
 }): Promise<{ subscription: BillingSubscription | null; cycleGranted: boolean; replayed: boolean; revoked: boolean; reason?: string }> {
   if (!isSubscriptionEvent(input.event.eventType)) throw new Error('not_subscription_event')
-  const payload = input.event.payload
-  const subscriptionId = input.event.subscriptionId
+  const { event, commerceDb, accountDb } = input
+  const { provider, subscriptionId, invoiceId, eventType, occurredAt } = event
   if (!subscriptionId) throw new Error('subscription_id_required')
-  const existing = await findBillingSubscription(input.commerceDb, input.event.provider, subscriptionId)
-  const accountId = input.event.accountId ?? existing?.accountId
-  const planId = input.event.planId ?? existing?.planId
-  const cadence = input.event.cadence ?? existing?.cadence
+  const existing = await findBillingSubscription(commerceDb, provider, subscriptionId)
+  const accountId = event.accountId ?? existing?.accountId
+  const planId = event.planId ?? existing?.planId
+  const cadence = event.cadence ?? existing?.cadence
+  const orderId = event.orderId.startsWith('ord_') ? event.orderId : existing?.orderId
   if (!accountId || !planId || !cadence) throw new Error('subscription_identity_missing')
-  const periodStart = input.event.periodStart ?? existing?.currentPeriodStart ?? null
-  const periodEnd = input.event.periodEnd ?? existing?.currentPeriodEnd ?? null
-  const status = normalizeSubscriptionStatus(input.event.subscriptionStatus ?? existing?.status, input.event.cancelAtPeriodEnd ?? existing?.cancelAtPeriodEnd ?? false, periodEnd, input.now)
-  const subscription = await upsertBillingSubscription(input.commerceDb, {
-    provider: input.event.provider,
-    providerSubscriptionId: subscriptionId,
-    providerCustomerId: input.event.providerCustomerId ?? existing?.providerCustomerId,
-    accountId,
-    orderId: input.event.orderId?.startsWith('ord_') ? input.event.orderId : existing?.orderId,
-    planId,
-    cadence,
-    status: input.event.eventType === 'subscription_deleted' ? 'canceled' : status,
-    currentPeriodStart: periodStart,
-    currentPeriodEnd: periodEnd,
-    cancelAtPeriodEnd: input.event.cancelAtPeriodEnd ?? existing?.cancelAtPeriodEnd ?? false,
-    canceledAt: input.event.canceledAt ?? existing?.canceledAt ?? (input.event.eventType === 'subscription_deleted' ? input.event.occurredAt : null),
-    defaultPaymentMethodStatus: input.event.defaultPaymentMethodStatus ?? existing?.defaultPaymentMethodStatus,
-    lastInvoiceId: input.event.invoiceId ?? existing?.lastInvoiceId,
-    now: input.now,
+  const paid = eventType === 'subscription_invoice_paid'
+  const failed = eventType === 'subscription_invoice_failed'
+  const initial = event.payload.billingReason === 'subscription_create'
+  const deleted = eventType === 'subscription_deleted'
+  const skip = (reason: string) => ({ subscription: existing, cycleGranted: false, replayed: true, revoked: false, reason })
+  if (existing && (accountId !== existing.accountId || planId !== existing.planId || cadence !== existing.cadence ||
+    (orderId && existing.orderId && orderId !== existing.orderId) || (event.providerCustomerId && existing.providerCustomerId && event.providerCustomerId !== existing.providerCustomerId))) throw new Error('subscription_identity_conflict')
+  if (!deleted && (existing?.status === 'canceled' || existing?.status === 'expired')) return skip('subscription_ended')
+  if (provider === 'stripe' && (paid || failed) && !initial && event.payload.billingReason !== 'subscription_cycle') return skip('unsupported_invoice_reason')
+  if (provider === 'stripe' || orderId) {
+    if (!orderId) throw new Error('subscription_identity_missing')
+    const order = await commerceDb.prepare('SELECT account_id, plan_id, cadence, provider, amount_cents, currency, state FROM app_checkout_orders WHERE id = ?')
+      .bind(orderId).first<{ account_id: string; plan_id: string; cadence: string; provider: string; amount_cents: number; currency: string; state: string }>()
+    if (!order || order.account_id !== accountId || order.plan_id !== planId || order.cadence !== cadence || (order.provider === 'stripe') !== (provider === 'stripe')) throw new Error('subscription_identity_conflict')
+    if (provider === 'stripe' && !existing) {
+      const other = await commerceDb.prepare("SELECT 1 FROM app_billing_subscriptions WHERE provider = 'stripe' AND order_id = ? AND provider_subscription_id <> ? LIMIT 1")
+        .bind(orderId, subscriptionId).first()
+      if (other) throw new Error('subscription_identity_conflict')
+    }
+    if (paid && initial && order.state === 'refunded') return skip('order_refunded')
+    if (provider === 'stripe' && paid && (event.amountCents !== order.amount_cents || event.currency !== order.currency)) throw new Error('invoice_amount_mismatch')
+  }
+  const periodStart = event.periodStart ?? existing?.currentPeriodStart ?? null
+  const periodEnd = event.periodEnd ?? existing?.currentPeriodEnd ?? null
+  const cancel = event.cancelAtPeriodEnd ?? existing?.cancelAtPeriodEnd ?? false
+  let cycle = null
+  if (paid || failed) {
+    if (!invoiceId) throw new Error('invoice_id_required')
+    const grantKey = initial && orderId ? `billing-grant:${orderId}` : `billing-cycle:${provider}:${subscriptionId}:${invoiceId}`
+    cycle = await upsertCycle(commerceDb, {
+      provider, providerInvoiceId: invoiceId, providerSubscriptionId: subscriptionId, accountId, orderId, planId, cadence,
+      state: paid ? 'paid' : 'failed', periodStart, periodEnd, amountCents: event.amountCents, currency: event.currency,
+      grantKey: paid ? grantKey : null, paymentIntent: paid && typeof event.payload.paymentIntentId === 'string' ? event.payload.paymentIntentId : null,
+      eventId: event.eventId, occurredAt, now: input.now,
+    })
+    if (!cycle || cycle.provider_subscription_id !== subscriptionId || cycle.account_id !== accountId) throw new Error('cycle_identity_conflict')
+    if (cycle.refunded_at != null || (failed && cycle.state === 'paid') || cycle.credits_granted) return skip('invoice_already_settled')
+    if (paid && cycle.grant_key !== grantKey) throw new Error('cycle_identity_conflict')
+  }
+  const status = deleted ? 'canceled' : failed ? 'past_due' : normalizeSubscriptionStatus(paid ? 'active' : event.subscriptionStatus ?? existing?.status, cancel, periodEnd, input.now)
+  const subscription = await upsertBillingSubscription(commerceDb, {
+    provider, providerSubscriptionId: subscriptionId, providerCustomerId: event.providerCustomerId ?? existing?.providerCustomerId,
+    accountId, orderId, planId, cadence, status, currentPeriodStart: periodStart, currentPeriodEnd: periodEnd,
+    cancelAtPeriodEnd: cancel, canceledAt: event.canceledAt ?? existing?.canceledAt ?? (deleted ? occurredAt : null),
+    defaultPaymentMethodStatus: event.defaultPaymentMethodStatus ?? existing?.defaultPaymentMethodStatus,
+    lastInvoiceId: invoiceId ?? existing?.lastInvoiceId, now: occurredAt, invoiceFailure: failed,
   })
-  if (input.event.eventType === 'subscription_deleted') {
-    if (!input.accountDb) throw new Error('account_unavailable_for_subscription_revoke')
-    const revoked = await revokeAccountEntitlementForSubscription(input.accountDb, { userId: accountId, subscriptionId, orderId: subscription.orderId, now: input.event.occurredAt })
-    return { subscription, cycleGranted: false, replayed: false, revoked: revoked.revoked, reason: 'subscription_deleted' }
+  const result = { subscription, cycleGranted: false, replayed: false, revoked: false }
+  if (deleted) {
+    if (!accountDb) throw new Error('account_unavailable_for_subscription_revoke')
+    const revoked = await revokeAccountEntitlementForSubscription(accountDb, { userId: accountId, subscriptionId, orderId: subscription.orderId, now: occurredAt, provider })
+    return { ...result, revoked: revoked.revoked, replayed: revoked.replayed, reason: 'subscription_deleted' }
   }
-  if (input.event.eventType === 'subscription_invoice_failed') {
-    if (!input.event.invoiceId) throw new Error('invoice_id_required')
-    await upsertCycle(input.commerceDb, { provider: input.event.provider, providerInvoiceId: input.event.invoiceId, providerSubscriptionId: subscriptionId, accountId, orderId: subscription.orderId, planId, cadence, state: 'failed', periodStart, periodEnd, amountCents: input.event.amountCents, currency: input.event.currency, credits: 0, eventId: input.event.eventId, occurredAt: input.event.occurredAt, now: input.now })
-    return { subscription, cycleGranted: false, replayed: false, revoked: false, reason: 'invoice_payment_failed' }
-  }
-  if (input.event.eventType === 'subscription_updated') return { subscription, cycleGranted: false, replayed: false, revoked: false, reason: 'subscription_updated' }
-  if (!input.event.invoiceId) throw new Error('invoice_id_required')
-  const cycle = await upsertCycle(input.commerceDb, { provider: input.event.provider, providerInvoiceId: input.event.invoiceId, providerSubscriptionId: subscriptionId, accountId, orderId: subscription.orderId, planId, cadence, state: 'paid', periodStart, periodEnd, amountCents: input.event.amountCents, currency: input.event.currency, credits: Number(payload.credits ?? 0) || 0, eventId: input.event.eventId, occurredAt: input.event.occurredAt, now: input.now })
-  if (!cycle || Number(cycle.credits_granted) === 1) return { subscription, cycleGranted: false, replayed: true, revoked: false, reason: 'invoice_already_granted' }
-  if (!input.accountDb) throw new Error('account_unavailable_for_cycle_grant')
-  const grant = await grantAccountEntitlementForBillingCycle(input.accountDb, { userId: accountId, planId, idempotencyKey: `billing-cycle:${input.event.provider}:${subscriptionId}:${input.event.invoiceId}`, activeUntil: periodEnd, now: input.event.occurredAt })
-  await input.commerceDb.prepare('UPDATE app_billing_cycles SET credits = ?, credits_granted = 1, updated_at = ? WHERE provider = ? AND provider_invoice_id = ?').bind(grant.units, input.now ?? Date.now(), input.event.provider, input.event.invoiceId).run()
-  return { subscription, cycleGranted: grant.granted, replayed: grant.replayed, revoked: false, reason: 'invoice_paid' }
+  if (!paid || !cycle?.grant_key || subscription.status === 'canceled' || subscription.status === 'expired') return { ...result, reason: failed ? 'invoice_payment_failed' : 'subscription_updated' }
+  if (!accountDb) throw new Error('account_unavailable_for_cycle_grant')
+  const grant = await grantAccountEntitlementForBillingCycle(accountDb, { userId: accountId, planId, cadence, subscriptionId, idempotencyKey: cycle.grant_key, activeUntil: event.periodEnd, confirmed: event.periodEnd != null, now: occurredAt })
+  await commerceDb.prepare('UPDATE app_billing_cycles SET credits = ?, credits_granted = 1, updated_at = ? WHERE id = ? AND refunded_at IS NULL').bind(grant.units, input.now ?? Date.now(), cycle.id).run()
+  return { ...result, cycleGranted: grant.granted, replayed: grant.replayed, reason: 'invoice_paid' }
 }

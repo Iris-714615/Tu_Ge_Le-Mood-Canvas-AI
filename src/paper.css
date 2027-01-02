@@ -1982,7 +1982,16 @@ header {
   cursor: pointer;
 }
 .subscription-cadence button.is-active { background: var(--tugele-forest); color: #fffdf8; }
-.subscription-cadence em { color: var(--tugele-gold); font-size: 9px; font-style: normal; }
+.subscription-cadence { min-inline-size: 0; }
+.subscription-cadence legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.subscription-cadence em { color: #875b18; font-size: 10px; font-style: normal; letter-spacing: 0; }
+.subscription-cadence em::after, .membership-entry em::after { content: none; }
+.subscription-cadence button:focus-visible { outline: 3px solid #247b67; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .subscription-dialog .subscription-cadence { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+  .subscription-dialog .subscription-cadence button { flex-direction: column; gap: 1px; min-height: 42px; padding: 4px 6px; line-height: 1.25; }
+  .subscription-dialog .subscription-cadence em { white-space: normal; }
+}
 .subscription-cadence button.is-active em { color: #f7d890; }
 .subscription-plan-annual { color: #8a744f; font-size: 10px; line-height: 1.35; }
 .subscription-plan.is-selected { box-shadow: 0 14px 36px rgb(23 60 49 / 13%); }
@@ -2188,7 +2197,10 @@ header {
 .subscription-balance-card, .subscription-current-card { min-height: 120px; border: 1px solid #dfe7dc; border-radius: 14px; background: #fffefa; box-shadow: none; }
 .subscription-balance-card { background: #193f32; color: #f9f5e8; }
 .subscription-balance-card span, .subscription-current-card span { font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
-.subscription-balance-card small { color: rgb(249 245 232 / 70%); }
+.subscription-dialog .subscription-balance-card span { color: #d6eddc; }
+.subscription-balance-card small { color: #e2ebda; }
+.subscription-dialog .subscription-plan-main small, .subscription-dialog .subscription-plan-price small, .subscription-dialog .subscription-plan-credits small { letter-spacing: 0; color: #536c60; font-size: 11px; }
+.subscription-dialog .subscription-plan-index { flex: none; }
 .subscription-current-card strong { color: #193f32; font-size: 24px; letter-spacing: -.06em; }
 .subscription-trial-banner { border: 1px solid #e7d8b8; border-radius: 14px; background: #fbf4e3; }
 .subscription-section-heading { margin-top: 30px; padding-bottom: 10px; border-bottom: 1px solid #dfe7dc; }
@@ -2318,11 +2330,45 @@ header {
 .account-auth-form .account-primary { border-radius: 13px; background: linear-gradient(135deg, #1e6c58, #0d382e); box-shadow: 0 12px 22px rgb(9 43 37 / 20%), inset 0 1px 0 rgb(255 255 255 / 14%); }
 .account-auth-form .account-primary:hover { background: linear-gradient(135deg, #287e68, #0b3028); }
 
-.subscription-dialog { width: min(96vw, 1080px); }
-.subscription-card { padding: 42px 46px 34px; border-radius: 30px; background: radial-gradient(circle at 12% 0%, rgb(217 166 75 / 12%), transparent 22%), radial-gradient(circle at 98% 24%, rgb(43 117 98 / 10%), transparent 24%), linear-gradient(145deg, #fbfcf6 0%, #f1f5ed 100%); }
+.subscription-dialog { width: min(96vw, 1080px); max-height: 90dvh; border-radius: 30px; overscroll-behavior: contain; }
+.subscription-card { overflow: clip; padding: 32px 40px 30px; border-radius: 30px; background: radial-gradient(circle at 12% 0%, rgb(217 166 75 / 12%), transparent 22%), radial-gradient(circle at 98% 24%, rgb(43 117 98 / 10%), transparent 24%), linear-gradient(145deg, #fbfcf6 0%, #f1f5ed 100%); }
 .subscription-hero { position: relative; }
 .subscription-hero::after { position: absolute; right: 2px; top: 6px; width: 84px; height: 84px; border: 1px solid rgb(217 166 75 / 28%); border-radius: 50%; box-shadow: 0 0 0 12px rgb(217 166 75 / 6%), 0 0 0 24px rgb(217 166 75 / 3%); content: ''; pointer-events: none; }
-.subscription-hero h2 { max-width: 16ch; text-wrap: balance; }
+.subscription-hero h2 { max-width: 95%; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.045em; text-wrap: balance; }
+.subscription-hero p { max-width: 60ch; font-size: 14px; }
+.subscription-plan-main > span:last-child { min-width: 0; }
+.subscription-plan-main small, .subscription-current-card small { overflow-wrap: anywhere; white-space: normal; }
+.subscription-current-card, .subscription-balance-card { min-width: 0; }
+.subscription-dialog .subscription-plan-features { min-width: 0; width: 100%; }
+.subscription-dialog .subscription-plan-features span { min-width: 0; font-size: 12px; align-items: center; white-space: normal; overflow-wrap: anywhere; }
+.subscription-dialog .subscription-commit-bar small, .subscription-dialog .subscription-history-actions small { letter-spacing: 0; }
+@media (min-width: 761px) and (max-width: 980px) {
+  .subscription-dialog .subscription-plan-features { column-gap: 16px; }
+}
+.subscription-dialog .subscription-plan-features svg { height: 14px; }
+.subscription-dialog .subscription-plan-action { margin-block: auto; padding: 8px 0; border: 0; }
+.subscription-dialog .subscription-plan:focus-visible { outline: 3px solid #247b67; outline-offset: 2px; }
+@media (min-width: 981px) {
+  .subscription-plan { grid-template-columns: minmax(0, 1.1fr) 136px 96px minmax(0, 1fr) 124px; }
+}
+@media (max-width: 760px) {
+  .subscription-dialog .subscription-hero::after { display: none; }
+  .subscription-cycle-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .subscription-cycle-card small { grid-column: 1; }
+  .subscription-cycle-action { grid-column: 2; grid-row: 1 / 3; min-height: 42px; max-width: 125px; }
+  .subscription-dialog .subscription-current-card { grid-template-columns: minmax(0, 1fr); }
+  .subscription-dialog .subscription-current-card small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .subscription-dialog .subscription-history-row-main small { white-space: normal; text-wrap: pretty; }
+  .subscription-dialog .subscription-history-export, .subscription-dialog .subscription-history-retry { min-height: 42px; }
+  .subscription-dialog .subscription-plan-price strong { font-size: clamp(15px, 4.8vw, 19px); white-space: normal; }
+  .subscription-dialog .subscription-plan { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .subscription-plan-main { grid-column: 1 / -1; }
+  .subscription-plan-main small { max-width: none; }
+  .subscription-plan-price { grid-row: 2; grid-column: 1; justify-self: start; }
+  .subscription-plan-credits { grid-row: 2; grid-column: 2; justify-items: end; }
+  .subscription-plan-features { grid-row: 3; }
+  .subscription-dialog .subscription-plan-action { padding-block: 4px; }
+}
 .subscription-status-grid { gap: 14px; }
 .subscription-balance-card, .subscription-current-card { position: relative; overflow: hidden; min-height: 132px; border-radius: 18px; box-shadow: 0 12px 24px rgb(9 43 37 / 8%), inset 0 1px 0 rgb(255 255 255 / 50%); }
 .subscription-balance-card::after, .subscription-current-card::after { position: absolute; right: -24px; bottom: -40px; width: 140px; height: 140px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 50%; box-shadow: 0 0 0 14px rgb(255 255 255 / 5%), 0 0 0 28px rgb(255 255 255 / 3%); content: ''; }

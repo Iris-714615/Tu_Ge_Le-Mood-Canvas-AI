@@ -43,39 +43,58 @@ export async function ensureAccountTrial(db: D1DatabaseLike, userId: string, now
 }
 
 export async function consumeAccountCredits(db: D1DatabaseLike, userId: string, units: number, idempotencyKey: string, now = Date.now()) {
-  const replay = await db.prepare('SELECT balance_after FROM app_credit_events WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first<{ balance_after?: number }>()
-  if (replay && typeof replay.balance_after === 'number') return { entitlement: await readAccountEntitlement(db, userId), replayed: true, insufficient: false }
-  const current = await ensureAccountTrial(db, userId, now)
-  if (!current || current.credits < units) return { entitlement: current, replayed: false, insufficient: true }
-  const nextBalance = current.credits - units
+  if (!Number.isSafeInteger(units) || units < 1 || !idempotencyKey || idempotencyKey.startsWith('billing-') || idempotencyKey.endsWith(':release')) throw new Error('invalid_reservation')
+  await ensureAccountTrial(db, userId, now)
+  const id = crypto.randomUUID()
   const updated = new Date(now).toISOString()
-  const result = await db.prepare('UPDATE app_entitlements SET credits = ?, consumed_credits = consumed_credits + ?, updated_at = ? WHERE user_id = ? AND credits >= ?')
-    .bind(nextBalance, units, updated, userId, units).run() as { meta?: { changes?: number } }
-  if ((result.meta?.changes ?? 0) < 1) return { entitlement: await readAccountEntitlement(db, userId), replayed: false, insufficient: true }
-  await db.prepare('INSERT INTO app_credit_events (id, user_id, idempotency_key, kind, units, balance_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), userId, idempotencyKey, 'consume', units, nextBalance, updated).run()
-  return { entitlement: await readAccountEntitlement(db, userId), replayed: false, insufficient: false }
+  await db.batch([
+    db.prepare(`INSERT INTO app_credit_events (id, user_id, idempotency_key, kind, units, balance_after, created_at)
+      SELECT ?, user_id, ?, 'consume', ?, credits - ?, ? FROM app_entitlements
+      WHERE user_id = ? AND credits >= ? AND active_until > ?
+      ON CONFLICT(user_id, idempotency_key) DO NOTHING`).bind(id, idempotencyKey, units, units, updated, userId, units, updated),
+    // Allocate paid credits by earliest expiry. Any unallocated remainder is
+    // the trial or legacy balance and is never reclaimed by a new refund.
+    db.prepare(`INSERT INTO app_credit_allocations (consume_id, grant_id, units)
+      SELECT ?, grant_id, MIN(remaining, ? - prior) FROM (
+        SELECT grant_id, remaining, SUM(remaining) OVER (ORDER BY valid_until, grant_id) - remaining AS prior
+        FROM app_credit_lots WHERE user_id = ? AND revoked_by IS NULL AND remaining > 0
+      ) WHERE prior < ? AND EXISTS (SELECT 1 FROM app_credit_events WHERE id = ?)`)
+      .bind(id, units, userId, units, id),
+    db.prepare(`UPDATE app_credit_lots SET remaining = remaining - a.units FROM app_credit_allocations a
+      WHERE a.grant_id = app_credit_lots.grant_id AND a.consume_id = ?`).bind(id),
+    db.prepare(`UPDATE app_entitlements SET credits = credits - ?, consumed_credits = consumed_credits + ?, updated_at = ?
+      WHERE user_id = ? AND EXISTS (SELECT 1 FROM app_credit_events WHERE id = ?)`)
+      .bind(units, units, updated, userId, id),
+  ])
+  const event = await db.prepare(`SELECT id FROM app_credit_events WHERE user_id = ? AND idempotency_key = ? AND kind = 'consume' AND units = ?
+    AND NOT EXISTS (SELECT 1 FROM app_credit_events WHERE user_id = ? AND idempotency_key = ? AND kind = 'release')`)
+    .bind(userId, idempotencyKey, units, userId, `${idempotencyKey}:release`).first<{ id: string }>()
+  return { entitlement: await readAccountEntitlement(db, userId), replayed: Boolean(event && event.id !== id), insufficient: !event }
 }
 
-
-/**
- * Releases a reading reservation after a provider, transport, or response-contract failure.
- * The original consume event stays in the ledger and a unique release event makes retries safe.
- */
 export async function releaseAccountCredits(db: D1DatabaseLike, userId: string, units: number, idempotencyKey: string, now = Date.now()) {
-  const releaseKey = `${idempotencyKey}:release`
-  const replay = await db.prepare('SELECT balance_after FROM app_credit_events WHERE user_id = ? AND idempotency_key = ?').bind(userId, releaseKey).first<{ balance_after?: number }>()
-  if (replay && typeof replay.balance_after === 'number') return { entitlement: await readAccountEntitlement(db, userId), replayed: true, released: true }
-  const consumed = await db.prepare('SELECT units FROM app_credit_events WHERE user_id = ? AND idempotency_key = ? AND kind = ?').bind(userId, idempotencyKey, 'consume').first<{ units?: number }>()
-  if (!consumed || typeof consumed.units !== 'number' || consumed.units < units) return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: false }
-  const current = await ensureAccountTrial(db, userId, now)
-  if (!current) return { entitlement: null, replayed: false, released: false }
+  const id = crypto.randomUUID()
+  const key = `${idempotencyKey}:release`
   const updated = new Date(now).toISOString()
-  const nextBalance = current.credits + units
-  const result = await db.prepare('UPDATE app_entitlements SET credits = ?, consumed_credits = MAX(0, consumed_credits - ?), updated_at = ? WHERE user_id = ?')
-    .bind(nextBalance, units, updated, userId).run() as { meta?: { changes?: number } }
-  if ((result.meta?.changes ?? 0) < 1) return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: false }
-  await db.prepare('INSERT INTO app_credit_events (id, user_id, idempotency_key, kind, units, balance_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), userId, releaseKey, 'release', units, nextBalance, updated).run()
-  return { entitlement: await readAccountEntitlement(db, userId), replayed: false, released: true }
+  await db.batch([
+    db.prepare(`INSERT INTO app_credit_events (id, user_id, idempotency_key, kind, units, balance_after, created_at)
+      SELECT ?, e.user_id, ?, 'release', c.units, e.credits + c.units - COALESCE((
+        SELECT SUM(a.units) FROM app_credit_allocations a JOIN app_credit_lots l ON l.grant_id = a.grant_id
+        WHERE a.consume_id = c.id AND l.revoked_by IS NOT NULL), 0), ? FROM app_entitlements e
+      JOIN app_credit_events c ON e.user_id = c.user_id WHERE e.user_id = ? AND c.idempotency_key = ? AND c.kind = 'consume' AND c.units = ?
+      ON CONFLICT(user_id, idempotency_key) DO NOTHING`).bind(id, key, updated, userId, idempotencyKey, units),
+    db.prepare(`UPDATE app_credit_lots SET remaining = remaining + a.units FROM app_credit_allocations a
+      WHERE a.grant_id = app_credit_lots.grant_id AND revoked_by IS NULL
+        AND a.consume_id = (SELECT id FROM app_credit_events WHERE user_id = ? AND idempotency_key = ?)
+        AND EXISTS (SELECT 1 FROM app_credit_events WHERE id = ?)`)
+      .bind(userId, idempotencyKey, id),
+    db.prepare(`UPDATE app_entitlements SET credits = r.balance_after,
+      granted_credits = granted_credits - (credits + r.units - r.balance_after),
+      consumed_credits = MAX(0, consumed_credits - r.units), updated_at = ?
+      FROM app_credit_events r WHERE app_entitlements.user_id = ? AND r.id = ?`)
+      .bind(updated, userId, id),
+  ])
+  const event = await db.prepare("SELECT id FROM app_credit_events WHERE user_id = ? AND idempotency_key = ? AND kind = 'release' AND units = ?")
+    .bind(userId, key, units).first<{ id: string }>()
+  return { entitlement: await readAccountEntitlement(db, userId), replayed: Boolean(event && event.id !== id), released: Boolean(event) }
 }

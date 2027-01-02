@@ -37,8 +37,8 @@ export const PRODUCT_PLANS: readonly ProductPlan[] = [
     sketchbookLimit: 8,
     priceCents: 0,
     annualPriceCents: 0,
-    features: ['每月 2 次基础读画', '本机保存画册与回信', '保留你的原话和纠正'],
-    featuresEn: ['2 readings each month', 'Local sketchbook and letters', 'Your words and corrections stay yours'],
+    features: ['7 天内体验 2 次基础读画', '本机保存画册与回信', '保留你的原话和纠正'],
+    featuresEn: ['2 readings in your 7-day trial', 'Local sketchbook and letters', 'Your words and corrections stay yours'],
   },
   {
     id: 'gentle',
@@ -126,14 +126,17 @@ export function releaseCredits(entitlement: ProductEntitlement, units: number, n
   }
 }
 
+export function creditsForPeriod(plan: ProductPlan, cadence: 'monthly' | 'annual') {
+  return plan.monthlyCredits * (plan.id !== 'free' && cadence === 'annual' ? 12 : 1)
+}
+
 export function formatPlanPrice(plan: ProductPlan, locale: 'zh' | 'en', cadence: 'monthly' | 'annual' = 'monthly') {
   if (plan.priceCents === 0) return locale === 'en' ? 'Free' : '免费'
   const cents = cadence === 'annual' ? plan.annualPriceCents : plan.priceCents
   if (cents == null) return locale === 'en' ? 'Coming soon' : '即将开放'
   const amount = (cents / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
   if (cadence === 'annual') {
-    const monthly = (cents / 1200).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
-    return locale === 'en' ? `¥${monthly} / month` : `¥${monthly} / 月`
+    return locale === 'en' ? `¥${amount} / year` : `¥${amount} / 年`
   }
   return locale === 'en' ? `¥${amount} / month` : `¥${amount} / 月`
 }

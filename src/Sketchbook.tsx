@@ -327,6 +327,8 @@ export function Sketchbook() {
   useEffect(() => {
     setEntitlement(readProductEntitlement(accountUser?.id || 'guest'));
   }, [accountUser]);
+  const availableReadings = entitlement?.activeUntil != null && entitlement.activeUntil <= Date.now() ? 0 : entitlement?.credits ?? TRIAL_CREDITS;
+  const issuedReadings = Math.max(availableReadings, entitlement?.grantedCredits ?? TRIAL_CREDITS);
   async function releaseReadingCredit(units = 1, idempotencyKey = '') {
     if (!idempotencyKey) return false
     if (accountUser) {
@@ -337,8 +339,8 @@ export function Sketchbook() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ units, idempotencyKey }),
         })
-        const body = await response.json().catch(() => ({})) as { entitlement?: ProductEntitlement }
-        if (response.ok && body.entitlement) { setEntitlement(body.entitlement); return true }
+        const body = await response.json().catch(() => ({})) as { entitlement?: ProductEntitlement; released?: boolean }
+        if (response.ok && body.released && body.entitlement) { setEntitlement(body.entitlement); return true }
       } catch { /* A later entitlement refresh can recover a transient release failure. */ }
       return false
     }
@@ -1431,9 +1433,9 @@ export function Sketchbook() {
             <span className="membership-entry-mark" aria-hidden="true"><Sparkles /></span>
             <span className="membership-entry-copy">
               <small>{entitlement ? (locale === 'en' ? planById(entitlement.planId).nameEn : planById(entitlement.planId).name) : (locale === 'en' ? 'Free reading' : '免费体验')}</small>
-              <strong className="tabular-nums">{entitlement?.credits ?? TRIAL_CREDITS}<em> / {entitlement ? planById(entitlement.planId).monthlyCredits : TRIAL_CREDITS}</em></strong>
+              <strong className="tabular-nums">{availableReadings}<em>{entitlement && entitlement.planId !== 'free' ? (locale === 'en' ? ' left' : ' 次') : ` / ${TRIAL_CREDITS}`}</em></strong>
             </span>
-            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, ((entitlement?.credits ?? TRIAL_CREDITS) / Math.max(1, entitlement ? planById(entitlement.planId).monthlyCredits : TRIAL_CREDITS)) * 100)}%` }} /></span>
+            <span className="membership-entry-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (availableReadings / Math.max(1, issuedReadings)) * 100)}%` }} /></span>
             <span className="membership-entry-action">{locale === 'en' ? 'Plans' : '方案'}<ArrowRight aria-hidden="true" /></span>
           </button>
           <div className="language-switcher-shell">

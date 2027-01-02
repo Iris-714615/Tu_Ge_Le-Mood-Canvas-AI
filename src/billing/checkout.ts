@@ -11,8 +11,8 @@ export type CheckoutRequest = {
 }
 
 export function buildCheckoutRequest(input: { accountId: string; planId: string; cadence?: string; idempotencyKey?: unknown }): CheckoutRequest | null {
-  const plan = PRODUCT_PLANS.find(item => item.id === input.planId && item.id !== 'free')
-  if (!plan || !input.accountId) return null
+  const plan = PRODUCT_PLANS.find(item => item.id === input.planId && (item.id === 'gentle' || item.id === 'deep'))
+  if (!plan || !input.accountId || (input.cadence && input.cadence !== 'monthly' && input.cadence !== 'annual')) return null
   const cadence = input.cadence === 'annual' ? 'annual' : 'monthly'
   const amountCents = cadence === 'annual' ? plan.annualPriceCents : plan.priceCents
   if (!amountCents || amountCents <= 0) return null

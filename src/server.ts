@@ -66,15 +66,12 @@ import { membershipInterestKey, normalizeIdempotencyKey } from './billing/idempo
 import { createAccountSnapshot } from './billing/account-snapshot'
 import { buildCheckoutRequest } from './billing/checkout'
 import { checkoutOrderNextAction, createCheckoutOrderIntent, mapCheckoutOrderRow, type CheckoutOrderRow } from './billing/order-intent'
-import { applyPaymentEvent } from './billing/payment-state'
-import { parseCheckoutWebhook, validateCheckoutWebhookOrder } from './billing/order-webhook'
-import { applySubscriptionWebhook, isSubscriptionEvent, normalizeSubscriptionStatus, readBillingSubscription, upsertBillingSubscription } from './billing/subscription-lifecycle'
-import { validateWebhookTiming, verifyWebhookSignature } from './billing/webhook'
-import { readBillingHistory, renderBillingHistoryCsv } from './billing/billing-history'
-import { normalizeStripeCheckoutWebhook, verifyStripeWebhookSignature } from './billing/stripe-webhook'
-import { grantAccountEntitlementForOrder, revokeAccountEntitlementForOrder } from './billing/entitlement-grant'
+import { reconciliationOperation } from './billing/billing-reconciliation'
+import { handleBillingWebhook } from './billing/settlement'
+import { normalizeSubscriptionStatus, readBillingSubscription, upsertBillingSubscription } from './billing/subscription-lifecycle'
+import { publicBillingHistory, publicSubscription, readBillingHistory, renderBillingHistoryCsv } from './billing/billing-history'
 import { createNormalizedCheckoutSession, resolvePaymentProvider, selectConfiguredProvider, type PaymentProviderName, type ProviderCheckoutInput } from './billing/payment-provider'
-import { evaluatePaymentReadiness, publicPaymentReadiness } from './billing/payment-readiness'
+import { evaluatePaymentReadiness, membershipPaymentReadiness, publicPaymentReadiness } from './billing/payment-readiness'
 import { evaluateLaunchReadiness } from './billing/launch-readiness'
 import { buildLaunchReport } from './billing/launch-report'
 import { parseQualityFeedbackSubmission, persistQualityFeedback } from './billing/quality-feedback-receiver'
@@ -161,6 +158,7 @@ let cachedAdminRegistry: AdminOperationRegistry | null = null
 function getAdminRegistry(): AdminOperationRegistry {
   if (!cachedAdminRegistry) {
     cachedAdminRegistry = createAdminOperationRegistry([
+      reconciliationOperation,
       ...(commerceAdminMod?.commerceAdminOperations ?? []),
       ...(marketingAdminMod?.marketingAdminOperations ?? []),
       ...(mediaAdminMod?.mediaAdminOperations ?? []),
@@ -283,6 +281,9 @@ function setCookie(value: string, maxAge: number, url: URL) {
 
 async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname
+  if (request.method === 'POST' && (path.startsWith('/api/account/') || path === '/api/billing/checkout') && request.headers.get('origin') !== url.origin) {
+    return json({ error: 'forbidden' }, 403)
+  }
   if (path === '/api/version' && request.method === 'GET') {
     if (!await canReadVersion(request, env)) return json({ error: 'sign_in_required' }, 401)
     return json({
@@ -302,7 +303,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (user && env.ACCOUNT_DB) {
       try { entitlement = await ensureAccountTrial(env.ACCOUNT_DB, user.id) } catch { entitlement = null }
     }
-    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
+    const billingReadiness = membershipPaymentReadiness(env as unknown as Record<string, unknown>)
     return json({
       configured: Boolean(env.ACCOUNT_DB),
       billingConfigured: Boolean(env.COMMERCE_DB),
@@ -353,7 +354,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     }
   }
   if (path === '/api/health/launch' && request.method === 'GET') {
-    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
+    const billingReadiness = membershipPaymentReadiness(env as unknown as Record<string, unknown>)
     const readiness = evaluateLaunchReadiness({
       accountDb: Boolean(env.ACCOUNT_DB),
       commerceDb: Boolean(env.COMMERCE_DB),
@@ -375,6 +376,16 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (!checkout) return json({ error: 'invalid_checkout_request' }, 400)
     if (!env.COMMERCE_DB) return json({ error: 'billing_not_configured', checkout }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
     try {
+      const readiness = membershipPaymentReadiness(env as unknown as Record<string, unknown>)
+      if (!readiness.ready || !env.ACCOUNT_DB) return json({ error: 'billing_not_configured' }, 503)
+      // Do not send customers to a hosted checkout if either settlement migration is absent.
+      await Promise.all([
+        env.COMMERCE_DB.prepare('SELECT o.provider_occurred_at, c.grant_key, c.payment_intent_id, c.refunded_at FROM app_checkout_orders o, app_billing_cycles c LIMIT 0').all(),
+        env.ACCOUNT_DB.prepare('SELECT l.remaining, a.consume_id FROM app_credit_lots l, app_credit_allocations a LIMIT 0').all(),
+      ])
+      const subscribed = await env.COMMERCE_DB.prepare(`SELECT 1 FROM app_billing_subscriptions
+        WHERE account_id = ? AND status IN ('active', 'trialing', 'canceling', 'past_due') LIMIT 1`).bind(user.id).first()
+      if (subscribed) return json({ error: 'subscription_already_exists' }, 409)
       const existingRow = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at
         FROM app_checkout_orders WHERE account_id = ? AND idempotency_key = ? LIMIT 1`).bind(user.id, checkout.idempotencyKey).first<CheckoutOrderRow>()
       const existing = mapCheckoutOrderRow(existingRow)
@@ -382,6 +393,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         return json({ error: 'idempotency_conflict' }, 409, { 'X-Idempotency-Key': checkout.idempotencyKey })
       }
       const selectedProvider = existing?.provider && existing.provider !== 'pending' ? existing.provider : selectConfiguredProvider(env as unknown as Record<string, unknown>)
+      if (selectedProvider !== readiness.provider) return json({ error: 'checkout_provider_changed' }, 409)
       const order = existing ?? createCheckoutOrderIntent({
         accountId: user.id,
         planId: checkout.planId,
@@ -436,122 +448,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       return json({ error: 'checkout_storage_unavailable' }, 503, { 'X-Idempotency-Key': checkout.idempotencyKey })
     }
   }
-  if (path === '/api/billing/webhook' && request.method === 'POST') {
-    const stripeSignature = request.headers.get('Stripe-Signature')
-    const commerceSignature = request.headers.get('X-Commerce-Signature') ?? request.headers.get('X-Webhook-Signature')
-    const webhookSecret = stripeSignature ? env.STRIPE_WEBHOOK_SECRET : env.COMMERCE_WEBHOOK_SECRET
-    if (!env.COMMERCE_DB || !webhookSecret) return json({ error: 'billing_webhook_not_configured' }, 503)
-    const rawBody = await request.text()
-    if (rawBody.length > 256_000) return json({ error: 'webhook_payload_too_large' }, 413)
-    if (stripeSignature) {
-      const verification = await verifyStripeWebhookSignature(rawBody, stripeSignature, env.STRIPE_WEBHOOK_SECRET)
-      if (!verification.ok) return json({ error: 'invalid_stripe_webhook_signature' }, 401)
-    } else if (!await verifyWebhookSignature(rawBody, commerceSignature, env.COMMERCE_WEBHOOK_SECRET)) {
-      return json({ error: 'invalid_webhook_signature' }, 401)
-    }
-    let parsedBody: unknown
-    try { parsedBody = JSON.parse(rawBody) } catch { return json({ error: 'invalid_webhook_json' }, 400) }
-    const stripeEnvelope = stripeSignature ? normalizeStripeCheckoutWebhook(parsedBody) : null
-    if (stripeSignature && !stripeEnvelope) return json({ error: 'invalid_stripe_webhook_event' }, 400)
-    const event = parseCheckoutWebhook(stripeEnvelope ?? parsedBody)
-    if (!event) return json({ error: 'invalid_webhook_event' }, 400)
-    if (!validateWebhookTiming(event.occurredAt)) return json({ error: 'webhook_timestamp_in_future' }, 400)
-    const seen = await env.COMMERCE_DB.prepare('SELECT event_id FROM app_billing_events WHERE event_id = ? LIMIT 1').bind(event.eventId).first<{ event_id?: string }>()
-    if (seen) return json({ accepted: true, replayed: true, eventId: event.eventId })
-    if (isSubscriptionEvent(event.eventType)) {
-      if (!event.subscriptionId) return json({ error: 'subscription_id_required' }, 400)
-      try {
-        const result = await applySubscriptionWebhook({ commerceDb: env.COMMERCE_DB, accountDb: env.ACCOUNT_DB, event })
-        const receivedAt = Date.now()
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
-        let payloadHash = ''
-        for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
-        await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
-          VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, result.subscription?.id ?? event.subscriptionId, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
-        return json({ accepted: true, replayed: result.replayed, eventId: event.eventId, subscriptionId: event.subscriptionId, state: result.subscription?.status ?? null, cycleGranted: result.cycleGranted, revoked: result.revoked, reason: result.reason ?? null })
-      } catch (error) {
-        const code = error instanceof Error ? error.message : ''
-        if (code === 'account_unavailable_for_cycle_grant' || code === 'account_unavailable_for_subscription_revoke') return json({ error: code }, 503)
-        if (code === 'subscription_identity_missing' || code === 'subscription_id_required' || code === 'invoice_id_required') return json({ error: code }, 400)
-        return json({ error: 'subscription_webhook_pending' }, 503)
-      }
-    }
-    const row = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at
-      FROM app_checkout_orders WHERE id = ? OR (? IS NOT NULL AND provider_ref = ?) LIMIT 1`).bind(event.orderId, event.providerRef, event.providerRef).first<CheckoutOrderRow>()
-    const order = mapCheckoutOrderRow(row)
-    if (!order) return json({ error: 'order_not_found' }, 404)
-    if (stripeSignature && order.provider !== 'stripe') return json({ error: 'webhook_provider_mismatch' }, 409)
-    const validation = validateCheckoutWebhookOrder(event, order)
-    if (!validation.ok) return json({ error: 'webhook_order_mismatch', reason: validation.reason }, 409)
-    if (stripeEnvelope?.payload.partialRefund === true) {
-      const receivedAt = Date.now()
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
-      let payloadHash = ''
-      for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
-      await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
-        VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, order.id, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
-      return json({ accepted: true, replayed: false, eventId: event.eventId, orderId: order.id, state: order.state, applied: false, reason: 'partial_refund_recorded' })
-    }
-    const payment = {
-      id: order.id,
-      accountId: order.accountId,
-      state: order.state,
-      amountCents: order.amountCents,
-      currency: order.currency,
-      provider: order.provider,
-      providerRef: order.providerRef,
-      occurredAt: order.updatedAt,
-      updatedAt: order.updatedAt,
-    }
-    const transition = applyPaymentEvent(payment, { id: event.eventId, paymentId: order.id, kind: event.eventType, occurredAt: event.occurredAt, providerRef: event.providerRef }, Date.now())
-    const receivedAt = Date.now()
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBody))
-    let payloadHash = ''
-    for (const byte of new Uint8Array(digest)) payloadHash += byte.toString(16).padStart(2, '0')
-    if (transition.applied) {
-      await env.COMMERCE_DB.prepare(`UPDATE app_checkout_orders SET state = ?, provider_ref = ?, updated_at = ? WHERE id = ?`)
-        .bind(transition.record.state, transition.record.providerRef, transition.record.updatedAt, order.id).run()
-    }
-    const shouldGrant = event.eventType === 'payment_succeeded' && (transition.applied ? transition.record.state === 'paid' : order.state === 'paid' && transition.reason === 'invalid_transition')
-    if (shouldGrant) {
-      if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_grant' }, 503)
-      try {
-        await grantAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, planId: order.planId, cadence: order.cadence, now: event.occurredAt })
-        if (event.subscriptionId) {
-          await upsertBillingSubscription(env.COMMERCE_DB, {
-            provider: event.provider,
-            providerSubscriptionId: event.subscriptionId,
-            providerCustomerId: event.providerCustomerId,
-            accountId: order.accountId,
-            orderId: order.id,
-            planId: order.planId,
-            cadence: order.cadence,
-            status: normalizeSubscriptionStatus(event.subscriptionStatus ?? 'active', event.cancelAtPeriodEnd ?? false, event.periodEnd, event.occurredAt),
-            currentPeriodStart: event.periodStart,
-            currentPeriodEnd: event.periodEnd,
-            cancelAtPeriodEnd: event.cancelAtPeriodEnd ?? false,
-            canceledAt: event.canceledAt,
-            defaultPaymentMethodStatus: event.defaultPaymentMethodStatus,
-            now: event.occurredAt,
-          })
-        }
-      } catch {
-        return json({ error: 'entitlement_grant_pending', orderId: order.id }, 503)
-      }
-    }
-    const shouldRevoke = event.eventType === 'payment_refunded' && (transition.applied ? transition.record.state === 'refunded' : order.state === 'refunded' && transition.reason === 'invalid_transition')
-    if (shouldRevoke) {
-      if (!env.ACCOUNT_DB) return json({ error: 'account_unavailable_for_refund' }, 503)
-      try {
-        await revokeAccountEntitlementForOrder(env.ACCOUNT_DB, { userId: order.accountId, orderId: order.id, now: event.occurredAt })
-      } catch {
-        return json({ error: 'entitlement_revoke_pending', orderId: order.id }, 503)
-      }
-    }
-    await env.COMMERCE_DB.prepare(`INSERT OR IGNORE INTO app_billing_events (event_id, payment_id, kind, occurred_at, received_at, payload_hash)
-      VALUES (?, ?, ?, ?, ?, ?)`).bind(event.eventId, order.id, event.eventType, event.occurredAt, receivedAt, payloadHash).run()
-    return json({ accepted: true, replayed: false, eventId: event.eventId, orderId: order.id, state: transition.record.state, applied: transition.applied, reason: transition.reason ?? null })
-  }
+  if (path === '/api/billing/webhook' && request.method === 'POST') return handleBillingWebhook(request, env)
   if ((path === '/api/account/subscription/cancel' || path === '/api/account/subscription/resume') && request.method === 'POST') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
     if (!user || !env.COMMERCE_DB) return json({ error: 'sign_in_required' }, 401)
@@ -580,7 +477,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         defaultPaymentMethodStatus: current.defaultPaymentMethodStatus,
         lastInvoiceId: current.lastInvoiceId,
       })
-      return json({ updated: true, subscription })
+      return json({ updated: true, subscription: publicSubscription(subscription) })
     } catch {
       return json({ error: 'subscription_state_sync_pending' }, 503)
     }
@@ -604,7 +501,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (!user || !env.COMMERCE_DB) return json({ error: 'sign_in_required' }, 401)
     const rawLimit = Number(new URL(request.url).searchParams.get('limit') ?? '12')
     const history = await readBillingHistory(env.COMMERCE_DB, user.id, Number.isFinite(rawLimit) ? rawLimit : 12)
-    return json({ configured: true, history })
+    return json({ configured: true, history: publicBillingHistory(history) }, 200, { 'Cache-Control': 'private, no-store' })
   }
   if (path === '/api/account/overview' && request.method === 'GET') {
     const user = await resolveAccountUser(request, env.ACCOUNT_DB)
@@ -618,12 +515,12 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
         const row = await env.COMMERCE_DB.prepare(`SELECT id, account_id, plan_id, cadence, amount_cents, currency, state, provider, provider_ref, provider_session_id, checkout_url, checkout_url_expires_at, provider_error_code, session_created_at, idempotency_key, created_at, updated_at
           FROM app_checkout_orders WHERE account_id = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id).first<CheckoutOrderRow>()
         const order = mapCheckoutOrderRow(row)
-        latestOrder = order ? { ...order, nextAction: checkoutOrderNextAction(order), providerReady: Boolean(order.providerSessionId && order.checkoutUrl && (!order.checkoutUrlExpiresAt || order.checkoutUrlExpiresAt > Date.now())), checkoutSessionState: order.providerSessionId && order.checkoutUrl ? 'created' : 'unavailable' } : null
+        latestOrder = order ? { id: order.id, planId: order.planId, cadence: order.cadence, amountCents: order.amountCents, state: order.state, nextAction: checkoutOrderNextAction(order), providerReady: Boolean(order.providerSessionId && order.checkoutUrl && (!order.checkoutUrlExpiresAt || order.checkoutUrlExpiresAt > Date.now())), checkoutSessionState: order.providerSessionId && order.checkoutUrl ? 'created' : 'unavailable' } : null
       } catch {
         latestOrder = null
       }
     }
-    const billingReadiness = evaluatePaymentReadiness(env as unknown as Record<string, unknown>)
+    const billingReadiness = membershipPaymentReadiness(env as unknown as Record<string, unknown>)
     let billingSubscription = null
     if (user && env.COMMERCE_DB) {
       try { billingSubscription = await readBillingSubscription(env.COMMERCE_DB, user.id) } catch { billingSubscription = null }
@@ -635,7 +532,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       user,
       entitlement,
       latestOrder,
-      billingSubscription,
+      billingSubscription: publicSubscription(billingSubscription),
       snapshot: createAccountSnapshot({
         signedIn: Boolean(user),
         planId: entitlement?.planId,
@@ -658,7 +555,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const body = await readJson(request)
     const planId = typeof body?.planId === 'string' ? body.planId.trim() : ''
     const cadence = body?.cadence === 'annual' ? 'annual' : 'monthly'
-    if (!['gentle', 'deep', 'creator'].includes(planId)) return json({ error: 'invalid_plan' }, 400)
+    if (!['gentle', 'deep'].includes(planId)) return json({ error: 'invalid_plan' }, 400)
     const now = new Date().toISOString()
     const idempotencyKey = normalizeIdempotencyKey(request.headers.get('Idempotency-Key') ?? body?.requestId, membershipInterestKey(user.id, planId, cadence))
     await env.ACCOUNT_DB.prepare(`INSERT INTO app_membership_interest (user_id, plan_id, cadence, created_at, updated_at)
@@ -685,7 +582,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const body = await readJson(request)
     const units = Number(body?.units)
     const idempotencyKey = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : ''
-    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.length > 160) return json({ error: 'invalid_request' }, 400)
+    if (!Number.isInteger(units) || units < 1 || units > 20 || !idempotencyKey || idempotencyKey.startsWith('billing-') || idempotencyKey.endsWith(':release') || idempotencyKey.length > 150) return json({ error: 'invalid_request' }, 400)
     try {
       const result = await consumeAccountCredits(env.ACCOUNT_DB, user.id, units, idempotencyKey)
       if (result.insufficient) return json({ error: 'insufficient_credits', entitlement: result.entitlement }, 402)

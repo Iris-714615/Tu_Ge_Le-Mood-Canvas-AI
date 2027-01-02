@@ -1,3 +1,4 @@
+import { accountDatabase } from './billing-sqlite.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRequire } from 'node:module'
@@ -52,67 +53,8 @@ test('webhook signature accepts the documented sha256 prefix', async () => {
   assert.equal(await signing.verifyWebhookSignature(body, `sha256=${signature}`, 'secret'), true)
 })
 
-function makeDb() {
-  const entitlement = { user_id: 'u1', plan_id: 'free', credits: 2, granted_credits: 2, consumed_credits: 0, trial_started_at: '2027-01-01T00:00:00.000Z', trial_ends_at: '2027-01-08T00:00:00.000Z', active_until: '2027-01-08T00:00:00.000Z', created_at: '2027-01-01T00:00:00.000Z', updated_at: '2027-01-01T00:00:00.000Z' }
-  const events = new Map()
-  return {
-    entitlement,
-    events,
-    prepare(query) {
-      let values = []
-      return {
-        bind(...args) { values = args; return this },
-        async first() {
-          if (query.includes('SELECT balance_after')) {
-            const [, key, kind] = values
-            const event = events.get(`${values[0]}:${key}`)
-            return event?.kind === kind ? { balance_after: event.balance_after } : null
-          }
-          if (query.includes('SELECT units')) {
-            const event = events.get(`${values[0]}:${values[1]}`)
-            return event ? { units: event.units } : null
-          }
-          if (query.includes('SELECT user_id')) return { ...entitlement }
-          return null
-        },
-        async run() {
-          if (query.startsWith('UPDATE app_entitlements')) {
-            if (query.includes('MAX(0, granted_credits - ?)')) {
-              const [credits, delta, updatedAt, userId] = values
-              entitlement.credits = credits
-              entitlement.granted_credits = Math.max(0, entitlement.granted_credits - delta)
-              entitlement.updated_at = updatedAt
-              assert.equal(userId, 'u1')
-            } else {
-              const [planId, credits, delta, activeUntil, updatedAt, userId] = values
-              entitlement.plan_id = planId
-              entitlement.credits = credits
-              entitlement.granted_credits += delta
-              entitlement.trial_ends_at = null
-              entitlement.active_until = activeUntil
-              entitlement.updated_at = updatedAt
-              assert.equal(userId, 'u1')
-            }
-            return { meta: { changes: 1 } }
-          }
-          if (query.startsWith('INSERT INTO app_credit_events')) {
-            const [id, userId, key, kind, units, balanceAfter, createdAt] = values
-            const mapKey = `${userId}:${key}`
-            if (events.has(mapKey)) throw new Error('UNIQUE')
-            events.set(mapKey, { id, kind, units, balance_after: balanceAfter, created_at: createdAt })
-            return { meta: { changes: 1 } }
-          }
-          return { meta: { changes: 1 } }
-        },
-        async all() { return { results: [] } },
-      }
-    },
-    async batch() { return [] },
-  }
-}
-
 test('grant is idempotent and refund revokes only unused credits', async () => {
-  const db = makeDb()
+  const db = accountDatabase()
   const first = await grants.grantAccountEntitlementForOrder(db, { userId: 'u1', orderId: 'ord_1', planId: 'gentle', cadence: 'monthly', now: Date.UTC(2027, 0, 2) })
   assert.equal(first.granted, true)
   assert.equal(first.entitlement.credits, 32)

@@ -573,7 +573,6 @@ export function Letter({
     setZoom(false);
   }
   const readingAttemptKeys = useRef(new Map<string, string>());
-  const failedReadingKeys = useRef(new Set<string>());
   async function send(retry: false | "visual" | "voice" | "detail" = false) {
     const words = retry ? prev?.story || "" : story.trim();
     if (busy) return;
@@ -590,8 +589,7 @@ export function Letter({
     readingAttemptKeys.current.set(readingFingerprint, idempotencyKey);
     let creditReserved = false;
     let creditSettled = false;
-    const retryingFailedAttempt = failedReadingKeys.current.has(readingFingerprint);
-    if (onConsume && !retry && !retryingFailedAttempt) {
+    if (onConsume && !retry) {
       if (!(await onConsume(1, idempotencyKey))) {
         setError(locale === 'en' ? 'Your reading credits are used up. Choose a membership plan to continue.' : '这次读画需要新的积分。打开陪伴方案，继续这段对话。');
         return;
@@ -689,7 +687,7 @@ export function Letter({
         return;
       }
       creditSettled = true;
-      failedReadingKeys.current.delete(readingFingerprint);
+      readingAttemptKeys.current.delete(readingFingerprint);
       if (correct && words)
         setNames((old) => [...old.filter((n) => n !== words), words].slice(-8));
       if (!retry) visualHistory.current = [];
@@ -733,7 +731,7 @@ export function Letter({
       clearTimeout(slowTimer);
       if (creditReserved && !creditSettled) {
         const released = onRelease ? await onRelease(1, idempotencyKey) : false;
-        if (released) failedReadingKeys.current.add(readingFingerprint);
+        if (released) readingAttemptKeys.current.delete(readingFingerprint);
       }
       setBusy(false);
     }

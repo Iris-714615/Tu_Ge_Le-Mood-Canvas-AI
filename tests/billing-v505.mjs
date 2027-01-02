@@ -41,12 +41,13 @@ test('Stripe adapter creates a strict subscription checkout request', async () =
   assert.equal(request.init.method, 'POST')
   assert.equal(request.init.headers.Authorization, 'Bearer sk_test_secret')
   const form = new URLSearchParams(String(request.init.body))
+  assert.equal([...form.keys()].some(key => key.startsWith('payment_intent_data')), false)
   assert.equal(form.get('mode'), 'subscription')
   assert.equal(form.get('line_items[0][price_data][currency]'), 'cny')
   assert.equal(form.get('line_items[0][price_data][recurring][interval]'), 'month')
   assert.equal(form.get('metadata[order_id]'), 'ord_505')
-  assert.equal(form.get('payment_intent_data[metadata][order_id]'), 'ord_505')
-  assert.equal(form.get('payment_intent_data[metadata][account_id]'), 'acct_1')
+  assert.equal(form.get('subscription_data[metadata][order_id]'), 'ord_505')
+  assert.equal(form.get('subscription_data[metadata][account_id]'), 'acct_1')
 })
 
 test('Stripe adapter maps non-2xx responses to a safe failure', async () => {

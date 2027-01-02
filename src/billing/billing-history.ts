@@ -20,7 +20,7 @@ export type BillingHistoryCycle = {
   subscriptionId: string
   planId: string
   cadence: 'monthly' | 'annual'
-  state: 'paid' | 'failed' | 'pending'
+  state: 'paid' | 'failed' | 'pending' | 'refunded'
   periodStart: number | null
   periodEnd: number | null
   amountCents: number | null
@@ -97,11 +97,14 @@ export function buildBillingHistory(input: {
   if (input.subscription?.status === 'past_due') {
     anomalies.push({ code: 'past_due', severity: 'error', sourceId: input.subscription.id, occurredAt: input.subscription.updatedAt })
   }
+  const lastSuccess = Math.max(0, ...input.cycles.filter(c => c.state === 'paid' || c.state === 'refunded').map(c => c.occurredAt),
+    ...input.orders.filter(o => o.state === 'paid' || o.state === 'refunded').map(o => o.updatedAt))
   for (const cycle of input.cycles) {
-    if (cycle.state === 'failed') anomalies.push({ code: 'payment_failed', severity: 'error', sourceId: cycle.id, occurredAt: cycle.occurredAt })
+    if (cycle.state === 'failed' && cycle.occurredAt > lastSuccess && (!input.subscription || (input.subscription.status === 'past_due' && cycle.invoiceId === input.subscription.lastInvoiceId))) anomalies.push({ code: 'payment_failed', severity: 'error', sourceId: cycle.id, occurredAt: cycle.occurredAt })
     if (cycle.state === 'paid' && !cycle.creditsGranted) anomalies.push({ code: 'grant_pending', severity: 'warning', sourceId: cycle.id, occurredAt: cycle.updatedAt })
   }
   for (const order of input.orders) {
+    if (order.updatedAt <= lastSuccess) continue
     if ((order.state === 'created' || order.state === 'pending') && now - order.updatedAt > 30 * 60 * 1000) {
       anomalies.push({ code: 'checkout_stale', severity: 'warning', sourceId: order.id, occurredAt: order.updatedAt })
     }
@@ -127,8 +130,14 @@ export async function readBillingHistory(db: D1DatabaseLike, accountId: string, 
   const safeLimit = normalizeLimit(limit)
   const [orderRows, cycleRows, subscription] = await Promise.all([
     db.prepare(`SELECT id, plan_id, cadence, amount_cents, currency, state, provider, provider_error_code, created_at, updated_at
-      FROM app_checkout_orders WHERE account_id = ? ORDER BY updated_at DESC LIMIT ?`).bind(accountId, safeLimit).all<OrderRow>(),
-    db.prepare(`SELECT id, provider_invoice_id, provider_subscription_id, plan_id, cadence, state, period_start, period_end, amount_cents, currency, credits, credits_granted, occurred_at, updated_at
+      FROM app_checkout_orders o WHERE account_id = ?
+        AND NOT EXISTS (SELECT 1 FROM app_billing_cycles c WHERE c.account_id = o.account_id
+          AND c.order_id = o.id AND c.provider = o.provider AND c.grant_key = 'billing-grant:' || o.id
+          AND c.state = 'paid' AND c.plan_id = o.plan_id AND c.cadence = o.cadence
+          AND c.amount_cents = o.amount_cents AND c.currency = o.currency
+          AND (o.state <> 'refunded' OR c.refunded_at IS NOT NULL))
+      ORDER BY updated_at DESC LIMIT ?`).bind(accountId, safeLimit).all<OrderRow>(),
+    db.prepare(`SELECT id, provider_invoice_id, provider_subscription_id, plan_id, cadence, CASE WHEN refunded_at IS NULL THEN state ELSE 'refunded' END AS state, period_start, period_end, amount_cents, currency, credits, credits_granted, occurred_at, updated_at
       FROM app_billing_cycles WHERE account_id = ? ORDER BY occurred_at DESC LIMIT ?`).bind(accountId, safeLimit).all<CycleRow>(),
     readBillingSubscription(db, accountId),
   ])
@@ -165,8 +174,9 @@ export async function readBillingHistory(db: D1DatabaseLike, accountId: string, 
 
 
 function csvCell(value: unknown) {
-  const text = value == null ? '' : String(value)
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+  const raw = value == null ? '' : String(value)
+  const text = /^\s*[=+@-]|^[\t\r\n]/.test(raw) ? `'${raw}` : raw
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 export function renderBillingHistoryCsv(history: BillingHistory, locale: 'zh' | 'en' = 'zh') {
@@ -184,9 +194,29 @@ export function renderBillingHistoryCsv(history: BillingHistory, locale: 'zh' | 
     entry.planId,
     cadenceLabel(entry.cadence),
     stateLabel(entry.state),
-    entry.kind === 'cycle' && entry.state === 'paid' ? '' : amount(entry.amountCents, entry.currency),
-    entry.kind === 'cycle' ? entry.credits : '',
+    amount(entry.amountCents, entry.currency),
+    entry.kind === 'cycle' && entry.state === 'paid' ? (entry.creditsGranted ? entry.credits : locale === 'en' ? 'Pending' : '待到账') : '',
     new Date(entry.kind === 'cycle' ? entry.occurredAt : entry.updatedAt).toISOString(),
   ])
   return [header, ...rows].map(row => row.map(csvCell).join(',')).join('\n') + '\n'
+}
+
+// Internal cycle IDs embed invoice references. Use response-local row keys.
+export function publicBillingHistory(history: BillingHistory) {
+  const keys = new Map(history.entries.map((entry, index) => [entry.id, `row-${index}`]))
+  return {
+    lastUpdatedAt: history.lastUpdatedAt,
+    entries: history.entries.map(entry => ({
+      id: keys.get(entry.id), kind: entry.kind, planId: entry.planId, cadence: entry.cadence, state: entry.state,
+      amountCents: entry.amountCents, currency: entry.currency, updatedAt: entry.updatedAt,
+      ...(entry.kind === 'cycle' ? { occurredAt: entry.occurredAt, creditsGranted: entry.creditsGranted, credits: entry.creditsGranted ? entry.credits : 0 } : {}),
+    })),
+    anomalies: history.anomalies.map(item => ({ ...item, sourceId: keys.get(item.sourceId) ?? 'subscription' })),
+  }
+}
+
+export function publicSubscription(subscription: BillingSubscription | null) {
+  if (!subscription) return null
+  const { status, currentPeriodEnd, cancelAtPeriodEnd } = subscription
+  return { status, currentPeriodEnd, cancelAtPeriodEnd }
 }

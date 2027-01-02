@@ -44,6 +44,9 @@ jobs:
       - name: Core runtime unit tests
         run: pnpm run test:core
 
+      - name: Membership settlement and credit ledger tests
+        run: pnpm run test:billing
+
       - name: Optional module unit tests
         run: |
           if [ -f src/features/installed/media.ts ]; then pnpm run test:media; fi

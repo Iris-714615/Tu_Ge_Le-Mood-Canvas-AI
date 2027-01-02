@@ -1,3 +1,4 @@
+import { creditsForPeriod, planById } from '../account-entitlements'
 import type { WebhookEnvelope } from './webhook'
 
 const DEFAULT_TOLERANCE_MS = 5 * 60 * 1000
@@ -130,9 +131,10 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
   const isInvoice = object.object === 'invoice' && (eventType === 'invoice.paid' || eventType === 'invoice.payment_failed')
   const isSubscription = object.object === 'subscription' && (eventType === 'customer.subscription.updated' || eventType === 'customer.subscription.deleted')
   if (!isCheckoutSession && !isRefundedCharge && !isInvoice && !isSubscription) return null
-  const subscriptionRef = record(object.subscription)
-  const subscriptionId = stringValue(object.subscription, 240) ?? stringValue(subscriptionRef?.id, 240) ?? (isSubscription ? stringValue(object.id, 240) : null)
-  const invoiceId = isInvoice ? stringValue(object.id, 240) : null
+  const parentSubscription = record(record(object.parent)?.subscription_details)?.subscription
+  const subscriptionRef = record(object.subscription ?? parentSubscription)
+  const subscriptionId = stringValue(object.subscription ?? parentSubscription, 240) ?? stringValue(subscriptionRef?.id, 240) ?? (isSubscription ? stringValue(object.id, 240) : null)
+  const invoiceId = isInvoice ? stringValue(object.id, 240) : isRefundedCharge ? stringValue(object.invoice, 240) : null
   const orderId = stringValue(object.client_reference_id, 200) ?? metadataValue(metadata, ['order_id', 'orderId'], 200) ?? subscriptionId ?? invoiceId ?? stringValue(object.id, 240)
   if (!orderId) return null
   const providerRef = stringValue(object.payment_intent, 240) ?? stringValue(object.id, 240)
@@ -141,12 +143,16 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
   const cadence = metadataValue(metadata, ['cadence', 'billing_cadence', 'billingCadence'], 20)
   const originalChargeAmount = isRefundedCharge ? integerValue(object.amount) : null
   const refundedChargeAmount = isRefundedCharge ? integerValue(object.amount_refunded) : null
-  const isPartialRefund = Boolean(isRefundedCharge && object.refunded !== true && originalChargeAmount !== null && refundedChargeAmount !== null && refundedChargeAmount < originalChargeAmount)
-  const amountTotal = integerValue(object.amount_total) ?? integerValue(object.amount_paid) ?? integerValue(object.amount_due) ?? originalChargeAmount
+  if (isRefundedCharge && (!originalChargeAmount || !refundedChargeAmount || refundedChargeAmount > originalChargeAmount)) return null
+  const isPartialRefund = Boolean(isRefundedCharge && originalChargeAmount !== null && refundedChargeAmount !== null && refundedChargeAmount < originalChargeAmount)
+  const amountTotal = integerValue(object.amount_total) ?? integerValue(object.amount_paid) ?? (eventType === 'invoice.paid' ? null : integerValue(object.amount_due)) ?? originalChargeAmount
   const currency = stringValue(object.currency, 12)?.toUpperCase() ?? null
-  const periodStart = epochMs(object.period_start) ?? epochMs(object.current_period_start) ?? firstLinePeriod(object, 'start')
-  const periodEnd = epochMs(object.period_end) ?? epochMs(object.current_period_end) ?? firstLinePeriod(object, 'end')
+  const items = record(object.items)?.data
+  const item = Array.isArray(items) ? record(items[0]) : null
+  const periodStart = firstLinePeriod(object, 'start') ?? epochMs(object.current_period_start ?? item?.current_period_start) ?? epochMs(object.period_start)
+  const periodEnd = firstLinePeriod(object, 'end') ?? epochMs(object.current_period_end ?? item?.current_period_end) ?? epochMs(object.period_end)
   const payload: Record<string, unknown> = { orderId, providerRef }
+  if (isCheckoutSession && object.payment_status === 'paid') payload.paymentConfirmed = true
   if (accountId) payload.accountId = accountId
   if (planId) payload.planId = planId
   if (cadence) payload.cadence = cadence
@@ -162,7 +168,14 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
   if (typeof object.cancel_at_period_end === 'boolean') payload.cancelAtPeriodEnd = object.cancel_at_period_end
   if (object.canceled_at !== undefined && epochMs(object.canceled_at) !== null) payload.canceledAt = epochMs(object.canceled_at)
   const status = stringValue(object.status, 40)
-  if (status) payload.subscriptionStatus = status
+  if (isSubscription && status) payload.subscriptionStatus = status
+  if (isInvoice) {
+    payload.billingReason = stringValue(object.billing_reason, 60)
+    const payments = record(object.payments)?.data
+    const payment = Array.isArray(payments) && payments.length === 1 ? record(record(payments[0])?.payment) : null
+    const intent = object.payment_intent ?? payment?.payment_intent
+    payload.paymentIntentId = stringValue(intent, 240) ?? stringValue(record(intent)?.id, 240)
+  }
   const paymentMethod = record(object.default_payment_method)
   if (paymentMethod) payload.defaultPaymentMethodStatus = stringValue(paymentMethod.type, 80) ?? 'attached'
   if (isPartialRefund) {
@@ -170,8 +183,8 @@ export function normalizeStripeCheckoutWebhook(value: unknown): StripeCheckoutWe
     payload.refundAmountCents = refundedChargeAmount
   }
   if (mappedType.startsWith('subscription_')) {
-    const credits = planId ? (planId === 'gentle' ? 30 : planId === 'deep' ? 80 : planId === 'creator' ? 240 : 0) : 0
-    if (credits > 0) payload.credits = credits
+    const plan = planById(planId ?? '')
+    if (plan.id !== 'free' && plan.id === planId) payload.credits = creditsForPeriod(plan, cadence === 'annual' ? 'annual' : 'monthly')
   }
   const normalizedEventType = isCheckoutSession && eventType === 'checkout.session.completed' && object.payment_status === 'unpaid' ? 'payment_pending' : mappedType
   return { eventId, eventType: normalizedEventType, occurredAt: created * 1000, payload, provider: 'stripe' }

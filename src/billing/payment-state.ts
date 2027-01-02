@@ -34,7 +34,7 @@ const transitions: Record<PaymentState, ReadonlySet<PaymentState>> = {
   created: new Set(['created', 'pending', 'paid', 'failed', 'canceled']),
   pending: new Set(['pending', 'paid', 'failed', 'canceled']),
   paid: new Set(['paid', 'refunded']),
-  failed: new Set(['failed']),
+  failed: new Set(['failed', 'paid']),
   refunded: new Set(['refunded']),
   canceled: new Set(['canceled']),
 }

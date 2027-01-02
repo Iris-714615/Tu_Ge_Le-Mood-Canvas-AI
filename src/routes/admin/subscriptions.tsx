@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { BillingReconciliation } from '../../admin/ui/BillingReconciliation'
 import { useAdminSession } from '../../admin/ui/context'
 import { adminFetch, formatEpoch, formatMoney } from '../../admin/ui/api'
 import { useAdminLocale } from '../../admin/ui/i18n'
@@ -50,7 +51,9 @@ function AdminSubscriptionsPage() {
 
   const { session } = useAdminSession()
 
+  const hasDirectory = session.operations.includes('subscriptions.list')
   const subsQuery = useQuery({
+    enabled: hasDirectory,
     queryKey: ['admin-subscriptions', page, search, status, sourceScope, session.principal.actorId],
     placeholderData: keepPreviousData,
     queryFn: () =>
@@ -140,12 +143,12 @@ function AdminSubscriptionsPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {zh
-              ? '追踪支付网关订阅、后台直授与兑换码开通的生效周期。'
-              : 'Monitor active recurring windows across payment gateways, direct grants, and redemptions.'}
+              ? '查看扣款与额度发放记录，排查账期差异。'
+              : 'Review payments, credits and billing discrepancies.'}
           </p>
         </div>
 
-        <div className="inline-flex rounded-full bg-muted/70 p-0.5 ring-1 ring-inset ring-foreground/8">
+        {hasDirectory && <div className="inline-flex rounded-full bg-muted/70 p-0.5 ring-1 ring-inset ring-foreground/8">
           {(
             [
               { id: 'all', label: zh ? '全部' : 'All' },
@@ -170,10 +173,11 @@ function AdminSubscriptionsPage() {
               {tab.label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
-      <DataTable
+      <BillingReconciliation actor={session.principal.actorId} zh={zh} />
+      {hasDirectory && <DataTable
         columns={columns}
         rows={subsQuery.data?.items ?? []}
         getRowId={r => r.id}
@@ -207,7 +211,7 @@ function AdminSubscriptionsPage() {
             <option value="ended">{zh ? '已结束' : 'Ended'}</option>
           </NativeSelect>
         }
-      />
+      />}
     </div>
   )
 }

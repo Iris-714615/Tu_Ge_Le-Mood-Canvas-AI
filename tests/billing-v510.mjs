@@ -15,7 +15,7 @@ test('billing csv exports safe bilingual columns without provider references', (
   const csv = renderBillingHistoryCsv(history, 'zh')
   assert.match(csv, /类型,方案,周期,状态,金额,额度,日期/)
   assert.match(csv, /会员订单,gentle,按月,已支付,CNY 19.90/)
-  assert.match(csv, /订阅账期,gentle,按月,已支付,,30/)
+  assert.match(csv, /订阅账期,gentle,按月,已支付,CNY 19.90,30/)
   assert.doesNotMatch(csv, /ord_1|in_1|sub_1|stripe|provider/)
   assert.match(renderBillingHistoryCsv(history, 'en'), /Type,Plan,Cadence,Status,Amount,Credits,Date/)
 })

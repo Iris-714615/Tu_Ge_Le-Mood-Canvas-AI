@@ -84,7 +84,7 @@ function optionalBoolean(payload: Record<string, unknown>, keys: string[]): bool
   return null
 }
 
-export function parseCheckoutWebhook(value: unknown): CheckoutWebhookEvent | null {
+export function parseCheckoutWebhook(value: unknown, verifiedProvider: 'stripe' | 'commerce' = 'commerce'): CheckoutWebhookEvent | null {
   const envelope = parseWebhookEnvelope(value)
   if (!envelope) return null
   const eventType = eventKinds[envelope.eventType]
@@ -104,7 +104,7 @@ export function parseCheckoutWebhook(value: unknown): CheckoutWebhookEvent | nul
   return {
     ...envelope,
     eventType,
-    provider: typeof (envelope as unknown as { provider?: unknown }).provider === 'string' ? String((envelope as unknown as { provider?: unknown }).provider) : 'commerce',
+    provider: verifiedProvider,
     orderId,
     providerRef,
     accountId,

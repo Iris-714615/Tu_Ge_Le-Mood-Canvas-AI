@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import adminStyles from '../../style.css?url'
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
@@ -56,7 +57,7 @@ import { cn } from '../../lib/cn'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../../theme'
 
 export const Route = createFileRoute('/admin')({
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
+  head: () => ({ links: [{ rel: 'stylesheet', href: adminStyles }], meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
   component: AdminLayoutWrapper,
 })
 
@@ -224,6 +225,11 @@ function resolveBreadcrumbs(
 }
 
 function AdminLayoutWrapper() {
+  const [client] = useState(() => new QueryClient())
+  return <QueryClientProvider client={client}><AdminSessionLayout /></QueryClientProvider>
+}
+
+function AdminSessionLayout() {
   const sessionQuery = useQuery({
     queryKey: ['admin-session'],
     queryFn: fetchAdminSession,

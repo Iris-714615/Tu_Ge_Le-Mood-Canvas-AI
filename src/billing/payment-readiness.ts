@@ -54,7 +54,7 @@ export function evaluatePaymentReadiness(input: PaymentReadinessInput): PaymentR
   const demoLocked = isDemoLocked(input)
   const providerConfigured = provider !== 'pending' && providerConfigurationReady(input, provider)
   const adapterAvailable = input.adapterAvailable ?? false
-  const webhookSecret = input.COMMERCE_WEBHOOK_SECRET ?? (provider === 'stripe' ? input.STRIPE_WEBHOOK_SECRET : undefined)
+  const webhookSecret = provider === 'stripe' ? input.STRIPE_WEBHOOK_SECRET : input.COMMERCE_WEBHOOK_SECRET
   const webhookConfigured = commerceConfigured && Boolean(webhookSecret)
   const checkoutCapable = !demoLocked && commerceConfigured && providerConfigured && adapterAvailable
   const webhookCapable = !demoLocked && commerceConfigured && providerConfigured && webhookConfigured
@@ -132,4 +132,10 @@ export function paymentReadinessFromEnvironment(env: PaymentProviderEnvironment,
 
 export function isPaymentReadinessProvider(value: unknown): value is PaymentProviderName {
   return value === 'pending' || isPaymentProviderName(value)
+}
+
+// Only Stripe has an implemented checkout adapter. Do not treat configured
+// credentials for a placeholder provider as a working checkout.
+export function membershipPaymentReadiness(env: PaymentProviderEnvironment) {
+  return evaluatePaymentReadiness({ ...env, adapterAvailable: selectConfiguredProvider(env) === 'stripe' })
 }
